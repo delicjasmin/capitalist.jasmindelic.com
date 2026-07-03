@@ -1,0 +1,43 @@
+# dependencies
+node_modules
+**/node_modules
+**/node_modules/**
+
+# pnpm
+.pnp
+.pnp.*
+.pnpm-store
+
+# turbo
+.turbo
+
+# testing
+coverage/
+
+# next.js
+.next/
+out/
+
+# nest / node build outputs
+dist/
+build/
+
+# misc
+.DS_Store
+*.pem
+
+# debug
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# env files
+.env*
+
+# vercel
+.vercel
+
+# typescript
+*.tsbuildinfo
+next-env.d.ts
