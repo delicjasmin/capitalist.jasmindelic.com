@@ -1,7 +1,13 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  transpilePackages: ["@repo/auth", "@repo/database", "@repo/trpc"],
+  transpilePackages: [
+    "@repo/auth",
+    "@repo/database",
+    "@repo/engine",
+    "@repo/shared",
+    "@repo/trpc",
+  ],
   images: {
     remotePatterns: [
       {

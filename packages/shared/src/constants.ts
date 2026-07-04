@@ -5,6 +5,9 @@ export const GO_SALARY = 200;
 export const BOARD_SIZE = 40;
 export const JAIL_INDEX = 10;
 export const GO_TO_JAIL_INDEX = 30;
+export const MIN_PLAYERS = 2;
+export const MAX_PLAYERS = 6;
+export const GAME_CODE_LENGTH = 6;
 
 export const BOARD_SPACES: SpaceDefinition[] = [
   {

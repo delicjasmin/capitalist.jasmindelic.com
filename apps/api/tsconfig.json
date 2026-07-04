@@ -15,6 +15,7 @@
     "outDir": "./dist",
     "rootDir": "./src",
     "incremental": true,
+    "types": ["node"],
     "skipLibCheck": true,
     "strictNullChecks": true,
     "forceConsistentCasingInFileNames": true,
@@ -22,5 +23,6 @@
     "strictBindCallApply": false,
     "noFallthroughCasesInSwitch": false
   },
-  "include": ["src"]
+  "include": ["src"],
+  "exclude": ["node_modules", "dist", "**/*spec.ts"]
 }

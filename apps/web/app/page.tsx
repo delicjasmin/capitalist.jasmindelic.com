@@ -1,3 +1,4 @@
+import { GameLobby } from "../components/game-lobby";
 import { GoogleSignIn } from "../components/google-sign-in";
 
 export default function Home() {
@@ -31,8 +32,9 @@ export default function Home() {
           ))}
         </div>
 
-        <div className="mt-14">
+        <div className="mt-14 flex w-full flex-col items-center">
           <GoogleSignIn />
+          <GameLobby />
         </div>
       </main>
 

@@ -465,6 +465,15 @@ importers:
       '@repo/database':
         specifier: workspace:*
         version: link:../database
+      '@repo/engine':
+        specifier: workspace:*
+        version: link:../engine
+      '@repo/shared':
+        specifier: workspace:*
+        version: link:../shared
+      '@repo/types':
+        specifier: workspace:*
+        version: link:../types
       '@trpc/server':
         specifier: ^11.4.3
         version: 11.18.0(typescript@6.0.3)

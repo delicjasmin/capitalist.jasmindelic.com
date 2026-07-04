@@ -1,8 +1,5 @@
 import type { GameState, PlayerState } from "@repo/types";
-import { STARTING_CASH } from "@repo/shared";
-
-const MIN_PLAYERS = 2;
-const MAX_PLAYERS = 6;
+import { MAX_PLAYERS, MIN_PLAYERS, STARTING_CASH } from "@repo/shared";
 
 export function createInitialState(playerIds: string[]): GameState {
   if (playerIds.length < MIN_PLAYERS || playerIds.length > MAX_PLAYERS) {
