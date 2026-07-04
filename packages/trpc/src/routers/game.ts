@@ -1,8 +1,9 @@
 import type { Prisma, PrismaClient } from "@repo/database";
-import { createInitialState } from "@repo/engine";
+import { applyAction, createInitialState } from "@repo/engine";
 import { MAX_PLAYERS, MIN_PLAYERS } from "@repo/shared";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
+import { gameActionSchema, parseGameState } from "../lib/game-action";
 import {
   gameWithPlayersInclude,
   generateUniqueGameCode,
@@ -61,6 +62,22 @@ function assertMember(game: GameWithPlayers, userId: string) {
     throw new TRPCError({
       code: "FORBIDDEN",
       message: "You are not a member of this game",
+    });
+  }
+}
+
+function assertInProgress(game: GameWithPlayers) {
+  if (game.status !== "IN_PROGRESS") {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: "Game is not in progress",
+    });
+  }
+
+  if (!game.state) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: "Game state is missing",
     });
   }
 }
@@ -212,6 +229,39 @@ export const gameRouter = createTRPCRouter({
         data: {
           status: "IN_PROGRESS",
           state: state as unknown as Prisma.InputJsonValue,
+        },
+        include: gameWithPlayersInclude,
+      });
+
+      return serializeLobby(updatedGame, ctx.user.id);
+    }),
+
+  action: protectedProcedure
+    .input(
+      z.object({
+        gameId: z.string().cuid(),
+        action: gameActionSchema,
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      const game = await loadGame(ctx.prisma, { id: input.gameId });
+      assertInProgress(game);
+      assertMember(game, ctx.user.id);
+
+      const currentState = parseGameState(game.state);
+      const result = applyAction(currentState, input.action, ctx.user.id);
+
+      if (!result.ok) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: result.reason,
+        });
+      }
+
+      const updatedGame = await ctx.prisma.game.update({
+        where: { id: game.id },
+        data: {
+          state: result.state as unknown as Prisma.InputJsonValue,
         },
         include: gameWithPlayersInclude,
       });

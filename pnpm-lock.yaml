@@ -314,9 +314,15 @@ importers:
       '@repo/database':
         specifier: workspace:*
         version: link:../../packages/database
+      '@repo/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
       '@repo/trpc':
         specifier: workspace:*
         version: link:../../packages/trpc
+      '@repo/types':
+        specifier: workspace:*
+        version: link:../../packages/types
       '@tanstack/react-query':
         specifier: ^5.80.7
         version: 5.101.2(react@19.2.4)
