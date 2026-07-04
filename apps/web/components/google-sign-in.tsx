@@ -41,19 +41,25 @@ export function GoogleSignIn() {
   }
 
   return (
-    <button
-      type="button"
-      onClick={() =>
-        authClient.signIn.social({
-          provider: "google",
-          callbackURL: "/",
-        })
-      }
-      className="flex h-12 items-center gap-3 rounded-lg bg-white px-6 text-sm font-semibold text-emerald-950 shadow-md transition hover:bg-emerald-50 hover:shadow-lg"
-    >
-      <GoogleIcon />
-      Continue with Google
-    </button>
+    <>
+      <button
+        type="button"
+        onClick={() =>
+          authClient.signIn.social({
+            provider: "google",
+            callbackURL: "/",
+          })
+        }
+        className="flex h-12 items-center gap-3 justify-self-center rounded-lg bg-white px-6 text-sm font-semibold text-emerald-950 shadow-md transition hover:bg-emerald-50 hover:shadow-lg"
+      >
+        <GoogleIcon />
+        Continue with Google
+      </button>
+
+      <p className="mt-6 text-sm text-emerald-200/60">
+        Sign in to save your progress and join games.
+      </p>
+    </>
   );
 }
 
@@ -68,19 +74,19 @@ function GoogleIcon() {
       xmlnsXlink="http://www.w3.org/1999/xlink"
       fill="#000000"
     >
-      <g id="SVGRepo_bgCarrier" stroke-width="0"></g>
+      <g id="SVGRepo_bgCarrier" strokeWidth="0"></g>
       <g
         id="SVGRepo_tracerCarrier"
-        stroke-linecap="round"
-        stroke-linejoin="round"
+        strokeLinecap="round"
+        strokeLinejoin="round"
       ></g>
       <g id="SVGRepo_iconCarrier">
         <g
           id="Icons"
           stroke="none"
-          stroke-width="1"
+          strokeWidth="1"
           fill="none"
-          fill-rule="evenodd"
+          fillRule="evenodd"
         >
           <g id="Color-" transform="translate(-401.000000, -860.000000)">
             <g id="Google" transform="translate(401.000000, 860.000000)">

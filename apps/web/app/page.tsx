@@ -34,10 +34,6 @@ export default function Home() {
         <div className="mt-14">
           <GoogleSignIn />
         </div>
-
-        <p className="mt-6 text-sm text-emerald-200/60">
-          Sign in to save your progress and join games.
-        </p>
       </main>
 
       <footer className="relative z-10 pb-8 text-center text-xs text-emerald-300/50">
