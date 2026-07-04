@@ -3,12 +3,15 @@
 import { useGameSocket } from "@/hooks/use-game-socket";
 import { useTRPC } from "@/trpc/client";
 import { authClient } from "@repo/auth/client";
-import { BOARD_SPACES } from "@repo/shared";
 import type { GameAction, TurnPhase } from "@repo/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Image from "next/image";
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
+import { DiceIcon } from "./game-board/board-icons";
+import { getPlayerColor } from "./game-board/board-layout";
+import { GameBoard } from "./game-board/game-board";
+import { PlayerPawn } from "./game-board/player-pawn";
 
 interface GameRoomProps {
   gameId: string;
@@ -158,6 +161,9 @@ export function GameRoom({ gameId }: GameRoomProps) {
   const playerNameById = new Map(
     game.players.map((player) => [player.userId, player.user.name]),
   );
+  const playerSeatById = new Map(
+    game.players.map((player) => [player.userId, player.seat]),
+  );
   const winnerName = state?.winnerId
     ? playerNameById.get(state.winnerId)
     : null;
@@ -181,7 +187,7 @@ export function GameRoom({ gameId }: GameRoomProps) {
     connected ? actionPending : performAction.isPending || fallbackActionPending;
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-6 px-6 py-10">
+    <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 px-4 py-8 sm:px-6 sm:py-10">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <Link
@@ -283,14 +289,15 @@ export function GameRoom({ gameId }: GameRoomProps) {
       ) : null}
 
       {game.status === "IN_PROGRESS" && state ? (
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
-          <section className="space-y-4">
+        <div className="flex flex-col gap-6 xl:grid xl:grid-cols-[minmax(0,18rem)_minmax(0,1fr)] xl:items-start">
+          <section className="order-2 space-y-4 xl:order-1 xl:sticky xl:top-6">
             <div className="rounded-2xl border border-emerald-400/20 bg-emerald-950/50 p-5">
               <h2 className="text-lg font-semibold text-white">Players</h2>
               <ul className="mt-3 space-y-2">
                 {state.players.map((player) => {
                   const name = playerNameById.get(player.playerId) ?? "Unknown";
                   const isCurrent = player.playerId === currentTurnPlayerId;
+                  const color = getPlayerColor(player.seat);
 
                   return (
                     <li
@@ -299,21 +306,23 @@ export function GameRoom({ gameId }: GameRoomProps) {
                         isCurrent
                           ? "bg-emerald-800/60 ring-1 ring-emerald-300/40"
                           : "bg-emerald-900/30"
-                      }`}
+                      } ${player.bankrupt ? "opacity-50" : ""}`}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-sm font-medium text-emerald-50">
-                          {name}
-                          {isCurrent ? " (turn)" : ""}
-                        </span>
-                        <span className="text-xs text-emerald-200/70">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <PlayerPawn color={color} label={name} size="md" />
+                          <span className="truncate text-sm font-medium text-emerald-50">
+                            {name}
+                            {isCurrent ? " · turn" : ""}
+                          </span>
+                        </div>
+                        <span className="shrink-0 text-xs font-medium text-emerald-200/80">
                           ${player.cash}
                         </span>
                       </div>
-                      <p className="mt-1 text-xs text-emerald-200/60">
-                        Space {player.position}
-                        {player.bankrupt ? " · Bankrupt" : ""}
-                      </p>
+                      {player.bankrupt ? (
+                        <p className="mt-1 text-xs text-red-300/80">Bankrupt</p>
+                      ) : null}
                     </li>
                   );
                 })}
@@ -323,14 +332,18 @@ export function GameRoom({ gameId }: GameRoomProps) {
             {isMyTurn && myEnginePlayer && !myEnginePlayer.bankrupt ? (
               <div className="rounded-2xl border border-emerald-400/20 bg-emerald-950/50 p-5">
                 <h2 className="text-lg font-semibold text-white">
-                  Your actions
+                  Your turn
                 </h2>
-                <div className="mt-3 flex flex-wrap gap-2">
+                <p className="mt-1 text-sm text-emerald-200/70">
+                  {phaseLabels[state.phase]}
+                </p>
+                <div className="mt-4 flex flex-wrap gap-2">
                   {state.phase === "roll" ? (
                     <ActionButton
                       label={isActionPending ? "Rolling..." : "Roll dice"}
                       disabled={isActionPending}
                       onClick={() => dispatchAction({ type: "roll_dice" })}
+                      icon={<DiceIcon className="h-4 w-4" />}
                     />
                   ) : null}
                   {state.phase === "buy_decision" ? (
@@ -363,63 +376,26 @@ export function GameRoom({ gameId }: GameRoomProps) {
               <p className="rounded-2xl border border-emerald-400/10 bg-emerald-950/30 px-4 py-3 text-sm text-emerald-200/70">
                 {myEnginePlayer?.bankrupt
                   ? "You are bankrupt."
-                  : "Waiting for another player..."}
+                  : `Waiting for ${playerNameById.get(currentTurnPlayerId ?? "") ?? "another player"}...`}
               </p>
             )}
           </section>
 
-          <section className="rounded-2xl border border-emerald-400/20 bg-emerald-950/50 p-5">
-            <h2 className="text-lg font-semibold text-white">Board</h2>
-            <ul className="mt-3 max-h-128 space-y-1 overflow-y-auto pr-1">
-              {BOARD_SPACES.map((space) => {
-                const ownerId = state.ownership[space.id];
-                const ownerName = ownerId ? playerNameById.get(ownerId) : null;
-                const occupants = state.players.filter(
-                  (player) => player.position === space.index,
-                );
-
-                return (
-                  <li
-                    key={space.id}
-                    className={`rounded-md px-3 py-2 text-sm ${
-                      occupants.length > 0
-                        ? "bg-emerald-800/50"
-                        : "bg-emerald-900/20"
-                    }`}
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <span className="font-medium text-emerald-50">
-                          {space.index}. {space.name}
-                        </span>
-                        {ownerName ? (
-                          <p className="text-xs text-emerald-200/60">
-                            Owned by {ownerName}
-                          </p>
-                        ) : null}
-                        {occupants.length > 0 ? (
-                          <p className="text-xs text-emerald-300">
-                            Here:{" "}
-                            {occupants
-                              .map(
-                                (player) =>
-                                  playerNameById.get(player.playerId) ??
-                                  "Unknown",
-                              )
-                              .join(", ")}
-                          </p>
-                        ) : null}
-                      </div>
-                      {space.price ? (
-                        <span className="shrink-0 text-xs text-emerald-200/50">
-                          ${space.price}
-                        </span>
-                      ) : null}
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
+          <section className="order-1 xl:order-2">
+            <GameBoard
+              state={state}
+              playerNames={playerNameById}
+              playerSeats={playerSeatById}
+              currentTurnPlayerId={currentTurnPlayerId}
+              pendingSpaceId={state.pendingSpaceId}
+              lastDiceRoll={state.lastDiceRoll}
+              diceRolling={isActionPending && state.phase === "roll"}
+              currentTurnName={
+                currentTurnPlayerId
+                  ? playerNameById.get(currentTurnPlayerId)
+                  : null
+              }
+            />
           </section>
         </div>
       ) : null}
@@ -488,16 +464,18 @@ function ActionButton({
   onClick,
   disabled,
   variant = "primary",
+  icon,
 }: {
   label: string;
   onClick: () => void;
   disabled?: boolean;
   variant?: "primary" | "secondary";
+  icon?: ReactNode;
 }) {
   const className =
     variant === "primary"
-      ? "rounded-lg bg-white px-4 py-2 text-sm font-semibold text-emerald-950 transition hover:bg-emerald-50 disabled:opacity-60"
-      : "rounded-lg border border-emerald-400/30 px-4 py-2 text-sm font-medium text-emerald-100 transition hover:bg-emerald-900/60 disabled:opacity-60";
+      ? "inline-flex items-center gap-2 rounded-lg bg-white px-4 py-2 text-sm font-semibold text-emerald-950 transition hover:bg-emerald-50 disabled:opacity-60"
+      : "inline-flex items-center gap-2 rounded-lg border border-emerald-400/30 px-4 py-2 text-sm font-medium text-emerald-100 transition hover:bg-emerald-900/60 disabled:opacity-60";
 
   return (
     <button
@@ -506,6 +484,7 @@ function ActionButton({
       disabled={disabled}
       className={className}
     >
+      {icon}
       {label}
     </button>
   );
