@@ -65,6 +65,8 @@ export function GameBoard({
                 space={space}
                 orientation={orientation}
                 ownerColor={ownerColors.get(space.id) ?? null}
+                buildingLevel={state.buildings[space.id] ?? 0}
+                mortgaged={!!state.mortgaged[space.id]}
                 occupants={occupants}
                 highlighted={occupants.some(
                   (o) => o.playerId === currentTurnPlayerId,

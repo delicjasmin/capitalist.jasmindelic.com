@@ -1,8 +1,9 @@
 import { getSpace, isPurchasable } from "@repo/shared";
 import type { GameState } from "@repo/types";
+import { drawAndApplyCard } from "./cards";
+import { isInJail, sendToJail } from "./jail";
+import { computeRent, chargePlayer, transferCash } from "./rent";
 import { cloneState } from "./state";
-import { sendPlayerToJail } from "./movement";
-import { chargePlayer, computeRent, transferCash } from "./rent";
 
 export function resolveLanding(
   state: GameState,
@@ -22,13 +23,17 @@ export function resolveLanding(
     case "go":
     case "free_parking":
     case "jail":
-    case "no_op":
       next.phase = "turn_end";
       return next;
 
+    case "chance":
+      return drawAndApplyCard(next, playerId, "chance");
+
+    case "community_chest":
+      return drawAndApplyCard(next, playerId, "community");
+
     case "go_to_jail":
-      next = sendPlayerToJail(next, playerId);
-      next.pendingSpaceId = getSpace(next.players.find((entry) => entry.playerId === playerId)?.position ?? 0).id;
+      next = sendToJail(next, playerId);
       next.phase = "turn_end";
       return next;
 
@@ -54,6 +59,11 @@ export function resolveLanding(
         return next;
       }
 
+      if (next.mortgaged[space.id]) {
+        next.phase = "turn_end";
+        return next;
+      }
+
       const rent = computeRent(next, space.id, ownerId);
       next = transferCash(next, playerId, ownerId, rent);
       next.phase = "turn_end";
@@ -68,6 +78,10 @@ export function resolveLanding(
 
 export function canBuyPendingSpace(state: GameState, playerId: string): boolean {
   if (state.phase !== "buy_decision" || !state.pendingSpaceId) {
+    return false;
+  }
+
+  if (isInJail(state, playerId)) {
     return false;
   }
 

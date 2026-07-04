@@ -1,2 +1,27 @@
 export { applyAction, createInitialState, getCurrentPlayer } from "./apply";
+export {
+  buildHouse,
+  canBuildHouse,
+  canMortgage,
+  canSellHouse,
+  canUnmortgage,
+  mortgageProperty,
+  sellHouse,
+  unmortgageProperty,
+} from "./buildings";
+export { acknowledgeCard } from "./cards";
 export { isGameFinished, normalizeGameState, resolveGameEnd } from "./game-end";
+export {
+  getJailTurns,
+  isInJail,
+  mustPayJailFine,
+} from "./jail";
+export { ownsMonopoly, ownsProperty, getPlayerProperties } from "./properties";
+export { computeRent } from "./rent";
+export {
+  acceptTrade,
+  cancelTrade,
+  getTradableProperties,
+  proposeTrade,
+  rejectTrade,
+} from "./trade";

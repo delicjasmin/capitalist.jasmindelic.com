@@ -7,6 +7,8 @@ export type SpaceKind =
   | "free_parking"
   | "go_to_jail"
   | "jail"
+  | "chance"
+  | "community_chest"
   | "no_op";
 
 export type PropertyGroup =
@@ -20,6 +22,8 @@ export type PropertyGroup =
   | "dark_blue"
   | "railroad"
   | "utility";
+
+export type BuildingLevel = 0 | 1 | 2 | 3 | 4 | 5;
 
 export interface SpaceDefinition {
   id: string;
@@ -40,11 +44,46 @@ export interface PlayerState {
   bankrupt: boolean;
 }
 
-export type TurnPhase = "roll" | "buy_decision" | "turn_end" | "finished";
+export type TurnPhase =
+  | "roll"
+  | "jail_decision"
+  | "buy_decision"
+  | "card_decision"
+  | "turn_end"
+  | "finished";
+
+export interface TradeOffer {
+  fromPlayerId: string;
+  toPlayerId: string;
+  fromCash: number;
+  toCash: number;
+  fromProperties: string[];
+  toProperties: string[];
+}
+
+export interface ResolvedCard {
+  deck: "chance" | "community";
+  cardId: string;
+  text: string;
+}
+
+export interface JailState {
+  turns: number;
+}
 
 export interface GameState {
   players: PlayerState[];
   ownership: Record<string, string>;
+  buildings: Record<string, BuildingLevel>;
+  mortgaged: Record<string, boolean>;
+  houseSupply: number;
+  hotelSupply: number;
+  jailCards: Record<string, { chance: number; community: number }>;
+  jail: Record<string, JailState>;
+  chanceDeck: number[];
+  communityDeck: number[];
+  pendingCard: ResolvedCard | null;
+  pendingTrade: TradeOffer | null;
   currentTurnIndex: number;
   phase: TurnPhase;
   lastDiceRoll: [number, number] | null;
@@ -57,7 +96,25 @@ export type GameAction =
   | { type: "roll_dice" }
   | { type: "buy_property" }
   | { type: "pass_property" }
-  | { type: "end_turn" };
+  | { type: "end_turn" }
+  | { type: "acknowledge_card" }
+  | { type: "pay_jail_fine" }
+  | { type: "use_jail_card"; deck: "chance" | "community" }
+  | { type: "build_house"; spaceId: string }
+  | { type: "sell_house"; spaceId: string }
+  | { type: "mortgage_property"; spaceId: string }
+  | { type: "unmortgage_property"; spaceId: string }
+  | {
+      type: "propose_trade";
+      toPlayerId: string;
+      offerCash: number;
+      requestCash: number;
+      offerProperties: string[];
+      requestProperties: string[];
+    }
+  | { type: "accept_trade" }
+  | { type: "reject_trade" }
+  | { type: "cancel_trade" };
 
 export type ActionResult =
   | { ok: true; state: GameState }

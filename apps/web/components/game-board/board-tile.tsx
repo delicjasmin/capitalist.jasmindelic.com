@@ -26,6 +26,8 @@ interface BoardTileProps {
   space: SpaceDefinition;
   orientation: TileOrientation;
   ownerColor: string | null;
+  buildingLevel: number;
+  mortgaged: boolean;
   occupants: Occupant[];
   highlighted: boolean;
   pending: boolean;
@@ -34,11 +36,14 @@ interface BoardTileProps {
 function SpaceIcon({ space }: { space: SpaceDefinition }) {
   const iconClass = "h-4 w-4 shrink-0 opacity-80";
 
-  if (space.id.startsWith("chance")) {
+  if (space.id.startsWith("chance") || space.kind === "chance") {
     return <ChanceIcon className={`${iconClass} text-orange-300`} />;
   }
 
-  if (space.id.startsWith("community-chest")) {
+  if (
+    space.id.startsWith("community-chest") ||
+    space.kind === "community_chest"
+  ) {
     return <ChestIcon className={`${iconClass} text-sky-300`} />;
   }
 
@@ -79,6 +84,8 @@ export function BoardTile({
   space,
   orientation,
   ownerColor,
+  buildingLevel,
+  mortgaged,
   occupants,
   highlighted,
   pending,
@@ -91,6 +98,7 @@ export function BoardTile({
     "relative flex overflow-hidden border border-emerald-950/40 bg-[#F8F4E8] text-slate-900 shadow-sm transition",
     highlighted ? "ring-2 ring-amber-400 ring-offset-1 ring-offset-emerald-900" : "",
     pending ? "ring-2 ring-sky-400 ring-offset-1 ring-offset-emerald-900 animate-pulse" : "",
+    mortgaged ? "opacity-70" : "",
     isCorner ? "flex-col items-center justify-center gap-0.5 p-1" : "",
     orientation === "bottom" ? "flex-col items-stretch justify-end min-h-0" : "",
     orientation === "top" ? "flex-col items-stretch justify-start min-h-0" : "",
@@ -163,6 +171,16 @@ export function BoardTile({
 
         {!isCorner && (orientation === "bottom" || orientation === "top") ? (
           priceLabel
+        ) : null}
+
+        {buildingLevel > 0 && !isCorner ? (
+          <span className="text-[0.45rem] font-bold text-red-700">
+            {buildingLevel === 5 ? "HOTEL" : "●".repeat(buildingLevel)}
+          </span>
+        ) : null}
+
+        {mortgaged ? (
+          <span className="text-[0.4rem] font-semibold text-slate-500">M</span>
         ) : null}
       </div>
 

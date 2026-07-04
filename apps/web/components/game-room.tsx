@@ -7,8 +7,8 @@ import type { GameAction, TurnPhase } from "@repo/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Image from "next/image";
 import Link from "next/link";
-import { useRef, useState, type ReactNode } from "react";
-import { DiceIcon } from "./game-board/board-icons";
+import { useRef, useState } from "react";
+import { GameActionsPanel } from "./game-actions-panel";
 import { getPlayerColor } from "./game-board/board-layout";
 import { GameBoard } from "./game-board/game-board";
 import { PlayerPawn } from "./game-board/player-pawn";
@@ -19,7 +19,9 @@ interface GameRoomProps {
 
 const phaseLabels: Record<TurnPhase, string> = {
   roll: "Roll dice",
+  jail_decision: "Jail",
   buy_decision: "Buy or pass",
+  card_decision: "Card",
   turn_end: "End turn",
   finished: "Game over",
 };
@@ -154,10 +156,6 @@ export function GameRoom({ gameId }: GameRoomProps) {
     ? state.players[state.currentTurnIndex]?.playerId
     : null;
   const isMyTurn = currentTurnPlayerId === session.user.id;
-  const myEnginePlayer = state?.players.find(
-    (player) => player.playerId === session.user.id,
-  );
-
   const playerNameById = new Map(
     game.players.map((player) => [player.userId, player.user.name]),
   );
@@ -329,56 +327,14 @@ export function GameRoom({ gameId }: GameRoomProps) {
               </ul>
             </div>
 
-            {isMyTurn && myEnginePlayer && !myEnginePlayer.bankrupt ? (
-              <div className="rounded-2xl border border-emerald-400/20 bg-emerald-950/50 p-5">
-                <h2 className="text-lg font-semibold text-white">
-                  Your turn
-                </h2>
-                <p className="mt-1 text-sm text-emerald-200/70">
-                  {phaseLabels[state.phase]}
-                </p>
-                <div className="mt-4 flex flex-wrap gap-2">
-                  {state.phase === "roll" ? (
-                    <ActionButton
-                      label={isActionPending ? "Rolling..." : "Roll dice"}
-                      disabled={isActionPending}
-                      onClick={() => dispatchAction({ type: "roll_dice" })}
-                      icon={<DiceIcon className="h-4 w-4" />}
-                    />
-                  ) : null}
-                  {state.phase === "buy_decision" ? (
-                    <>
-                      <ActionButton
-                        label="Buy property"
-                        disabled={isActionPending}
-                        onClick={() => dispatchAction({ type: "buy_property" })}
-                      />
-                      <ActionButton
-                        label="Pass"
-                        disabled={isActionPending}
-                        onClick={() =>
-                          dispatchAction({ type: "pass_property" })
-                        }
-                        variant="secondary"
-                      />
-                    </>
-                  ) : null}
-                  {state.phase === "turn_end" ? (
-                    <ActionButton
-                      label="End turn"
-                      disabled={isActionPending}
-                      onClick={() => dispatchAction({ type: "end_turn" })}
-                    />
-                  ) : null}
-                </div>
-              </div>
-            ) : (
-              <p className="rounded-2xl border border-emerald-400/10 bg-emerald-950/30 px-4 py-3 text-sm text-emerald-200/70">
-                {myEnginePlayer?.bankrupt
-                  ? "You are bankrupt."
-                  : `Waiting for ${playerNameById.get(currentTurnPlayerId ?? "") ?? "another player"}...`}
-              </p>
-            )}
+            <GameActionsPanel
+              state={state}
+              sessionUserId={session.user.id}
+              playerNames={playerNameById}
+              isMyTurn={isMyTurn}
+              isActionPending={isActionPending}
+              dispatchAction={dispatchAction}
+            />
           </section>
 
           <section className="order-1 xl:order-2">
@@ -456,36 +412,5 @@ export function GameRoom({ gameId }: GameRoomProps) {
 
       {error ? <p className="text-sm text-red-300">{error}</p> : null}
     </div>
-  );
-}
-
-function ActionButton({
-  label,
-  onClick,
-  disabled,
-  variant = "primary",
-  icon,
-}: {
-  label: string;
-  onClick: () => void;
-  disabled?: boolean;
-  variant?: "primary" | "secondary";
-  icon?: ReactNode;
-}) {
-  const className =
-    variant === "primary"
-      ? "inline-flex items-center gap-2 rounded-lg bg-white px-4 py-2 text-sm font-semibold text-emerald-950 transition hover:bg-emerald-50 disabled:opacity-60"
-      : "inline-flex items-center gap-2 rounded-lg border border-emerald-400/30 px-4 py-2 text-sm font-medium text-emerald-100 transition hover:bg-emerald-900/60 disabled:opacity-60";
-
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      className={className}
-    >
-      {icon}
-      {label}
-    </button>
   );
 }

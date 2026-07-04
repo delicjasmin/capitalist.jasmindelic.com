@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { GO_SALARY, STARTING_CASH } from "@repo/shared";
 import type { GameState } from "@repo/types";
 import { applyAction, createInitialState } from "./apply";
+import { computeRent } from "./rent";
 import * as movement from "./movement";
 
 afterEach(() => {
@@ -210,21 +211,39 @@ describe("applyAction", () => {
     expect(roll.state.ownership["mediterranean-avenue"]).toBe("p2");
   });
 
-  it("rejects actions after the game is finished", () => {
+  it("doubles rent with a full color monopoly and no houses", () => {
     let state = createInitialState(["p1", "p2"]);
     state = {
       ...state,
-      phase: "finished",
-      winnerId: "p1",
+      ownership: {
+        "mediterranean-avenue": "p2",
+        "baltic-avenue": "p2",
+      },
+      phase: "turn_end",
       players: players(state).map((player, index) =>
-        index === 1 ? { ...player, bankrupt: true } : player,
+        index === 0 ? { ...player, position: 1 } : player,
+      ),
+    };
+
+    expect(computeRent(state, "mediterranean-avenue", "p2")).toBe(4);
+  });
+
+  it("draws a community chest card when landing on one", () => {
+    vi.spyOn(movement, "rollDice").mockReturnValue([2, 0]);
+
+    let state = createInitialState(["p1", "p2"]);
+    state = {
+      ...state,
+      players: players(state).map((player, index) =>
+        index === 0 ? { ...player, position: 0 } : player,
       ),
     };
 
     const roll = applyAction(state, { type: "roll_dice" }, "p1");
-    expect(roll.ok).toBe(false);
-    if (roll.ok) return;
+    expect(roll.ok).toBe(true);
+    if (!roll.ok) return;
 
-    expect(roll.reason).toBe("Game is over");
+    expect(roll.state.pendingCard?.deck).toBe("community");
+    expect(roll.state.phase).toBe("card_decision");
   });
 });

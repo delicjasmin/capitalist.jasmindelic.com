@@ -1,3 +1,11 @@
+import {
+  CHANCE_CARDS,
+  COMMUNITY_CHEST_CARDS,
+  createShuffledDeck,
+  HOTEL_SUPPLY,
+  HOUSE_SUPPLY,
+  JAIL_INDEX,
+} from "@repo/shared";
 import type { GameState, PlayerState } from "@repo/types";
 import { MAX_PLAYERS, MIN_PLAYERS, STARTING_CASH } from "@repo/shared";
 
@@ -22,6 +30,16 @@ export function createInitialState(playerIds: string[]): GameState {
   return {
     players,
     ownership: {},
+    buildings: {},
+    mortgaged: {},
+    houseSupply: HOUSE_SUPPLY,
+    hotelSupply: HOTEL_SUPPLY,
+    jailCards: {},
+    jail: {},
+    chanceDeck: createShuffledDeck(CHANCE_CARDS.length),
+    communityDeck: createShuffledDeck(COMMUNITY_CHEST_CARDS.length),
+    pendingCard: null,
+    pendingTrade: null,
     currentTurnIndex: 0,
     phase: "roll",
     lastDiceRoll: null,
@@ -46,6 +64,18 @@ export function cloneState(state: GameState): GameState {
     ...state,
     players: state.players.map((player) => ({ ...player })),
     ownership: { ...state.ownership },
+    buildings: { ...state.buildings },
+    mortgaged: { ...state.mortgaged },
+    jailCards: Object.fromEntries(
+      Object.entries(state.jailCards).map(([id, cards]) => [id, { ...cards }]),
+    ),
+    jail: { ...state.jail },
+    chanceDeck: [...state.chanceDeck],
+    communityDeck: [...state.communityDeck],
+    pendingTrade: state.pendingTrade ? { ...state.pendingTrade,
+      fromProperties: [...state.pendingTrade.fromProperties],
+      toProperties: [...state.pendingTrade.toProperties],
+    } : null,
     lastDiceRoll: state.lastDiceRoll ? [...state.lastDiceRoll] : null,
   };
 }
@@ -86,3 +116,13 @@ export function getNextTurnIndex(state: GameState): number {
 
   return state.currentTurnIndex;
 }
+
+export function setPlayerPosition(
+  state: GameState,
+  playerId: string,
+  position: number,
+): GameState {
+  return updatePlayer(state, playerId, { position });
+}
+
+export { JAIL_INDEX };
