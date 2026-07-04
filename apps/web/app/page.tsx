@@ -1,65 +1,48 @@
-import Image from "next/image";
+import { GoogleSignIn } from "../components/google-sign-in";
 
 export default function Home() {
   return (
-    <div className="flex flex-1 flex-col items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex w-full max-w-3xl flex-1 flex-col items-center justify-between bg-white px-16 py-32 sm:items-start dark:bg-black">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl leading-10 font-semibold tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
+    <div className="relative flex min-h-full flex-col overflow-hidden bg-emerald-900">
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top,rgba(255,255,255,0.08),transparent_55%)]" />
+      <div className="pointer-events-none absolute inset-0 bg-[repeating-linear-gradient(45deg,transparent,transparent_12px,rgba(0,0,0,0.15)_12px,rgba(0,0,0,0.15)_24px)] opacity-20" />
+
+      <main className="relative z-10 mx-auto flex w-full max-w-3xl flex-1 flex-col items-center justify-center px-6 py-20 text-center">
+        <p className="mb-4 text-sm font-semibold tracking-[0.3em] text-emerald-200/80 uppercase">
+          Board game
+        </p>
+
+        <h1 className="text-5xl font-bold tracking-tight text-white sm:text-6xl">
+          Capitalist
+        </h1>
+
+        <p className="mt-6 max-w-lg text-lg leading-relaxed text-emerald-100/90">
+          Buy properties, collect rent, and bankrupt your rivals. The classic
+          property-trading game, reimagined for the web.
+        </p>
+
+        <div className="mt-10 flex flex-wrap items-center justify-center gap-3">
+          {["Buy", "Build", "Bankrupt"].map((step, i) => (
+            <span
+              key={step}
+              className="rounded-full border border-emerald-400/30 bg-emerald-950/40 px-4 py-1.5 text-sm font-medium text-emerald-100"
             >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+              {i + 1}. {step}
+            </span>
+          ))}
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="bg-foreground text-background flex h-12 w-full items-center justify-center gap-2 rounded-full px-5 transition-colors hover:bg-[#383838] md:w-[158px] dark:hover:bg-[#ccc]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/8 px-5 transition-colors hover:border-transparent hover:bg-black/4 md:w-[158px] dark:border-white/[.145] dark:hover:bg-[#1a1a1a]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+
+        <div className="mt-14">
+          <GoogleSignIn />
         </div>
+
+        <p className="mt-6 text-sm text-emerald-200/60">
+          Sign in to save your progress and join games.
+        </p>
       </main>
+
+      <footer className="relative z-10 pb-8 text-center text-xs text-emerald-300/50">
+        Not affiliated with Hasbro or Monopoly.
+      </footer>
     </div>
   );
 }
