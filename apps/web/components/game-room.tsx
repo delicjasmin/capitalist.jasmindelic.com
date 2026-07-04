@@ -39,16 +39,17 @@ export function GameRoom({ gameId }: GameRoomProps) {
         return false;
       }
 
-      if (status === "IN_PROGRESS") {
-        return socketConnectedRef.current ? false : 3000;
+      if (socketConnectedRef.current) {
+        return false;
       }
 
-      return status ? 2000 : false;
+      return status ? 3000 : false;
     },
   });
 
   const gameStatus = gameQuery.data?.status;
-  const socketEnabled = gameStatus === "IN_PROGRESS";
+  const socketEnabled =
+    gameStatus === "WAITING" || gameStatus === "IN_PROGRESS";
   const { connected, actionPending, emitAction } = useGameSocket(
     gameId,
     socketEnabled,
@@ -195,7 +196,7 @@ export function GameRoom({ gameId }: GameRoomProps) {
           <p className="text-sm text-emerald-200/70">
             {game.status === "FINISHED" ? "Finished" : game.status}
           </p>
-          {game.status === "IN_PROGRESS" ? (
+          {socketEnabled ? (
             <p className="text-xs text-emerald-300/60">
               {connected ? "Live sync connected" : "Connecting to live sync..."}
             </p>

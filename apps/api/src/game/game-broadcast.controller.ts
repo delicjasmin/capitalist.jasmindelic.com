@@ -1,0 +1,30 @@
+import {
+  Controller,
+  Headers,
+  HttpCode,
+  Param,
+  Post,
+  UnauthorizedException,
+} from "@nestjs/common";
+import { GameBroadcastService } from "./game-broadcast.service";
+
+@Controller("internal/games")
+export class GameBroadcastController {
+  constructor(private readonly broadcastService: GameBroadcastService) {}
+
+  @Post(":gameId/broadcast")
+  @HttpCode(200)
+  async broadcast(
+    @Param("gameId") gameId: string,
+    @Headers("x-internal-secret") secret: string | undefined,
+  ) {
+    const expected = process.env.INTERNAL_API_SECRET;
+
+    if (!expected || secret !== expected) {
+      throw new UnauthorizedException();
+    }
+
+    await this.broadcastService.broadcastGameUpdate(gameId);
+    return { ok: true as const };
+  }
+}

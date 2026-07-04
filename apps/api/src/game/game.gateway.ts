@@ -4,6 +4,7 @@ import {
   MessageBody,
   OnGatewayConnection,
   OnGatewayDisconnect,
+  OnGatewayInit,
   SubscribeMessage,
   WebSocketGateway,
   WebSocketServer,
@@ -12,6 +13,7 @@ import { auth } from "@repo/auth";
 import { GameServiceError } from "@repo/game-server";
 import type { GameAction } from "@repo/types";
 import type { Server, Socket } from "socket.io";
+import { GameBroadcastService } from "./game-broadcast.service";
 import { GameGatewayService } from "./game-gateway.service";
 
 interface AuthenticatedSocket extends Socket {
@@ -27,14 +29,21 @@ interface AuthenticatedSocket extends Socket {
   },
 })
 export class GameGateway
-  implements OnGatewayConnection, OnGatewayDisconnect
+  implements OnGatewayInit, OnGatewayConnection, OnGatewayDisconnect
 {
   private readonly logger = new Logger(GameGateway.name);
 
   @WebSocketServer()
   server!: Server;
 
-  constructor(private readonly gameGatewayService: GameGatewayService) {}
+  constructor(
+    private readonly gameGatewayService: GameGatewayService,
+    private readonly broadcastService: GameBroadcastService,
+  ) {}
+
+  afterInit() {
+    this.broadcastService.setServer(this.server);
+  }
 
   async handleConnection(client: AuthenticatedSocket) {
     try {
@@ -106,7 +115,7 @@ export class GameGateway
         body.action,
       );
 
-      this.server.to(body.gameId).emit("game:update", update);
+      await this.broadcastService.broadcastGameUpdate(body.gameId, update);
 
       return { ok: true as const, game: update };
     } catch (error) {

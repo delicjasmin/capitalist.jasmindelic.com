@@ -32,21 +32,42 @@ export function useGameSocket(gameId: string, enabled: boolean) {
 
   const mergeGameUpdate = useCallback(
     (update: PublicGameUpdate) => {
-      queryClient.setQueryData(
-        trpc.game.get.queryKey({ gameId }),
-        (current) => {
-          if (!current) {
-            return current;
-          }
+      const queryKey = trpc.game.get.queryKey({ gameId });
 
-          return {
-            ...current,
-            ...update,
-          };
-        },
-      );
+      queryClient.setQueryData(queryKey, (current) => {
+        if (!current) {
+          void queryClient.invalidateQueries({ queryKey });
+          return current;
+        }
+
+        return {
+          ...current,
+          id: update.id,
+          code: update.code,
+          status: update.status,
+          hostId: update.hostId,
+          players: update.players,
+          state: update.state,
+        };
+      });
     },
     [gameId, queryClient, trpc.game.get],
+  );
+
+  const joinGameRoom = useCallback(
+    (socket: Socket) => {
+      socket.emit("game:join", { gameId }, (response: GameJoinResponse) => {
+        if (response.ok && response.game) {
+          mergeGameUpdate(response.game);
+          return;
+        }
+
+        void queryClient.invalidateQueries({
+          queryKey: trpc.game.get.queryKey({ gameId }),
+        });
+      });
+    },
+    [gameId, mergeGameUpdate, queryClient, trpc.game.get],
   );
 
   useEffect(() => {
@@ -58,33 +79,42 @@ export function useGameSocket(gameId: string, enabled: boolean) {
     const socket = io(getSocketUrl(), {
       withCredentials: true,
       transports: ["websocket", "polling"],
+      reconnection: true,
+      reconnectionAttempts: Infinity,
+      reconnectionDelay: 1000,
+      reconnectionDelayMax: 5000,
     });
 
     socketRef.current = socket;
 
-    socket.on("connect", () => {
+    const handleConnect = () => {
       setConnected(true);
-      socket.emit("game:join", { gameId }, (response: GameJoinResponse) => {
-        if (response.ok && response.game) {
-          mergeGameUpdate(response.game);
-        }
-      });
-    });
+      joinGameRoom(socket);
+    };
 
-    socket.on("disconnect", () => {
+    const handleDisconnect = () => {
       setConnected(false);
-    });
+    };
 
+    socket.on("connect", handleConnect);
+    socket.on("disconnect", handleDisconnect);
     socket.on("game:update", (update: PublicGameUpdate) => {
       mergeGameUpdate(update);
     });
 
+    if (socket.connected) {
+      handleConnect();
+    }
+
     return () => {
+      socket.off("connect", handleConnect);
+      socket.off("disconnect", handleDisconnect);
+      socket.off("game:update");
       socket.disconnect();
       socketRef.current = null;
       setConnected(false);
     };
-  }, [enabled, gameId, mergeGameUpdate]);
+  }, [enabled, gameId, joinGameRoom, mergeGameUpdate]);
 
   const emitAction = useCallback(
     (action: GameAction) => {

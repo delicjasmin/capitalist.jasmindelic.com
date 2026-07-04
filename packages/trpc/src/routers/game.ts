@@ -14,6 +14,7 @@ import {
   serializeLobby,
   type GameWithPlayers,
 } from "@repo/game-server";
+import { notifyGameRoomUpdate } from "../lib/game-notify";
 import { createTRPCRouter, protectedProcedure } from "../trpc";
 
 const gameCodeSchema = z
@@ -141,6 +142,8 @@ export const gameRouter = createTRPCRouter({
         include: gameWithPlayersInclude,
       });
 
+      await notifyGameRoomUpdate(updatedGame.id);
+
       return serializeLobby(updatedGame, ctx.user.id);
     }),
 
@@ -177,6 +180,7 @@ export const gameRouter = createTRPCRouter({
       });
 
       const updatedGame = await loadGame(ctx.prisma, { id: input.gameId });
+      await notifyGameRoomUpdate(input.gameId);
       return serializeLobby(updatedGame, ctx.user.id);
     }),
 
@@ -224,6 +228,8 @@ export const gameRouter = createTRPCRouter({
         include: gameWithPlayersInclude,
       });
 
+      await notifyGameRoomUpdate(updatedGame.id);
+
       return serializeLobby(updatedGame, ctx.user.id);
     }),
 
@@ -242,6 +248,7 @@ export const gameRouter = createTRPCRouter({
           ctx.user.id,
           input.action,
         );
+        await notifyGameRoomUpdate(input.gameId);
         return lobby;
       } catch (error) {
         if (error instanceof GameServiceError) {
