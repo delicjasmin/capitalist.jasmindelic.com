@@ -26,7 +26,7 @@ function validateTradeAssets(
     }
 
     if (state.mortgaged[spaceId]) {
-      return "Cannot trade mortgaged properties";
+      // Mortgaged properties can be traded; buildings must still be sold first.
     }
 
     if ((state.buildings[spaceId] ?? 0) > 0) {
@@ -188,11 +188,6 @@ export function getTradableProperties(
   playerId: string,
 ): string[] {
   return getPlayerProperties(state, playerId).filter((spaceId) => {
-    const space = getSpaceById(spaceId);
-    return (
-      space &&
-      !state.mortgaged[spaceId] &&
-      (state.buildings[spaceId] ?? 0) === 0
-    );
+    return (state.buildings[spaceId] ?? 0) === 0;
   });
 }

@@ -1,9 +1,11 @@
 export type {
   ActionResult,
+  AuctionState,
   BuildingLevel,
   GameAction,
   GameState,
   JailState,
+  PendingRent,
   PlayerState,
   PropertyGroup,
   ResolvedCard,

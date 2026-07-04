@@ -5,10 +5,12 @@ import {
   createShuffledDeck,
   getSpaceById,
   GO_SALARY,
+  isPurchasable,
 } from "@repo/shared";
 import type { BuildingLevel, GameState } from "@repo/types";
+import { chargeToPot } from "./free-parking";
 import { sendToJail } from "./jail";
-import { computeRent, transferCash, chargePlayer, creditPlayer } from "./rent";
+import { computeRent, transferCash, creditPlayer } from "./rent";
 import { resolveLanding } from "./resolve";
 import { cloneState } from "./state";
 
@@ -91,6 +93,7 @@ function moveToSpace(
   playerId: string,
   spaceId: string,
   collectGo: boolean,
+  rentMultiplier?: number,
 ): GameState {
   const space = getSpaceById(spaceId);
 
@@ -112,14 +115,12 @@ function moveToSpace(
       ? {
           ...entry,
           position: space.index,
-          cash:
-            entry.cash +
-            (collectGo || passedGo ? GO_SALARY : 0),
+          cash: entry.cash + (collectGo || passedGo ? GO_SALARY : 0),
         }
       : entry,
   );
 
-  return resolveLanding(next, playerId);
+  return resolveLanding(next, playerId, { rentMultiplier });
 }
 
 function applyCardEffect(
@@ -132,13 +133,12 @@ function applyCardEffect(
       return creditPlayer(state, playerId, effect.amount);
 
     case "pay":
-      return chargePlayer(state, playerId, effect.amount);
+      return chargeToPot(state, playerId, effect.amount);
 
     case "pay_per_building": {
       const { houses, hotels } = countPlayerBuildings(state, playerId);
-      const amount =
-        houses * effect.perHouse + hotels * effect.perHotel;
-      return chargePlayer(state, playerId, amount);
+      const amount = houses * effect.perHouse + hotels * effect.perHotel;
+      return chargeToPot(state, playerId, amount);
     }
 
     case "collect_from_all": {
@@ -170,7 +170,12 @@ function applyCardEffect(
     }
 
     case "advance_to":
-      return moveToSpace(state, playerId, effect.spaceId, effect.collectGo ?? false);
+      return moveToSpace(
+        state,
+        playerId,
+        effect.spaceId,
+        effect.collectGo ?? false,
+      );
 
     case "advance_to_nearest": {
       const player = state.players.find((entry) => entry.playerId === playerId);
@@ -184,23 +189,13 @@ function applyCardEffect(
           ? findNearestRailroad(player.position)
           : findNearestUtility(player.position);
 
-      let next = moveToSpace(state, playerId, targetId, false);
-      const space = getSpaceById(targetId)!;
-      const ownerId = next.ownership[targetId];
-
-      if (ownerId && ownerId !== playerId && !next.mortgaged[targetId]) {
-        let rent = computeRent(next, targetId, ownerId);
-
-        if (effect.rentMultiplier) {
-          rent *= effect.rentMultiplier;
-        }
-
-        next = transferCash(next, playerId, ownerId, rent);
-        next = cloneState(next);
-        next.phase = "turn_end";
-      }
-
-      return next;
+      return moveToSpace(
+        state,
+        playerId,
+        targetId,
+        false,
+        effect.rentMultiplier,
+      );
     }
 
     case "go_back": {
@@ -211,8 +206,7 @@ function applyCardEffect(
       }
 
       const next = cloneState(state);
-      const newPosition =
-        (player.position - effect.spaces + 40) % 40;
+      const newPosition = (player.position - effect.spaces + 40) % 40;
 
       next.players = next.players.map((entry) =>
         entry.playerId === playerId
@@ -283,10 +277,27 @@ export function acknowledgeCard(state: GameState): GameState {
   const next = cloneState(state);
   next.pendingCard = null;
 
-  if (next.phase === "card_decision") {
-    next.phase = "turn_end";
+  if (next.phase !== "card_decision") {
+    return next;
   }
 
+  const spaceId = next.pendingSpaceId;
+
+  if (spaceId && !next.ownership[spaceId]) {
+    const space = getSpaceById(spaceId);
+
+    if (space && isPurchasable(space)) {
+      next.phase = "buy_decision";
+      return next;
+    }
+  }
+
+  if (next.pendingRent) {
+    next.phase = "rent_decision";
+    return next;
+  }
+
+  next.phase = "turn_end";
   return next;
 }
 

@@ -1,5 +1,11 @@
 import { getSpace, isPurchasable, JAIL_FINE } from "@repo/shared";
 import type { ActionResult, GameAction, GameState } from "@repo/types";
+import {
+  auctionBid,
+  auctionPass,
+  isAuctionActor,
+  startAuction,
+} from "./auction";
 import { acknowledgeCard } from "./cards";
 import {
   buildHouse,
@@ -11,9 +17,9 @@ import {
   sellHouse,
   unmortgageProperty,
 } from "./buildings";
+import { chargeToPot } from "./free-parking";
 import { isGameFinished, resolveGameEnd } from "./game-end";
 import {
-  getJailTurns,
   incrementJailTurns,
   isInJail,
   mustPayJailFine,
@@ -22,7 +28,12 @@ import {
 } from "./jail";
 import * as movement from "./movement";
 import { chargePlayer } from "./rent";
-import { canBuyPendingSpace, resolveLanding } from "./resolve";
+import {
+  canBuyPendingSpace,
+  finalizeTurnPhase,
+  payPendingRent,
+  resolveLanding,
+} from "./resolve";
 import {
   acceptTrade,
   cancelTrade,
@@ -57,8 +68,13 @@ function assertCurrentActor(state: GameState, actorId: string): ActionResult | n
   return null;
 }
 
+function isAssetManagementPhase(phase: GameState["phase"]): boolean {
+  return phase === "turn_end" || phase === "roll" || phase === "rent_decision";
+}
+
 function beginNextTurnPhase(state: GameState): GameState {
   const next = cloneState(state);
+  next.consecutiveDoubles = 0;
   const current = getCurrentPlayer(next);
 
   if (isInJail(next, current.playerId)) {
@@ -86,11 +102,10 @@ function handleRollDice(state: GameState, actorId: string): ActionResult {
   }
 
   const dice = movement.rollDice();
+  const isDoubles = dice[0] === dice[1];
   let next = movement.setLastDiceRoll(state, dice);
 
   if (inJail) {
-    const isDoubles = dice[0] === dice[1];
-
     if (isDoubles) {
       next = releaseFromJail(next, actorId);
       next = movement.movePlayer(next, actorId, dice[0] + dice[1]);
@@ -102,6 +117,19 @@ function handleRollDice(state: GameState, actorId: string): ActionResult {
     next = cloneState(next);
     next.phase = "turn_end";
     return success(next);
+  }
+
+  if (isDoubles) {
+    next.consecutiveDoubles = state.consecutiveDoubles + 1;
+
+    if (next.consecutiveDoubles >= 3) {
+      next = sendToJail(next, actorId);
+      next.consecutiveDoubles = 0;
+      next.phase = "turn_end";
+      return success(next);
+    }
+  } else {
+    next.consecutiveDoubles = 0;
   }
 
   next = movement.movePlayer(next, actorId, dice[0] + dice[1]);
@@ -120,7 +148,7 @@ function handlePayJailFine(state: GameState, actorId: string): ActionResult {
     return failure("Insufficient cash for jail fine");
   }
 
-  let next = chargePlayer(state, actorId, JAIL_FINE);
+  let next = chargeToPot(state, actorId, JAIL_FINE);
   next = releaseFromJail(next, actorId);
   next = cloneState(next);
   next.phase = "roll";
@@ -169,8 +197,9 @@ function handleBuyProperty(state: GameState, actorId: string): ActionResult {
   let next = chargePlayer(state, actorId, space.price);
   next = cloneState(next);
   next.ownership[space.id] = actorId;
-  next.phase = "turn_end";
   next.pendingSpaceId = null;
+  next.phase = "turn_end";
+  next = finalizeTurnPhase(next);
 
   return success(next);
 }
@@ -185,11 +214,74 @@ function handlePassProperty(state: GameState, actorId: string): ActionResult {
     return actorError;
   }
 
-  const next = cloneState(state);
-  next.phase = "turn_end";
+  let next = cloneState(state);
   next.pendingSpaceId = null;
+  next.phase = "turn_end";
+  next = finalizeTurnPhase(next);
 
   return success(next);
+}
+
+function handleStartAuction(state: GameState, actorId: string): ActionResult {
+  if (state.phase !== "buy_decision") {
+    return failure("No property available to auction");
+  }
+
+  const actorError = assertCurrentActor(state, actorId);
+  if (actorError) {
+    return actorError;
+  }
+
+  try {
+    return success(startAuction(state, actorId));
+  } catch (error) {
+    return failure(error instanceof Error ? error.message : "Auction failed");
+  }
+}
+
+function handleAuctionBid(
+  state: GameState,
+  actorId: string,
+  amount: number,
+): ActionResult {
+  if (!isAuctionActor(state, actorId)) {
+    return failure("Not your turn to bid");
+  }
+
+  try {
+    return success(auctionBid(state, actorId, amount));
+  } catch (error) {
+    return failure(error instanceof Error ? error.message : "Bid failed");
+  }
+}
+
+function handleAuctionPass(state: GameState, actorId: string): ActionResult {
+  if (!isAuctionActor(state, actorId)) {
+    return failure("Not your turn to bid");
+  }
+
+  try {
+    return success(auctionPass(state, actorId));
+  } catch (error) {
+    return failure(error instanceof Error ? error.message : "Pass failed");
+  }
+}
+
+function handlePayRent(state: GameState, actorId: string): ActionResult {
+  if (state.phase !== "rent_decision" || !state.pendingRent) {
+    return failure("No rent payment due");
+  }
+
+  const actorError = assertCurrentActor(state, actorId);
+  if (actorError) {
+    return actorError;
+  }
+
+  try {
+    return success(payPendingRent(state, actorId));
+  } catch (error) {
+    return failure(error instanceof Error ? error.message : "Rent payment failed");
+  }
 }
 
 function handleAcknowledgeCard(state: GameState, actorId: string): ActionResult {
@@ -202,7 +294,13 @@ function handleAcknowledgeCard(state: GameState, actorId: string): ActionResult 
     return actorError;
   }
 
-  return success(acknowledgeCard(state));
+  let next = acknowledgeCard(state);
+
+  if (next.phase === "turn_end") {
+    next = finalizeTurnPhase(next);
+  }
+
+  return success(next);
 }
 
 function handleEndTurn(state: GameState, actorId: string): ActionResult {
@@ -219,6 +317,7 @@ function handleEndTurn(state: GameState, actorId: string): ActionResult {
   next.currentTurnIndex = getNextTurnIndex(state);
   next.lastDiceRoll = null;
   next.pendingSpaceId = null;
+  next.consecutiveDoubles = 0;
   next.turnNumber += 1;
   next = beginNextTurnPhase(next);
 
@@ -260,7 +359,7 @@ function handleSellHouse(
   actorId: string,
   spaceId: string,
 ): ActionResult {
-  if (state.phase !== "turn_end" && state.phase !== "roll") {
+  if (!isAssetManagementPhase(state.phase)) {
     return failure("Sell only during your turn");
   }
 
@@ -285,6 +384,10 @@ function handleMortgage(
   actorId: string,
   spaceId: string,
 ): ActionResult {
+  if (!isAssetManagementPhase(state.phase)) {
+    return failure("Mortgage only during your turn");
+  }
+
   const actorError = assertCurrentActor(state, actorId);
   if (actorError) {
     return actorError;
@@ -333,18 +436,19 @@ export function applyAction(
     return failure("Game is over");
   }
 
-  const tradeActions = new Set([
+  const skipTurnCheck = new Set([
     "accept_trade",
     "reject_trade",
     "cancel_trade",
     "propose_trade",
+    "end_turn",
+    "pass_property",
+    "auction_bid",
+    "auction_pass",
+    "acknowledge_card",
   ]);
 
-  if (
-    !tradeActions.has(action.type) &&
-    action.type !== "end_turn" &&
-    action.type !== "pass_property"
-  ) {
+  if (!skipTurnCheck.has(action.type)) {
     const actorError = assertCurrentActor(state, actorId);
     if (actorError) {
       return actorError;
@@ -362,6 +466,14 @@ export function applyAction(
       return handleBuyProperty(state, actorId);
     case "pass_property":
       return handlePassProperty(state, actorId);
+    case "start_auction":
+      return handleStartAuction(state, actorId);
+    case "auction_bid":
+      return handleAuctionBid(state, actorId, action.amount);
+    case "auction_pass":
+      return handleAuctionPass(state, actorId);
+    case "pay_rent":
+      return handlePayRent(state, actorId);
     case "acknowledge_card":
       return handleAcknowledgeCard(state, actorId);
     case "end_turn":

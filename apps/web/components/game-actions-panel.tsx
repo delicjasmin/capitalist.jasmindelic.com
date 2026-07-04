@@ -17,8 +17,10 @@ interface GameActionsPanelProps {
 const phaseLabels: Record<GameState["phase"], string> = {
   roll: "Roll the dice to move",
   jail_decision: "In jail — pay, use a card, or roll for doubles",
-  buy_decision: "Buy this property or pass",
+  buy_decision: "Buy, auction, or pass on this property",
+  auction: "Place a bid or pass",
   card_decision: "Resolve your card",
+  rent_decision: "Raise cash to pay rent",
   turn_end: "Manage properties or end your turn",
   finished: "Game over",
 };
@@ -37,16 +39,18 @@ export function GameActionsPanel({
   const [requestCash, setRequestCash] = useState(0);
   const [offerProperty, setOfferProperty] = useState("");
   const [requestProperty, setRequestProperty] = useState("");
+  const [bidAmount, setBidAmount] = useState(1);
 
   const myPlayer = state.players.find((p) => p.playerId === sessionUserId);
   const pendingTrade = state.pendingTrade;
+  const isAuctionTurn =
+    state.phase === "auction" &&
+    state.auction?.activeBidderId === sessionUserId;
+  const canAct = isMyTurn || isAuctionTurn;
   const myProperties = Object.entries(state.ownership)
     .filter(([, ownerId]) => ownerId === sessionUserId)
     .map(([spaceId]) => spaceId)
-    .filter(
-      (spaceId) =>
-        !state.mortgaged[spaceId] && (state.buildings[spaceId] ?? 0) === 0,
-    );
+    .filter((spaceId) => (state.buildings[spaceId] ?? 0) === 0);
 
   const buildableProperties = myProperties.filter((spaceId) => {
     const space = BOARD_SPACES.find((entry) => entry.id === spaceId);
@@ -84,7 +88,6 @@ export function GameActionsPanel({
         .filter(
           ([spaceId, ownerId]) =>
             ownerId === tradeTarget &&
-            !state.mortgaged[spaceId] &&
             (state.buildings[spaceId] ?? 0) === 0,
         )
         .map(([spaceId]) => spaceId)
@@ -154,7 +157,7 @@ export function GameActionsPanel({
     );
   }
 
-  if (!isMyTurn && state.phase !== "card_decision" && !pendingTrade) {
+  if (!canAct && state.phase !== "card_decision" && !pendingTrade) {
     return (
       <p className="rounded-2xl border border-emerald-400/10 bg-emerald-950/30 px-4 py-3 text-sm text-emerald-200/70">
         Waiting for{" "}
@@ -241,10 +244,87 @@ export function GameActionsPanel({
                 onClick={() => dispatchAction({ type: "buy_property" })}
               />
               <ActionButton
+                label="Start auction"
+                disabled={isActionPending}
+                onClick={() => dispatchAction({ type: "start_auction" })}
+                variant="secondary"
+              />
+              <ActionButton
                 label="Pass"
                 disabled={isActionPending}
                 onClick={() => dispatchAction({ type: "pass_property" })}
                 variant="secondary"
+              />
+            </>
+          ) : null}
+
+          {state.phase === "auction" && state.auction ? (
+            <>
+              <p className="w-full text-sm text-emerald-100/80">
+                Bidding on{" "}
+                {BOARD_SPACES.find((s) => s.id === state.auction?.spaceId)
+                  ?.name ?? "property"}
+                . High bid: ${state.auction.highBid}
+                {state.auction.highBidderId
+                  ? ` by ${playerNames.get(state.auction.highBidderId) ?? "player"}`
+                  : ""}
+              </p>
+              {isAuctionTurn ? (
+                <>
+                  <label className="flex items-center gap-2 text-sm text-emerald-100">
+                    Bid $
+                    <input
+                      type="number"
+                      min={state.auction.highBid + 1}
+                      value={bidAmount}
+                      onChange={(event) =>
+                        setBidAmount(Number(event.target.value))
+                      }
+                      className="w-24 rounded border border-emerald-400/20 bg-emerald-900/40 px-2 py-1"
+                    />
+                  </label>
+                  <ActionButton
+                    label="Place bid"
+                    disabled={isActionPending}
+                    onClick={() =>
+                      dispatchAction({
+                        type: "auction_bid",
+                        amount: bidAmount,
+                      })
+                    }
+                  />
+                  <ActionButton
+                    label="Pass"
+                    variant="secondary"
+                    disabled={isActionPending}
+                    onClick={() => dispatchAction({ type: "auction_pass" })}
+                  />
+                </>
+              ) : (
+                <p className="text-sm text-emerald-200/70">
+                  Waiting for{" "}
+                  {playerNames.get(state.auction.activeBidderId) ?? "bidder"}
+                  ...
+                </p>
+              )}
+            </>
+          ) : null}
+
+          {state.phase === "rent_decision" && state.pendingRent ? (
+            <>
+              <p className="w-full text-sm text-emerald-100/80">
+                You owe ${state.pendingRent.amount} rent on{" "}
+                {BOARD_SPACES.find((s) => s.id === state.pendingRent?.spaceId)
+                  ?.name ?? "property"}
+                . Sell or mortgage assets, then pay.
+              </p>
+              <ActionButton
+                label={`Pay $${state.pendingRent.amount} rent`}
+                disabled={
+                  isActionPending ||
+                  (myPlayer?.cash ?? 0) < state.pendingRent.amount
+                }
+                onClick={() => dispatchAction({ type: "pay_rent" })}
               />
             </>
           ) : null}
@@ -267,14 +347,17 @@ export function GameActionsPanel({
         </div>
       </div>
 
-      {(state.phase === "turn_end" || state.phase === "roll") && isMyTurn ? (
+      {(state.phase === "turn_end" ||
+        state.phase === "roll" ||
+        state.phase === "rent_decision") &&
+      (isMyTurn || state.phase === "rent_decision") ? (
         <div className="rounded-2xl border border-emerald-400/20 bg-emerald-950/50 p-5">
           <h3 className="text-sm font-semibold text-white">Properties</h3>
           <p className="mt-1 text-xs text-emerald-200/60">
             Houses: {state.houseSupply} left · Hotels: {state.hotelSupply} left
           </p>
 
-          {buildableProperties.length > 0 ? (
+          {buildableProperties.length > 0 && state.phase !== "rent_decision" ? (
             <div className="mt-3">
               <p className="text-xs text-emerald-200/70">
                 Build (+1 house / hotel)
@@ -382,14 +465,16 @@ export function GameActionsPanel({
           ) : null}
 
           <div className="mt-4 border-t border-emerald-400/10 pt-4">
-            <button
-              type="button"
-              onClick={() => setTradeOpen((open) => !open)}
-              className="text-sm font-medium text-emerald-200 hover:text-white"
-            >
-              {tradeOpen ? "Hide trade" : "Propose trade"}
-            </button>
-            {tradeOpen ? (
+            {state.phase !== "rent_decision" ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setTradeOpen((open) => !open)}
+                  className="text-sm font-medium text-emerald-200 hover:text-white"
+                >
+                  {tradeOpen ? "Hide trade" : "Propose trade"}
+                </button>
+                {tradeOpen ? (
               <div className="mt-3 space-y-2">
                 <select
                   value={tradeTarget}
@@ -478,6 +563,8 @@ export function GameActionsPanel({
                   }}
                 />
               </div>
+            ) : null}
+              </>
             ) : null}
           </div>
         </div>

@@ -48,7 +48,9 @@ export type TurnPhase =
   | "roll"
   | "jail_decision"
   | "buy_decision"
+  | "auction"
   | "card_decision"
+  | "rent_decision"
   | "turn_end"
   | "finished";
 
@@ -71,6 +73,21 @@ export interface JailState {
   turns: number;
 }
 
+export interface PendingRent {
+  spaceId: string;
+  amount: number;
+  ownerId: string;
+}
+
+export interface AuctionState {
+  spaceId: string;
+  highBid: number;
+  highBidderId: string | null;
+  passedPlayerIds: string[];
+  activeBidderId: string;
+  initiatorId: string;
+}
+
 export interface GameState {
   players: PlayerState[];
   ownership: Record<string, string>;
@@ -84,6 +101,10 @@ export interface GameState {
   communityDeck: number[];
   pendingCard: ResolvedCard | null;
   pendingTrade: TradeOffer | null;
+  pendingRent: PendingRent | null;
+  auction: AuctionState | null;
+  freeParkingPot: number;
+  consecutiveDoubles: number;
   currentTurnIndex: number;
   phase: TurnPhase;
   lastDiceRoll: [number, number] | null;
@@ -96,6 +117,10 @@ export type GameAction =
   | { type: "roll_dice" }
   | { type: "buy_property" }
   | { type: "pass_property" }
+  | { type: "start_auction" }
+  | { type: "auction_bid"; amount: number }
+  | { type: "auction_pass" }
+  | { type: "pay_rent" }
   | { type: "end_turn" }
   | { type: "acknowledge_card" }
   | { type: "pay_jail_fine" }

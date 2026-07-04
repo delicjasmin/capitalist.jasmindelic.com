@@ -40,6 +40,10 @@ export function createInitialState(playerIds: string[]): GameState {
     communityDeck: createShuffledDeck(COMMUNITY_CHEST_CARDS.length),
     pendingCard: null,
     pendingTrade: null,
+    pendingRent: null,
+    auction: null,
+    freeParkingPot: 0,
+    consecutiveDoubles: 0,
     currentTurnIndex: 0,
     phase: "roll",
     lastDiceRoll: null,
@@ -72,10 +76,15 @@ export function cloneState(state: GameState): GameState {
     jail: { ...state.jail },
     chanceDeck: [...state.chanceDeck],
     communityDeck: [...state.communityDeck],
-    pendingTrade: state.pendingTrade ? { ...state.pendingTrade,
-      fromProperties: [...state.pendingTrade.fromProperties],
-      toProperties: [...state.pendingTrade.toProperties],
-    } : null,
+    pendingTrade: state.pendingTrade
+      ? {
+          ...state.pendingTrade,
+          fromProperties: [...state.pendingTrade.fromProperties],
+          toProperties: [...state.pendingTrade.toProperties],
+        }
+      : null,
+    pendingRent: state.pendingRent ? { ...state.pendingRent } : null,
+    auction: state.auction ? { ...state.auction, passedPlayerIds: [...state.auction.passedPlayerIds] } : null,
     lastDiceRoll: state.lastDiceRoll ? [...state.lastDiceRoll] : null,
   };
 }

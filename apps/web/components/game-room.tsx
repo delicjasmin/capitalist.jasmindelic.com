@@ -20,8 +20,10 @@ interface GameRoomProps {
 const phaseLabels: Record<TurnPhase, string> = {
   roll: "Roll dice",
   jail_decision: "Jail",
-  buy_decision: "Buy or pass",
+  buy_decision: "Buy, auction, or pass",
+  auction: "Auction",
   card_decision: "Card",
+  rent_decision: "Pay rent",
   turn_end: "End turn",
   finished: "Game over",
 };

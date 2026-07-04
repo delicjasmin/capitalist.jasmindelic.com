@@ -71,6 +71,10 @@ export function normalizeGameState(state: GameState): GameState {
     communityDeck: state.communityDeck ?? [],
     pendingCard: state.pendingCard ?? null,
     pendingTrade: state.pendingTrade ?? null,
+    pendingRent: state.pendingRent ?? null,
+    auction: state.auction ?? null,
+    freeParkingPot: state.freeParkingPot ?? 0,
+    consecutiveDoubles: state.consecutiveDoubles ?? 0,
     winnerId: state.winnerId ?? null,
   };
 }

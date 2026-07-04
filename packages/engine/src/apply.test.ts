@@ -189,7 +189,7 @@ describe("applyAction", () => {
     expect(end.state.phase).toBe("roll");
   });
 
-  it("ends the game when rent bankrupts the last opponent", () => {
+  it("enters rent_decision when landing on owned property without enough cash", () => {
     vi.spyOn(movement, "rollDice").mockReturnValue([1, 0]);
 
     let state = createInitialState(["p1", "p2"]);
@@ -205,10 +205,35 @@ describe("applyAction", () => {
     expect(roll.ok).toBe(true);
     if (!roll.ok) return;
 
-    expect(roll.state.players[0]?.bankrupt).toBe(true);
-    expect(roll.state.winnerId).toBe("p2");
-    expect(roll.state.phase).toBe("finished");
-    expect(roll.state.ownership["mediterranean-avenue"]).toBe("p2");
+    expect(roll.state.phase).toBe("rent_decision");
+    expect(roll.state.pendingRent?.amount).toBe(2);
+  });
+
+  it("bankrupts player who cannot pay rent after selling assets", () => {
+    vi.spyOn(movement, "rollDice").mockReturnValue([1, 0]);
+
+    let state = createInitialState(["p1", "p2"]);
+    state = {
+      ...state,
+      ownership: { "mediterranean-avenue": "p2" },
+      phase: "rent_decision",
+      pendingRent: {
+        spaceId: "mediterranean-avenue",
+        amount: 2,
+        ownerId: "p2",
+      },
+      players: players(state).map((player, index) =>
+        index === 0 ? { ...player, position: 1, cash: 1 } : player,
+      ),
+    };
+
+    const pay = applyAction(state, { type: "pay_rent" }, "p1");
+    expect(pay.ok).toBe(true);
+    if (!pay.ok) return;
+
+    expect(pay.state.players[0]?.bankrupt).toBe(true);
+    expect(pay.state.winnerId).toBe("p2");
+    expect(pay.state.phase).toBe("finished");
   });
 
   it("doubles rent with a full color monopoly and no houses", () => {
@@ -245,5 +270,93 @@ describe("applyAction", () => {
 
     expect(roll.state.pendingCard?.deck).toBe("community");
     expect(roll.state.phase).toBe("card_decision");
+  });
+
+  it("sends player to jail on three consecutive doubles", () => {
+    vi.spyOn(movement, "rollDice").mockReturnValue([1, 1]);
+
+    let state = createInitialState(["p1", "p2"]);
+    state = {
+      ...state,
+      consecutiveDoubles: 2,
+      phase: "roll",
+      players: players(state).map((player, index) =>
+        index === 0 ? { ...player, position: 10 } : player,
+      ),
+    };
+
+    const roll = applyAction(state, { type: "roll_dice" }, "p1");
+    expect(roll.ok).toBe(true);
+    if (!roll.ok) return;
+
+    expect(roll.state.phase).toBe("turn_end");
+    expect(roll.state.jail["p1"]).toBeDefined();
+    expect(roll.state.players[0]?.position).toBe(10);
+    expect(roll.state.consecutiveDoubles).toBe(0);
+  });
+
+  it("adds tax payments to the free parking pot", () => {
+    vi.spyOn(movement, "rollDice").mockReturnValue([1, 0]);
+
+    let state = createInitialState(["p1", "p2"]);
+    state = {
+      ...state,
+      players: players(state).map((player, index) =>
+        index === 0 ? { ...player, position: 3 } : player,
+      ),
+    };
+
+    const roll = applyAction(state, { type: "roll_dice" }, "p1");
+    expect(roll.ok).toBe(true);
+    if (!roll.ok) return;
+
+    expect(roll.state.freeParkingPot).toBe(200);
+  });
+
+  it("runs an auction when the landing player chooses to auction", () => {
+    vi.spyOn(movement, "rollDice").mockReturnValue([1, 0]);
+
+    let state = createInitialState(["p1", "p2"]);
+    const roll = applyAction(state, { type: "roll_dice" }, "p1");
+    expect(roll.ok).toBe(true);
+    if (!roll.ok) return;
+
+    state = roll.state;
+    const auction = applyAction(state, { type: "start_auction" }, "p1");
+    expect(auction.ok).toBe(true);
+    if (!auction.ok) return;
+
+    expect(auction.state.phase).toBe("auction");
+    expect(auction.state.auction?.spaceId).toBe("mediterranean-avenue");
+  });
+
+  it("allows trading mortgaged properties", () => {
+    let state = createInitialState(["p1", "p2"]);
+    state = {
+      ...state,
+      ownership: { "mediterranean-avenue": "p1" },
+      mortgaged: { "mediterranean-avenue": true },
+      phase: "turn_end",
+    };
+
+    const trade = applyAction(
+      state,
+      {
+        type: "propose_trade",
+        toPlayerId: "p2",
+        offerCash: 0,
+        requestCash: 0,
+        offerProperties: ["mediterranean-avenue"],
+        requestProperties: [],
+      },
+      "p1",
+    );
+
+    expect(trade.ok).toBe(true);
+    if (!trade.ok) return;
+
+    expect(trade.state.pendingTrade?.fromProperties).toEqual([
+      "mediterranean-avenue",
+    ]);
   });
 });

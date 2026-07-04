@@ -99,6 +99,17 @@ export function GameBoard({
             <DiceDisplay roll={lastDiceRoll} rolling={diceRolling} />
           </div>
 
+          {state.freeParkingPot > 0 ? (
+            <div className="rounded-xl border border-amber-400/30 bg-amber-950/40 px-5 py-3">
+              <p className="text-xs tracking-wider text-amber-200/70 uppercase">
+                Free Parking jackpot
+              </p>
+              <p className="mt-1 text-2xl font-bold text-amber-100">
+                ${state.freeParkingPot}
+              </p>
+            </div>
+          ) : null}
+
           <div className="flex flex-wrap justify-center gap-3">
             {state.players.map((player) => {
               const name = playerNames.get(player.playerId) ?? "?";
