@@ -5,6 +5,7 @@ const nextConfig: NextConfig = {
     "@repo/auth",
     "@repo/database",
     "@repo/engine",
+    "@repo/game-server",
     "@repo/shared",
     "@repo/trpc",
   ],

@@ -1,5 +1,6 @@
 "use client";
 
+import { useGameSocket } from "@/hooks/use-game-socket";
 import { useTRPC } from "@/trpc/client";
 import { authClient } from "@repo/auth/client";
 import { BOARD_SPACES } from "@repo/shared";
@@ -7,7 +8,7 @@ import type { GameAction, TurnPhase } from "@repo/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Image from "next/image";
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 interface GameRoomProps {
   gameId: string;
@@ -24,12 +25,30 @@ export function GameRoom({ gameId }: GameRoomProps) {
   const queryClient = useQueryClient();
   const { data: session } = authClient.useSession();
   const [error, setError] = useState<string | null>(null);
+  const [fallbackActionPending, setFallbackActionPending] = useState(false);
+  const socketConnectedRef = useRef(false);
 
   const gameQuery = useQuery({
     ...trpc.game.get.queryOptions({ gameId }),
     enabled: !!session?.user,
-    refetchInterval: 2000,
+    refetchInterval: (query) => {
+      const status = query.state.data?.status;
+
+      if (status === "IN_PROGRESS") {
+        return socketConnectedRef.current ? false : 3000;
+      }
+
+      return status ? 2000 : false;
+    },
   });
+
+  const gameStatus = gameQuery.data?.status;
+  const socketEnabled = gameStatus === "IN_PROGRESS";
+  const { connected, actionPending, emitAction } = useGameSocket(
+    gameId,
+    socketEnabled,
+  );
+  socketConnectedRef.current = connected;
 
   const invalidateGame = async () => {
     await queryClient.invalidateQueries({
@@ -59,6 +78,12 @@ export function GameRoom({ gameId }: GameRoomProps) {
 
   const performAction = useMutation(
     trpc.game.action.mutationOptions({
+      onMutate: () => {
+        setFallbackActionPending(true);
+      },
+      onSettled: () => {
+        setFallbackActionPending(false);
+      },
       onSuccess: async () => {
         setError(null);
         await invalidateGame();
@@ -128,9 +153,22 @@ export function GameRoom({ gameId }: GameRoomProps) {
     game.players.map((player) => [player.userId, player.user.name]),
   );
 
-  const dispatchAction = (action: GameAction) => {
+  const dispatchAction = async (action: GameAction) => {
+    if (connected) {
+      try {
+        setError(null);
+        await emitAction(action);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Action failed");
+      }
+      return;
+    }
+
     performAction.mutate({ gameId, action });
   };
+
+  const isActionPending =
+    connected ? actionPending : performAction.isPending || fallbackActionPending;
 
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-6 px-6 py-10">
@@ -146,6 +184,11 @@ export function GameRoom({ gameId }: GameRoomProps) {
             Game {game.code}
           </h1>
           <p className="text-sm text-emerald-200/70">{game.status}</p>
+          {game.status === "IN_PROGRESS" ? (
+            <p className="text-xs text-emerald-300/60">
+              {connected ? "Live sync connected" : "Connecting to live sync..."}
+            </p>
+          ) : null}
         </div>
         {state ? (
           <div className="rounded-xl border border-emerald-400/20 bg-emerald-950/50 px-4 py-3 text-right">
@@ -273,10 +316,8 @@ export function GameRoom({ gameId }: GameRoomProps) {
                 <div className="mt-3 flex flex-wrap gap-2">
                   {state.phase === "roll" ? (
                     <ActionButton
-                      label={
-                        performAction.isPending ? "Rolling..." : "Roll dice"
-                      }
-                      disabled={performAction.isPending}
+                      label={isActionPending ? "Rolling..." : "Roll dice"}
+                      disabled={isActionPending}
                       onClick={() => dispatchAction({ type: "roll_dice" })}
                     />
                   ) : null}
@@ -284,12 +325,12 @@ export function GameRoom({ gameId }: GameRoomProps) {
                     <>
                       <ActionButton
                         label="Buy property"
-                        disabled={performAction.isPending}
+                        disabled={isActionPending}
                         onClick={() => dispatchAction({ type: "buy_property" })}
                       />
                       <ActionButton
                         label="Pass"
-                        disabled={performAction.isPending}
+                        disabled={isActionPending}
                         onClick={() =>
                           dispatchAction({ type: "pass_property" })
                         }
@@ -300,7 +341,7 @@ export function GameRoom({ gameId }: GameRoomProps) {
                   {state.phase === "turn_end" ? (
                     <ActionButton
                       label="End turn"
-                      disabled={performAction.isPending}
+                      disabled={isActionPending}
                       onClick={() => dispatchAction({ type: "end_turn" })}
                     />
                   ) : null}

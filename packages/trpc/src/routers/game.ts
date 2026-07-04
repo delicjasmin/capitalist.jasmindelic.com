@@ -1,16 +1,19 @@
-import type { Prisma, PrismaClient } from "@repo/database";
-import { applyAction, createInitialState } from "@repo/engine";
+import type { PrismaClient } from "@repo/database";
+import { createInitialState } from "@repo/engine";
 import { MAX_PLAYERS, MIN_PLAYERS } from "@repo/shared";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { gameActionSchema, parseGameState } from "../lib/game-action";
 import {
+  assertGameMember,
+  gameActionSchema,
   gameWithPlayersInclude,
+  GameServiceError,
   generateUniqueGameCode,
   getNextAvailableSeat,
+  performGameAction,
   serializeLobby,
   type GameWithPlayers,
-} from "../lib/game-lobby";
+} from "@repo/game-server";
 import { createTRPCRouter, protectedProcedure } from "../trpc";
 
 const gameCodeSchema = z
@@ -46,6 +49,10 @@ async function loadGame(
   return game;
 }
 
+function toTRPCError(error: GameServiceError): TRPCError {
+  return new TRPCError({ code: error.code, message: error.message });
+}
+
 function assertWaiting(game: GameWithPlayers) {
   if (game.status !== "WAITING") {
     throw new TRPCError({
@@ -56,29 +63,13 @@ function assertWaiting(game: GameWithPlayers) {
 }
 
 function assertMember(game: GameWithPlayers, userId: string) {
-  const isMember = game.players.some((player) => player.userId === userId);
-
-  if (!isMember) {
-    throw new TRPCError({
-      code: "FORBIDDEN",
-      message: "You are not a member of this game",
-    });
-  }
-}
-
-function assertInProgress(game: GameWithPlayers) {
-  if (game.status !== "IN_PROGRESS") {
-    throw new TRPCError({
-      code: "BAD_REQUEST",
-      message: "Game is not in progress",
-    });
-  }
-
-  if (!game.state) {
-    throw new TRPCError({
-      code: "BAD_REQUEST",
-      message: "Game state is missing",
-    });
+  try {
+    assertGameMember(game, userId);
+  } catch (error) {
+    if (error instanceof GameServiceError) {
+      throw toTRPCError(error);
+    }
+    throw error;
   }
 }
 
@@ -228,7 +219,7 @@ export const gameRouter = createTRPCRouter({
         where: { id: game.id },
         data: {
           status: "IN_PROGRESS",
-          state: state as unknown as Prisma.InputJsonValue,
+          state: state as unknown as import("@repo/database").Prisma.InputJsonValue,
         },
         include: gameWithPlayersInclude,
       });
@@ -244,28 +235,19 @@ export const gameRouter = createTRPCRouter({
       }),
     )
     .mutation(async ({ ctx, input }) => {
-      const game = await loadGame(ctx.prisma, { id: input.gameId });
-      assertInProgress(game);
-      assertMember(game, ctx.user.id);
-
-      const currentState = parseGameState(game.state);
-      const result = applyAction(currentState, input.action, ctx.user.id);
-
-      if (!result.ok) {
-        throw new TRPCError({
-          code: "BAD_REQUEST",
-          message: result.reason,
-        });
+      try {
+        const { lobby } = await performGameAction(
+          ctx.prisma,
+          input.gameId,
+          ctx.user.id,
+          input.action,
+        );
+        return lobby;
+      } catch (error) {
+        if (error instanceof GameServiceError) {
+          throw toTRPCError(error);
+        }
+        throw error;
       }
-
-      const updatedGame = await ctx.prisma.game.update({
-        where: { id: game.id },
-        data: {
-          state: result.state as unknown as Prisma.InputJsonValue,
-        },
-        include: gameWithPlayersInclude,
-      });
-
-      return serializeLobby(updatedGame, ctx.user.id);
     }),
 });

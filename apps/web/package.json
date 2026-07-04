@@ -11,6 +11,7 @@
   "dependencies": {
     "@repo/auth": "workspace:*",
     "@repo/database": "workspace:*",
+    "@repo/game-server": "workspace:*",
     "@repo/shared": "workspace:*",
     "@repo/trpc": "workspace:*",
     "@repo/types": "workspace:*",
@@ -23,6 +24,7 @@
     "react": "19.2.4",
     "react-dom": "19.2.4",
     "server-only": "^0.0.1",
+    "socket.io-client": "^4.8.1",
     "superjson": "^2.2.2"
   },
   "devDependencies": {

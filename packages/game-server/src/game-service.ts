@@ -1,0 +1,113 @@
+import type { Prisma, PrismaClient } from "@repo/database";
+import { applyAction } from "@repo/engine";
+import type { GameAction } from "@repo/types";
+import { parseGameState } from "./game-action";
+import {
+  gameWithPlayersInclude,
+  serializeLobby,
+  type GameWithPlayers,
+  type LobbySnapshot,
+} from "./game-lobby";
+
+export type GameServiceErrorCode = "NOT_FOUND" | "BAD_REQUEST" | "FORBIDDEN";
+
+export class GameServiceError extends Error {
+  constructor(
+    public readonly code: GameServiceErrorCode,
+    message: string,
+  ) {
+    super(message);
+    this.name = "GameServiceError";
+  }
+}
+
+export interface PublicGameUpdate {
+  id: string;
+  code: string;
+  status: LobbySnapshot["status"];
+  hostId: string;
+  players: LobbySnapshot["players"];
+  state: LobbySnapshot["state"];
+}
+
+export async function loadGameById(
+  prisma: PrismaClient,
+  gameId: string,
+): Promise<GameWithPlayers> {
+  const game = await prisma.game.findUnique({
+    where: { id: gameId },
+    include: gameWithPlayersInclude,
+  });
+
+  if (!game) {
+    throw new GameServiceError("NOT_FOUND", "Game not found");
+  }
+
+  return game;
+}
+
+export function assertGameMember(game: GameWithPlayers, userId: string) {
+  const isMember = game.players.some((player) => player.userId === userId);
+
+  if (!isMember) {
+    throw new GameServiceError("FORBIDDEN", "You are not a member of this game");
+  }
+}
+
+export function assertGameInProgress(game: GameWithPlayers) {
+  if (game.status !== "IN_PROGRESS") {
+    throw new GameServiceError("BAD_REQUEST", "Game is not in progress");
+  }
+
+  if (!game.state) {
+    throw new GameServiceError("BAD_REQUEST", "Game state is missing");
+  }
+}
+
+export function serializePublicGame(game: GameWithPlayers): PublicGameUpdate {
+  return {
+    id: game.id,
+    code: game.code,
+    status: game.status,
+    hostId: game.hostId,
+    players: game.players.map((player) => ({
+      id: player.id,
+      userId: player.userId,
+      seat: player.seat,
+      isReady: player.isReady,
+      user: player.user,
+    })),
+    state: (game.state as LobbySnapshot["state"]) ?? null,
+  };
+}
+
+export async function performGameAction(
+  prisma: PrismaClient,
+  gameId: string,
+  userId: string,
+  action: GameAction,
+): Promise<{ lobby: LobbySnapshot; broadcast: PublicGameUpdate }> {
+  const game = await loadGameById(prisma, gameId);
+  assertGameInProgress(game);
+  assertGameMember(game, userId);
+
+  const currentState = parseGameState(game.state);
+  const result = applyAction(currentState, action, userId);
+
+  if (!result.ok) {
+    throw new GameServiceError("BAD_REQUEST", result.reason);
+  }
+
+  const updatedGame = await prisma.game.update({
+    where: { id: game.id },
+    data: {
+      state: result.state as unknown as Prisma.InputJsonValue,
+    },
+    include: gameWithPlayersInclude,
+  });
+
+  return {
+    lobby: serializeLobby(updatedGame, userId),
+    broadcast: serializePublicGame(updatedGame),
+  };
+}
