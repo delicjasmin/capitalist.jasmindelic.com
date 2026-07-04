@@ -26,6 +26,7 @@ describe("createInitialState", () => {
     });
     expect(state.phase).toBe("roll");
     expect(state.turnNumber).toBe(1);
+    expect(state.winnerId).toBeNull();
   });
 
   it("rejects invalid player counts", () => {
@@ -185,5 +186,45 @@ describe("applyAction", () => {
 
     expect(end.state.currentTurnIndex).toBe(2);
     expect(end.state.phase).toBe("roll");
+  });
+
+  it("ends the game when rent bankrupts the last opponent", () => {
+    vi.spyOn(movement, "rollDice").mockReturnValue([1, 0]);
+
+    let state = createInitialState(["p1", "p2"]);
+    state = {
+      ...state,
+      ownership: { "mediterranean-avenue": "p2" },
+      players: players(state).map((player, index) =>
+        index === 0 ? { ...player, cash: 1 } : player,
+      ),
+    };
+
+    const roll = applyAction(state, { type: "roll_dice" }, "p1");
+    expect(roll.ok).toBe(true);
+    if (!roll.ok) return;
+
+    expect(roll.state.players[0]?.bankrupt).toBe(true);
+    expect(roll.state.winnerId).toBe("p2");
+    expect(roll.state.phase).toBe("finished");
+    expect(roll.state.ownership["mediterranean-avenue"]).toBe("p2");
+  });
+
+  it("rejects actions after the game is finished", () => {
+    let state = createInitialState(["p1", "p2"]);
+    state = {
+      ...state,
+      phase: "finished",
+      winnerId: "p1",
+      players: players(state).map((player, index) =>
+        index === 1 ? { ...player, bankrupt: true } : player,
+      ),
+    };
+
+    const roll = applyAction(state, { type: "roll_dice" }, "p1");
+    expect(roll.ok).toBe(false);
+    if (roll.ok) return;
+
+    expect(roll.reason).toBe("Game is over");
   });
 });

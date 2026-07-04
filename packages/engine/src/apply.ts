@@ -5,6 +5,7 @@ import {
   getCurrentPlayer,
   getNextTurnIndex,
 } from "./state";
+import { isGameFinished, resolveGameEnd } from "./game-end";
 import * as movement from "./movement";
 import { chargePlayer } from "./rent";
 import { canBuyPendingSpace, resolveLanding } from "./resolve";
@@ -14,7 +15,7 @@ function failure(reason: string): ActionResult {
 }
 
 function success(state: GameState): ActionResult {
-  return { ok: true, state };
+  return { ok: true, state: resolveGameEnd(state) };
 }
 
 function assertCurrentActor(state: GameState, actorId: string): ActionResult | null {
@@ -106,6 +107,11 @@ function handleEndTurn(state: GameState, actorId: string): ActionResult {
   next.pendingSpaceId = null;
   next.turnNumber += 1;
 
+  const resolved = resolveGameEnd(next);
+  if (isGameFinished(resolved)) {
+    return success(resolved);
+  }
+
   return success(next);
 }
 
@@ -114,6 +120,10 @@ export function applyAction(
   action: GameAction,
   actorId: string,
 ): ActionResult {
+  if (isGameFinished(state)) {
+    return failure("Game is over");
+  }
+
   if (action.type !== "end_turn" && action.type !== "pass_property") {
     const actorError = assertCurrentActor(state, actorId);
     if (actorError) {

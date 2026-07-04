@@ -40,7 +40,7 @@ export interface PlayerState {
   bankrupt: boolean;
 }
 
-export type TurnPhase = "roll" | "buy_decision" | "turn_end";
+export type TurnPhase = "roll" | "buy_decision" | "turn_end" | "finished";
 
 export interface GameState {
   players: PlayerState[];
@@ -50,6 +50,7 @@ export interface GameState {
   lastDiceRoll: [number, number] | null;
   pendingSpaceId: string | null;
   turnNumber: number;
+  winnerId: string | null;
 }
 
 export type GameAction =

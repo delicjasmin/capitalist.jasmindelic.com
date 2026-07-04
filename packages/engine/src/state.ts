@@ -27,6 +27,7 @@ export function createInitialState(playerIds: string[]): GameState {
     lastDiceRoll: null,
     pendingSpaceId: null,
     turnNumber: 1,
+    winnerId: null,
   };
 }
 

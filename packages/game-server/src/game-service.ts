@@ -1,5 +1,5 @@
 import type { Prisma, PrismaClient } from "@repo/database";
-import { applyAction } from "@repo/engine";
+import { applyAction, isGameFinished } from "@repo/engine";
 import type { GameAction } from "@repo/types";
 import { parseGameState } from "./game-action";
 import {
@@ -98,10 +98,13 @@ export async function performGameAction(
     throw new GameServiceError("BAD_REQUEST", result.reason);
   }
 
+  const gameFinished = isGameFinished(result.state);
+
   const updatedGame = await prisma.game.update({
     where: { id: game.id },
     data: {
       state: result.state as unknown as Prisma.InputJsonValue,
+      ...(gameFinished ? { status: "FINISHED" as const } : {}),
     },
     include: gameWithPlayersInclude,
   });

@@ -18,6 +18,7 @@ const phaseLabels: Record<TurnPhase, string> = {
   roll: "Roll dice",
   buy_decision: "Buy or pass",
   turn_end: "End turn",
+  finished: "Game over",
 };
 
 export function GameRoom({ gameId }: GameRoomProps) {
@@ -33,6 +34,10 @@ export function GameRoom({ gameId }: GameRoomProps) {
     enabled: !!session?.user,
     refetchInterval: (query) => {
       const status = query.state.data?.status;
+
+      if (status === "FINISHED") {
+        return false;
+      }
 
       if (status === "IN_PROGRESS") {
         return socketConnectedRef.current ? false : 3000;
@@ -152,6 +157,10 @@ export function GameRoom({ gameId }: GameRoomProps) {
   const playerNameById = new Map(
     game.players.map((player) => [player.userId, player.user.name]),
   );
+  const winnerName = state?.winnerId
+    ? playerNameById.get(state.winnerId)
+    : null;
+  const isWinner = state?.winnerId === session.user.id;
 
   const dispatchAction = async (action: GameAction) => {
     if (connected) {
@@ -183,14 +192,16 @@ export function GameRoom({ gameId }: GameRoomProps) {
           <h1 className="mt-2 text-2xl font-bold text-white">
             Game {game.code}
           </h1>
-          <p className="text-sm text-emerald-200/70">{game.status}</p>
+          <p className="text-sm text-emerald-200/70">
+            {game.status === "FINISHED" ? "Finished" : game.status}
+          </p>
           {game.status === "IN_PROGRESS" ? (
             <p className="text-xs text-emerald-300/60">
               {connected ? "Live sync connected" : "Connecting to live sync..."}
             </p>
           ) : null}
         </div>
-        {state ? (
+        {state && game.status !== "FINISHED" ? (
           <div className="rounded-xl border border-emerald-400/20 bg-emerald-950/50 px-4 py-3 text-right">
             <p className="text-xs tracking-wider text-emerald-300/70 uppercase">
               Turn {state.turnNumber}
@@ -410,6 +421,60 @@ export function GameRoom({ gameId }: GameRoomProps) {
             </ul>
           </section>
         </div>
+      ) : null}
+
+      {game.status === "FINISHED" && state ? (
+        <section className="rounded-2xl border border-amber-400/30 bg-emerald-950/60 p-8 text-center">
+          <p className="text-sm font-semibold tracking-[0.2em] text-amber-200/80 uppercase">
+            Game over
+          </p>
+          <h2 className="mt-3 text-3xl font-bold text-white">
+            {winnerName ? `${winnerName} wins!` : "Game finished"}
+          </h2>
+          {isWinner ? (
+            <p className="mt-2 text-emerald-200/80">
+              Congratulations — you are the last player standing.
+            </p>
+          ) : winnerName ? (
+            <p className="mt-2 text-emerald-200/80">
+              Better luck next time.
+            </p>
+          ) : null}
+
+          <ul className="mx-auto mt-8 max-w-md space-y-2 text-left">
+            {state.players.map((player) => {
+              const name = playerNameById.get(player.playerId) ?? "Unknown";
+              const isGameWinner = player.playerId === state.winnerId;
+
+              return (
+                <li
+                  key={player.playerId}
+                  className={`flex items-center justify-between rounded-lg px-4 py-3 ${
+                    isGameWinner
+                      ? "bg-amber-500/15 ring-1 ring-amber-300/30"
+                      : "bg-emerald-900/30"
+                  }`}
+                >
+                  <span className="text-sm font-medium text-emerald-50">
+                    {name}
+                    {isGameWinner ? " · Winner" : ""}
+                    {player.bankrupt ? " · Bankrupt" : ""}
+                  </span>
+                  <span className="text-xs text-emerald-200/70">
+                    ${player.cash}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+
+          <Link
+            href="/"
+            className="mt-8 inline-block rounded-lg bg-white px-5 py-2.5 text-sm font-semibold text-emerald-950 transition hover:bg-emerald-50"
+          >
+            Back to home
+          </Link>
+        </section>
       ) : null}
 
       {error ? <p className="text-sm text-red-300">{error}</p> : null}

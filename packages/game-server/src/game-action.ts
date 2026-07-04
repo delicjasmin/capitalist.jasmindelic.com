@@ -1,4 +1,5 @@
 import type { GameAction, GameState } from "@repo/types";
+import { normalizeGameState } from "@repo/engine";
 import { z } from "zod";
 
 export const gameActionSchema = z.discriminatedUnion("type", [
@@ -13,5 +14,5 @@ export function parseGameState(state: unknown): GameState {
     throw new Error("Game state is missing");
   }
 
-  return state as GameState;
+  return normalizeGameState(state as GameState);
 }
