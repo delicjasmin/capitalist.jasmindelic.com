@@ -20,7 +20,7 @@ const phaseLabels: Record<GameState["phase"], string> = {
   buy_decision: "Buy, auction, or pass on this property",
   auction: "Place a bid or pass",
   card_decision: "Resolve your card",
-  rent_decision: "Raise cash to pay rent",
+  debt_decision: "Raise cash to pay what you owe",
   turn_end: "Manage properties or end your turn",
   finished: "Game over",
 };
@@ -37,16 +37,23 @@ export function GameActionsPanel({
   const [tradeTarget, setTradeTarget] = useState("");
   const [offerCash, setOfferCash] = useState(0);
   const [requestCash, setRequestCash] = useState(0);
-  const [offerProperty, setOfferProperty] = useState("");
-  const [requestProperty, setRequestProperty] = useState("");
+  const [offerProperties, setOfferProperties] = useState<string[]>([]);
+  const [requestProperties, setRequestProperties] = useState<string[]>([]);
+  const [offerJailChance, setOfferJailChance] = useState(0);
+  const [offerJailCommunity, setOfferJailCommunity] = useState(0);
+  const [requestJailChance, setRequestJailChance] = useState(0);
+  const [requestJailCommunity, setRequestJailCommunity] = useState(0);
   const [bidAmount, setBidAmount] = useState(1);
 
   const myPlayer = state.players.find((p) => p.playerId === sessionUserId);
   const pendingTrade = state.pendingTrade;
+  const pendingDebt = state.pendingDebtQueue[0];
   const isAuctionTurn =
     state.phase === "auction" &&
     state.auction?.activeBidderId === sessionUserId;
-  const canAct = isMyTurn || isAuctionTurn;
+  const isDebtTurn =
+    state.phase === "debt_decision" && pendingDebt?.debtorId === sessionUserId;
+  const canAct = isMyTurn || isAuctionTurn || isDebtTurn;
   const myProperties = Object.entries(state.ownership)
     .filter(([, ownerId]) => ownerId === sessionUserId)
     .map(([spaceId]) => spaceId)
@@ -83,6 +90,33 @@ export function GameActionsPanel({
 
   const jailCards = state.jailCards[sessionUserId];
 
+  function mortgageAssumeCost(propertyIds: string[]) {
+    return propertyIds.reduce((total, spaceId) => {
+      if (!state.mortgaged[spaceId]) {
+        return total;
+      }
+
+      const space = BOARD_SPACES.find((entry) => entry.id === spaceId);
+      if (!space?.price) {
+        return total;
+      }
+
+      return total + Math.ceil(Math.floor(space.price / 2) * 0.1);
+    }, 0);
+  }
+
+  function toggleProperty(
+    spaceId: string,
+    selected: string[],
+    setSelected: (value: string[]) => void,
+  ) {
+    setSelected(
+      selected.includes(spaceId)
+        ? selected.filter((id) => id !== spaceId)
+        : [...selected, spaceId],
+    );
+  }
+
   const targetProperties = tradeTarget
     ? Object.entries(state.ownership)
         .filter(
@@ -110,15 +144,37 @@ export function GameActionsPanel({
         </p>
         <ul className="mt-2 space-y-1 text-xs text-emerald-200/70">
           {pendingTrade.fromProperties.map((id) => (
-            <li key={id}>
+            <li key={`from-${id}`}>
               Give: {BOARD_SPACES.find((s) => s.id === id)?.name ?? id}
+              {state.mortgaged[id] ? " (mortgaged)" : ""}
             </li>
           ))}
           {pendingTrade.toProperties.map((id) => (
-            <li key={id}>
+            <li key={`to-${id}`}>
               Receive: {BOARD_SPACES.find((s) => s.id === id)?.name ?? id}
+              {state.mortgaged[id] ? " (mortgaged)" : ""}
             </li>
           ))}
+          {pendingTrade.fromJailCards.chance > 0 ||
+          pendingTrade.fromJailCards.community > 0 ? (
+            <li>
+              Jail cards offered: {pendingTrade.fromJailCards.chance} Chance,{" "}
+              {pendingTrade.fromJailCards.community} Chest
+            </li>
+          ) : null}
+          {pendingTrade.toJailCards.chance > 0 ||
+          pendingTrade.toJailCards.community > 0 ? (
+            <li>
+              Jail cards requested: {pendingTrade.toJailCards.chance} Chance,{" "}
+              {pendingTrade.toJailCards.community} Chest
+            </li>
+          ) : null}
+          {isRecipient ? (
+            <li className="text-amber-200/80">
+              Assuming mortgages costs $
+              {mortgageAssumeCost(pendingTrade.fromProperties)}
+            </li>
+          ) : null}
         </ul>
         <div className="mt-4 flex flex-wrap gap-2">
           {isRecipient ? (
@@ -158,13 +214,16 @@ export function GameActionsPanel({
   }
 
   if (!canAct && state.phase !== "card_decision" && !pendingTrade) {
+    const waitingId =
+      state.phase === "debt_decision"
+        ? pendingDebt?.debtorId
+        : state.phase === "auction"
+          ? state.auction?.activeBidderId
+          : state.players[state.currentTurnIndex]?.playerId;
+
     return (
       <p className="rounded-2xl border border-emerald-400/10 bg-emerald-950/30 px-4 py-3 text-sm text-emerald-200/70">
-        Waiting for{" "}
-        {playerNames.get(
-          state.players[state.currentTurnIndex]?.playerId ?? "",
-        ) ?? "another player"}
-        ...
+        Waiting for {playerNames.get(waitingId ?? "") ?? "another player"}...
       </p>
     );
   }
@@ -172,7 +231,9 @@ export function GameActionsPanel({
   return (
     <div className="space-y-4">
       <div className="rounded-2xl border border-emerald-400/20 bg-emerald-950/50 p-5">
-        <h2 className="text-lg font-semibold text-white">Your turn</h2>
+        <h2 className="text-lg font-semibold text-white">
+          {isDebtTurn && !isMyTurn ? "Resolve your debt" : "Your turn"}
+        </h2>
         <p className="mt-1 text-sm text-emerald-200/70">
           {phaseLabels[state.phase]}
         </p>
@@ -310,21 +371,25 @@ export function GameActionsPanel({
             </>
           ) : null}
 
-          {state.phase === "rent_decision" && state.pendingRent ? (
+          {state.phase === "debt_decision" && pendingDebt ? (
             <>
               <p className="w-full text-sm text-emerald-100/80">
-                You owe ${state.pendingRent.amount} rent on{" "}
-                {BOARD_SPACES.find((s) => s.id === state.pendingRent?.spaceId)
-                  ?.name ?? "property"}
+                You owe ${pendingDebt.amount}
+                {pendingDebt.creditorId
+                  ? ` to ${playerNames.get(pendingDebt.creditorId) ?? "another player"}`
+                  : " to the bank"}
+                {pendingDebt.spaceId
+                  ? ` for ${BOARD_SPACES.find((s) => s.id === pendingDebt.spaceId)?.name ?? "property"}`
+                  : ""}
                 . Sell or mortgage assets, then pay.
               </p>
               <ActionButton
-                label={`Pay $${state.pendingRent.amount} rent`}
+                label={`Pay $${pendingDebt.amount}`}
                 disabled={
                   isActionPending ||
-                  (myPlayer?.cash ?? 0) < state.pendingRent.amount
+                  (myPlayer?.cash ?? 0) < pendingDebt.amount
                 }
-                onClick={() => dispatchAction({ type: "pay_rent" })}
+                onClick={() => dispatchAction({ type: "pay_debt" })}
               />
             </>
           ) : null}
@@ -349,15 +414,15 @@ export function GameActionsPanel({
 
       {(state.phase === "turn_end" ||
         state.phase === "roll" ||
-        state.phase === "rent_decision") &&
-      (isMyTurn || state.phase === "rent_decision") ? (
+        state.phase === "debt_decision") &&
+      (isMyTurn || isDebtTurn) ? (
         <div className="rounded-2xl border border-emerald-400/20 bg-emerald-950/50 p-5">
           <h3 className="text-sm font-semibold text-white">Properties</h3>
           <p className="mt-1 text-xs text-emerald-200/60">
             Houses: {state.houseSupply} left · Hotels: {state.hotelSupply} left
           </p>
 
-          {buildableProperties.length > 0 && state.phase !== "rent_decision" ? (
+          {buildableProperties.length > 0 && state.phase !== "debt_decision" ? (
             <div className="mt-3">
               <p className="text-xs text-emerald-200/70">
                 Build (+1 house / hotel)
@@ -465,7 +530,7 @@ export function GameActionsPanel({
           ) : null}
 
           <div className="mt-4 border-t border-emerald-400/10 pt-4">
-            {state.phase !== "rent_decision" ? (
+            {state.phase !== "debt_decision" ? (
               <>
                 <button
                   type="button"
@@ -475,95 +540,202 @@ export function GameActionsPanel({
                   {tradeOpen ? "Hide trade" : "Propose trade"}
                 </button>
                 {tradeOpen ? (
-              <div className="mt-3 space-y-2">
-                <select
-                  value={tradeTarget}
-                  onChange={(event) => setTradeTarget(event.target.value)}
-                  className="w-full rounded-lg border border-emerald-400/20 bg-emerald-900/40 px-3 py-2 text-sm text-emerald-50"
-                >
-                  <option value="">Select player</option>
-                  {state.players
-                    .filter(
-                      (player) =>
-                        player.playerId !== sessionUserId && !player.bankrupt,
-                    )
-                    .map((player) => (
-                      <option key={player.playerId} value={player.playerId}>
-                        {playerNames.get(player.playerId) ?? "Player"}
-                      </option>
-                    ))}
-                </select>
-                <div className="grid grid-cols-2 gap-2">
-                  <label className="text-xs text-emerald-200/70">
-                    You offer $
-                    <input
-                      type="number"
-                      min={0}
-                      value={offerCash}
-                      onChange={(event) =>
-                        setOfferCash(Number(event.target.value))
-                      }
-                      className="mt-1 w-full rounded border border-emerald-400/20 bg-emerald-900/40 px-2 py-1 text-sm"
+                  <div className="mt-3 space-y-2">
+                    <select
+                      value={tradeTarget}
+                      onChange={(event) => setTradeTarget(event.target.value)}
+                      className="w-full rounded-lg border border-emerald-400/20 bg-emerald-900/40 px-3 py-2 text-sm text-emerald-50"
+                    >
+                      <option value="">Select player</option>
+                      {state.players
+                        .filter(
+                          (player) =>
+                            player.playerId !== sessionUserId &&
+                            !player.bankrupt,
+                        )
+                        .map((player) => (
+                          <option key={player.playerId} value={player.playerId}>
+                            {playerNames.get(player.playerId) ?? "Player"}
+                          </option>
+                        ))}
+                    </select>
+                    <div className="grid grid-cols-2 gap-2">
+                      <label className="text-xs text-emerald-200/70">
+                        You offer $
+                        <input
+                          type="number"
+                          min={0}
+                          value={offerCash}
+                          onChange={(event) =>
+                            setOfferCash(Number(event.target.value))
+                          }
+                          className="mt-1 w-full rounded border border-emerald-400/20 bg-emerald-900/40 px-2 py-1 text-sm"
+                        />
+                      </label>
+                      <label className="text-xs text-emerald-200/70">
+                        You want $
+                        <input
+                          type="number"
+                          min={0}
+                          value={requestCash}
+                          onChange={(event) =>
+                            setRequestCash(Number(event.target.value))
+                          }
+                          className="mt-1 w-full rounded border border-emerald-400/20 bg-emerald-900/40 px-2 py-1 text-sm"
+                        />
+                      </label>
+                    </div>
+                    <div>
+                      <p className="text-xs text-emerald-200/70">
+                        Properties you offer
+                      </p>
+                      <div className="mt-1 max-h-28 space-y-1 overflow-y-auto">
+                        {myProperties.map((spaceId) => (
+                          <label
+                            key={`offer-${spaceId}`}
+                            className="flex items-center gap-2 text-xs text-emerald-100"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={offerProperties.includes(spaceId)}
+                              onChange={() =>
+                                toggleProperty(
+                                  spaceId,
+                                  offerProperties,
+                                  setOfferProperties,
+                                )
+                              }
+                            />
+                            {BOARD_SPACES.find((s) => s.id === spaceId)?.name ??
+                              spaceId}
+                            {state.mortgaged[spaceId] ? " (M)" : ""}
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+                    <div>
+                      <p className="text-xs text-emerald-200/70">
+                        Properties you want
+                      </p>
+                      <div className="mt-1 max-h-28 space-y-1 overflow-y-auto">
+                        {targetProperties.map((spaceId) => (
+                          <label
+                            key={`request-${spaceId}`}
+                            className="flex items-center gap-2 text-xs text-emerald-100"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={requestProperties.includes(spaceId)}
+                              onChange={() =>
+                                toggleProperty(
+                                  spaceId,
+                                  requestProperties,
+                                  setRequestProperties,
+                                )
+                              }
+                            />
+                            {BOARD_SPACES.find((s) => s.id === spaceId)?.name ??
+                              spaceId}
+                            {state.mortgaged[spaceId] ? " (M)" : ""}
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+                    {(jailCards?.chance ?? 0) > 0 ||
+                    (jailCards?.community ?? 0) > 0 ? (
+                      <div className="grid grid-cols-2 gap-2">
+                        <label className="text-xs text-emerald-200/70">
+                          Offer Chance cards
+                          <input
+                            type="number"
+                            min={0}
+                            max={jailCards?.chance ?? 0}
+                            value={offerJailChance}
+                            onChange={(event) =>
+                              setOfferJailChance(Number(event.target.value))
+                            }
+                            className="mt-1 w-full rounded border border-emerald-400/20 bg-emerald-900/40 px-2 py-1 text-sm"
+                          />
+                        </label>
+                        <label className="text-xs text-emerald-200/70">
+                          Offer Chest cards
+                          <input
+                            type="number"
+                            min={0}
+                            max={jailCards?.community ?? 0}
+                            value={offerJailCommunity}
+                            onChange={(event) =>
+                              setOfferJailCommunity(Number(event.target.value))
+                            }
+                            className="mt-1 w-full rounded border border-emerald-400/20 bg-emerald-900/40 px-2 py-1 text-sm"
+                          />
+                        </label>
+                      </div>
+                    ) : null}
+                    <div className="grid grid-cols-2 gap-2">
+                      <label className="text-xs text-emerald-200/70">
+                        Want Chance cards
+                        <input
+                          type="number"
+                          min={0}
+                          max={
+                            state.jailCards[tradeTarget]?.chance ?? 0
+                          }
+                          value={requestJailChance}
+                          onChange={(event) =>
+                            setRequestJailChance(Number(event.target.value))
+                          }
+                          className="mt-1 w-full rounded border border-emerald-400/20 bg-emerald-900/40 px-2 py-1 text-sm"
+                        />
+                      </label>
+                      <label className="text-xs text-emerald-200/70">
+                        Want Chest cards
+                        <input
+                          type="number"
+                          min={0}
+                          max={
+                            state.jailCards[tradeTarget]?.community ?? 0
+                          }
+                          value={requestJailCommunity}
+                          onChange={(event) =>
+                            setRequestJailCommunity(Number(event.target.value))
+                          }
+                          className="mt-1 w-full rounded border border-emerald-400/20 bg-emerald-900/40 px-2 py-1 text-sm"
+                        />
+                      </label>
+                    </div>
+                    {mortgageAssumeCost(requestProperties) > 0 ? (
+                      <p className="text-xs text-amber-200/80">
+                        You would pay $
+                        {mortgageAssumeCost(requestProperties)} to assume
+                        mortgaged properties you receive.
+                      </p>
+                    ) : null}
+                    <ActionButton
+                      label="Send trade offer"
+                      disabled={isActionPending || !tradeTarget}
+                      onClick={() => {
+                        void dispatchAction({
+                          type: "propose_trade",
+                          toPlayerId: tradeTarget,
+                          offerCash,
+                          requestCash,
+                          offerProperties,
+                          requestProperties,
+                          offerJailCards: {
+                            chance: offerJailChance,
+                            community: offerJailCommunity,
+                          },
+                          requestJailCards: {
+                            chance: requestJailChance,
+                            community: requestJailCommunity,
+                          },
+                        });
+                        setTradeOpen(false);
+                      }}
                     />
-                  </label>
-                  <label className="text-xs text-emerald-200/70">
-                    You want $
-                    <input
-                      type="number"
-                      min={0}
-                      value={requestCash}
-                      onChange={(event) =>
-                        setRequestCash(Number(event.target.value))
-                      }
-                      className="mt-1 w-full rounded border border-emerald-400/20 bg-emerald-900/40 px-2 py-1 text-sm"
-                    />
-                  </label>
-                </div>
-                <select
-                  value={offerProperty}
-                  onChange={(event) => setOfferProperty(event.target.value)}
-                  className="w-full rounded-lg border border-emerald-400/20 bg-emerald-900/40 px-3 py-2 text-sm text-emerald-50"
-                >
-                  <option value="">Property you offer (optional)</option>
-                  {myProperties.map((spaceId) => (
-                    <option key={spaceId} value={spaceId}>
-                      {BOARD_SPACES.find((s) => s.id === spaceId)?.name ??
-                        spaceId}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  value={requestProperty}
-                  onChange={(event) => setRequestProperty(event.target.value)}
-                  className="w-full rounded-lg border border-emerald-400/20 bg-emerald-900/40 px-3 py-2 text-sm text-emerald-50"
-                >
-                  <option value="">Property you want (optional)</option>
-                  {targetProperties.map((spaceId) => (
-                    <option key={spaceId} value={spaceId}>
-                      {BOARD_SPACES.find((s) => s.id === spaceId)?.name ??
-                        spaceId}
-                    </option>
-                  ))}
-                </select>
-                <ActionButton
-                  label="Send trade offer"
-                  disabled={isActionPending || !tradeTarget}
-                  onClick={() => {
-                    void dispatchAction({
-                      type: "propose_trade",
-                      toPlayerId: tradeTarget,
-                      offerCash,
-                      requestCash,
-                      offerProperties: offerProperty ? [offerProperty] : [],
-                      requestProperties: requestProperty
-                        ? [requestProperty]
-                        : [],
-                    });
-                    setTradeOpen(false);
-                  }}
-                />
-              </div>
-            ) : null}
+                  </div>
+                ) : null}
               </>
             ) : null}
           </div>

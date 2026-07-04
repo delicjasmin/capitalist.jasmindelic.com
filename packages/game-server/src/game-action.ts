@@ -4,6 +4,11 @@ import { z } from "zod";
 
 const spaceIdSchema = z.string().min(1);
 
+const jailCardCountsSchema = z.object({
+  chance: z.number().int().min(0).max(4),
+  community: z.number().int().min(0).max(4),
+});
+
 export const gameActionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("roll_dice") }),
   z.object({ type: z.literal("buy_property") }),
@@ -14,6 +19,7 @@ export const gameActionSchema = z.discriminatedUnion("type", [
     amount: z.number().int().min(1),
   }),
   z.object({ type: z.literal("auction_pass") }),
+  z.object({ type: z.literal("pay_debt") }),
   z.object({ type: z.literal("pay_rent") }),
   z.object({ type: z.literal("end_turn") }),
   z.object({ type: z.literal("acknowledge_card") }),
@@ -33,6 +39,8 @@ export const gameActionSchema = z.discriminatedUnion("type", [
     requestCash: z.number().int().min(0),
     offerProperties: z.array(spaceIdSchema),
     requestProperties: z.array(spaceIdSchema),
+    offerJailCards: jailCardCountsSchema.optional(),
+    requestJailCards: jailCardCountsSchema.optional(),
   }),
   z.object({ type: z.literal("accept_trade") }),
   z.object({ type: z.literal("reject_trade") }),

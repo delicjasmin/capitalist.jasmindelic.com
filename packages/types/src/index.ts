@@ -2,9 +2,12 @@ export type {
   ActionResult,
   AuctionState,
   BuildingLevel,
+  DebtReason,
   GameAction,
   GameState,
+  JailCardInventory,
   JailState,
+  PendingDebt,
   PendingRent,
   PlayerState,
   PropertyGroup,
@@ -14,3 +17,4 @@ export type {
   TradeOffer,
   TurnPhase,
 } from "./game";
+export { EMPTY_JAIL_CARD_COUNTS } from "./game";

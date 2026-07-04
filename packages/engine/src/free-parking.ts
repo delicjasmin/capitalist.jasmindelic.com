@@ -32,18 +32,24 @@ export function collectFreeParkingPot(
   return next;
 }
 
-/** Charge player and add money to the Free Parking jackpot. */
-export function chargeToPot(state: GameState, playerId: string, amount: number) {
+/** Transfer cash from player to the Free Parking pot. */
+export function transferDebtPayment(
+  state: GameState,
+  playerId: string,
+  amount: number,
+): GameState {
   const player = state.players.find((entry) => entry.playerId === playerId);
 
   if (!player) {
     throw new Error(`Player not found: ${playerId}`);
   }
 
-  let next = updatePlayer(state, playerId, {
-    cash: player.cash - amount,
-    bankrupt: player.cash - amount < 0,
-  });
+  let next = updatePlayer(state, playerId, { cash: player.cash - amount });
   next = addToFreeParkingPot(next, amount);
   return next;
+}
+
+/** @deprecated Use tryChargeDebt from debt.ts */
+export function chargeToPot(state: GameState, playerId: string, amount: number) {
+  return transferDebtPayment(state, playerId, amount);
 }

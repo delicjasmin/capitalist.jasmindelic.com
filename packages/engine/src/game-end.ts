@@ -1,35 +1,10 @@
-import type { GameState, PlayerState } from "@repo/types";
-import { returnAllBuildingsToBank } from "./buildings";
+import type { GameState, PendingDebt, PendingRent, TradeOffer, TurnPhase } from "@repo/types";
+import { EMPTY_JAIL_CARD_COUNTS } from "@repo/types";
+import { releaseBankruptPlayerAssets } from "./bankruptcy";
 import { cloneState } from "./state";
 
-export function getActivePlayers(state: GameState): PlayerState[] {
+export function getActivePlayers(state: GameState) {
   return state.players.filter((player) => !player.bankrupt);
-}
-
-export function releaseBankruptPlayerAssets(state: GameState): GameState {
-  let next = cloneState(state);
-  const bankruptIds = new Set(
-    next.players.filter((player) => player.bankrupt).map((player) => player.playerId),
-  );
-
-  for (const playerId of bankruptIds) {
-    next = returnAllBuildingsToBank(next, playerId);
-  }
-
-  for (const [spaceId, ownerId] of Object.entries(next.ownership)) {
-    if (bankruptIds.has(ownerId)) {
-      delete next.ownership[spaceId];
-      delete next.buildings[spaceId];
-      delete next.mortgaged[spaceId];
-    }
-  }
-
-  for (const playerId of bankruptIds) {
-    delete next.jail[playerId];
-    delete next.jailCards[playerId];
-  }
-
-  return next;
 }
 
 export function resolveGameEnd(state: GameState): GameState {
@@ -47,6 +22,14 @@ export function resolveGameEnd(state: GameState): GameState {
     next.pendingSpaceId = null;
     next.pendingCard = null;
     next.pendingTrade = null;
+    next.pendingDebtQueue = [];
+    next.resumePhase = null;
+    return next;
+  }
+
+  if (activePlayers.length === 0) {
+    next = cloneState(next);
+    next.phase = "finished";
     return next;
   }
 
@@ -57,7 +40,62 @@ export function isGameFinished(state: GameState): boolean {
   return state.phase === "finished" || state.winnerId !== null;
 }
 
+function migratePendingRent(state: GameState): PendingDebt[] {
+  const legacy = (state as GameState & { pendingRent?: PendingRent | null }).pendingRent;
+
+  if (!legacy) {
+    return state.pendingDebtQueue ?? [];
+  }
+
+  const debtorId = state.players[state.currentTurnIndex]?.playerId ?? "";
+
+  return [
+    {
+      debtorId,
+      creditorId: legacy.ownerId,
+      amount: legacy.amount,
+      reason: "rent",
+      spaceId: legacy.spaceId,
+    },
+  ];
+}
+
+function normalizePhase(phase: TurnPhase | "rent_decision"): TurnPhase {
+  if (phase === "rent_decision") {
+    return "debt_decision";
+  }
+
+  return phase;
+}
+
+function normalizeTrade(trade: TradeOffer | null): TradeOffer | null {
+  if (!trade) {
+    return null;
+  }
+
+  return {
+    ...trade,
+    fromProperties: [...trade.fromProperties],
+    toProperties: [...trade.toProperties],
+    fromJailCards: trade.fromJailCards ?? { ...EMPTY_JAIL_CARD_COUNTS },
+    toJailCards: trade.toJailCards ?? { ...EMPTY_JAIL_CARD_COUNTS },
+  };
+}
+
 export function normalizeGameState(state: GameState): GameState {
+  const pendingDebtQueue =
+    state.pendingDebtQueue?.length > 0
+      ? state.pendingDebtQueue
+      : migratePendingRent(state);
+
+  const auction = state.auction
+    ? {
+        ...state.auction,
+        passedPlayerIds: [...state.auction.passedPlayerIds],
+        disqualifiedBidderIds: [...(state.auction.disqualifiedBidderIds ?? [])],
+      }
+    : null;
+
   return {
     ...state,
     ownership: state.ownership ?? {},
@@ -66,15 +104,18 @@ export function normalizeGameState(state: GameState): GameState {
     houseSupply: state.houseSupply ?? 32,
     hotelSupply: state.hotelSupply ?? 12,
     jailCards: state.jailCards ?? {},
+    jailCardInventory: state.jailCardInventory ?? {},
     jail: state.jail ?? {},
     chanceDeck: state.chanceDeck ?? [],
     communityDeck: state.communityDeck ?? [],
     pendingCard: state.pendingCard ?? null,
-    pendingTrade: state.pendingTrade ?? null,
-    pendingRent: state.pendingRent ?? null,
-    auction: state.auction ?? null,
+    pendingTrade: normalizeTrade(state.pendingTrade ?? null),
+    pendingDebtQueue,
+    resumePhase: state.resumePhase ?? null,
+    auction,
     freeParkingPot: state.freeParkingPot ?? 0,
     consecutiveDoubles: state.consecutiveDoubles ?? 0,
     winnerId: state.winnerId ?? null,
+    phase: normalizePhase(state.phase as TurnPhase | "rent_decision"),
   };
 }

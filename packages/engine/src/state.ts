@@ -35,12 +35,14 @@ export function createInitialState(playerIds: string[]): GameState {
     houseSupply: HOUSE_SUPPLY,
     hotelSupply: HOTEL_SUPPLY,
     jailCards: {},
+    jailCardInventory: {},
     jail: {},
     chanceDeck: createShuffledDeck(CHANCE_CARDS.length),
     communityDeck: createShuffledDeck(COMMUNITY_CHEST_CARDS.length),
     pendingCard: null,
     pendingTrade: null,
-    pendingRent: null,
+    pendingDebtQueue: [],
+    resumePhase: null,
     auction: null,
     freeParkingPot: 0,
     consecutiveDoubles: 0,
@@ -73,18 +75,35 @@ export function cloneState(state: GameState): GameState {
     jailCards: Object.fromEntries(
       Object.entries(state.jailCards).map(([id, cards]) => [id, { ...cards }]),
     ),
+    jailCardInventory: Object.fromEntries(
+      Object.entries(state.jailCardInventory ?? {}).map(([id, inventory]) => [
+        id,
+        {
+          chance: [...inventory.chance],
+          community: [...inventory.community],
+        },
+      ]),
+    ),
     jail: { ...state.jail },
     chanceDeck: [...state.chanceDeck],
     communityDeck: [...state.communityDeck],
+    pendingDebtQueue: state.pendingDebtQueue.map((debt) => ({ ...debt })),
     pendingTrade: state.pendingTrade
       ? {
           ...state.pendingTrade,
           fromProperties: [...state.pendingTrade.fromProperties],
           toProperties: [...state.pendingTrade.toProperties],
+          fromJailCards: { ...state.pendingTrade.fromJailCards },
+          toJailCards: { ...state.pendingTrade.toJailCards },
         }
       : null,
-    pendingRent: state.pendingRent ? { ...state.pendingRent } : null,
-    auction: state.auction ? { ...state.auction, passedPlayerIds: [...state.auction.passedPlayerIds] } : null,
+    auction: state.auction
+      ? {
+          ...state.auction,
+          passedPlayerIds: [...state.auction.passedPlayerIds],
+          disqualifiedBidderIds: [...state.auction.disqualifiedBidderIds],
+        }
+      : null,
     lastDiceRoll: state.lastDiceRoll ? [...state.lastDiceRoll] : null,
   };
 }

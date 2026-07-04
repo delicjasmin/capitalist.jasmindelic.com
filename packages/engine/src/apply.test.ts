@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { GO_SALARY, STARTING_CASH } from "@repo/shared";
+import { GO_SALARY, JAIL_FINE, STARTING_CASH } from "@repo/shared";
 import type { GameState } from "@repo/types";
 import { applyAction, createInitialState } from "./apply";
+import { getAuctionOrder } from "./auction";
 import { computeRent } from "./rent";
 import * as movement from "./movement";
 
@@ -28,11 +29,14 @@ describe("createInitialState", () => {
     expect(state.phase).toBe("roll");
     expect(state.turnNumber).toBe(1);
     expect(state.winnerId).toBeNull();
+    expect(state.pendingDebtQueue).toEqual([]);
   });
 
   it("rejects invalid player counts", () => {
     expect(() => createInitialState(["p1"])).toThrow();
-    expect(() => createInitialState(["p1", "p2", "p3", "p4", "p5", "p6", "p7"])).toThrow();
+    expect(() =>
+      createInitialState(["p1", "p2", "p3", "p4", "p5", "p6", "p7"]),
+    ).toThrow();
   });
 
   it("rejects duplicate player IDs", () => {
@@ -89,6 +93,65 @@ describe("applyAction", () => {
     expect(state.phase).toBe("turn_end");
     expect(state.players[0]?.cash).toBe(STARTING_CASH - 2);
     expect(state.players[1]?.cash).toBe(STARTING_CASH + 2);
+  });
+
+  it("enters debt_decision when landing on owned property without enough cash", () => {
+    vi.spyOn(movement, "rollDice").mockReturnValue([1, 0]);
+
+    let state = createInitialState(["p1", "p2"]);
+    state = {
+      ...state,
+      ownership: { "mediterranean-avenue": "p2" },
+      players: players(state).map((player, index) =>
+        index === 0 ? { ...player, cash: 1 } : player,
+      ),
+    };
+
+    const roll = applyAction(state, { type: "roll_dice" }, "p1");
+    expect(roll.ok).toBe(true);
+    if (!roll.ok) return;
+
+    expect(roll.state.phase).toBe("debt_decision");
+    expect(roll.state.pendingDebtQueue[0]?.amount).toBe(2);
+  });
+
+  it("bankrupts player who cannot pay rent and transfers assets to creditor", () => {
+    let state = createInitialState(["p1", "p2"]);
+    state = {
+      ...state,
+      ownership: {
+        "mediterranean-avenue": "p1",
+        "baltic-avenue": "p1",
+      },
+      mortgaged: {
+        "mediterranean-avenue": true,
+        "baltic-avenue": true,
+      },
+      pendingDebtQueue: [
+        {
+          debtorId: "p1",
+          creditorId: "p2",
+          amount: 500,
+          reason: "rent",
+          spaceId: "mediterranean-avenue",
+        },
+      ],
+      phase: "debt_decision",
+      players: players(state).map((player, index) =>
+        index === 0 ? { ...player, position: 1, cash: 1 } : player,
+      ),
+    };
+
+    const pay = applyAction(state, { type: "pay_debt" }, "p1");
+    expect(pay.ok).toBe(true);
+    if (!pay.ok) return;
+
+    expect(pay.state.players[0]?.bankrupt).toBe(true);
+    expect(pay.state.ownership["mediterranean-avenue"]).toBe("p2");
+    expect(pay.state.ownership["baltic-avenue"]).toBe("p2");
+    expect(pay.state.players[1]?.cash).toBe(STARTING_CASH + 1);
+    expect(pay.state.winnerId).toBe("p2");
+    expect(pay.state.phase).toBe("finished");
   });
 
   it("enters buy_decision on unowned property and pass ends turn", () => {
@@ -189,53 +252,6 @@ describe("applyAction", () => {
     expect(end.state.phase).toBe("roll");
   });
 
-  it("enters rent_decision when landing on owned property without enough cash", () => {
-    vi.spyOn(movement, "rollDice").mockReturnValue([1, 0]);
-
-    let state = createInitialState(["p1", "p2"]);
-    state = {
-      ...state,
-      ownership: { "mediterranean-avenue": "p2" },
-      players: players(state).map((player, index) =>
-        index === 0 ? { ...player, cash: 1 } : player,
-      ),
-    };
-
-    const roll = applyAction(state, { type: "roll_dice" }, "p1");
-    expect(roll.ok).toBe(true);
-    if (!roll.ok) return;
-
-    expect(roll.state.phase).toBe("rent_decision");
-    expect(roll.state.pendingRent?.amount).toBe(2);
-  });
-
-  it("bankrupts player who cannot pay rent after selling assets", () => {
-    vi.spyOn(movement, "rollDice").mockReturnValue([1, 0]);
-
-    let state = createInitialState(["p1", "p2"]);
-    state = {
-      ...state,
-      ownership: { "mediterranean-avenue": "p2" },
-      phase: "rent_decision",
-      pendingRent: {
-        spaceId: "mediterranean-avenue",
-        amount: 2,
-        ownerId: "p2",
-      },
-      players: players(state).map((player, index) =>
-        index === 0 ? { ...player, position: 1, cash: 1 } : player,
-      ),
-    };
-
-    const pay = applyAction(state, { type: "pay_rent" }, "p1");
-    expect(pay.ok).toBe(true);
-    if (!pay.ok) return;
-
-    expect(pay.state.players[0]?.bankrupt).toBe(true);
-    expect(pay.state.winnerId).toBe("p2");
-    expect(pay.state.phase).toBe("finished");
-  });
-
   it("doubles rent with a full color monopoly and no houses", () => {
     let state = createInitialState(["p1", "p2"]);
     state = {
@@ -313,10 +329,30 @@ describe("applyAction", () => {
     expect(roll.state.freeParkingPot).toBe(200);
   });
 
-  it("runs an auction when the landing player chooses to auction", () => {
+  it("enters debt_decision for income tax when player is short on cash", () => {
+    let state = createInitialState(["p1", "p2"]);
+    state = {
+      ...state,
+      phase: "roll",
+      players: players(state).map((player, index) =>
+        index === 0 ? { ...player, position: 3, cash: 50 } : player,
+      ),
+    };
+
+    vi.spyOn(movement, "rollDice").mockReturnValue([1, 0]);
+    const roll = applyAction(state, { type: "roll_dice" }, "p1");
+    expect(roll.ok).toBe(true);
+    if (!roll.ok) return;
+
+    expect(roll.state.phase).toBe("debt_decision");
+    expect(roll.state.pendingDebtQueue[0]?.amount).toBe(200);
+    expect(roll.state.pendingDebtQueue[0]?.reason).toBe("tax");
+  });
+
+  it("runs an auction starting with the player after the initiator", () => {
     vi.spyOn(movement, "rollDice").mockReturnValue([1, 0]);
 
-    let state = createInitialState(["p1", "p2"]);
+    let state = createInitialState(["p1", "p2", "p3"]);
     const roll = applyAction(state, { type: "roll_dice" }, "p1");
     expect(roll.ok).toBe(true);
     if (!roll.ok) return;
@@ -328,9 +364,11 @@ describe("applyAction", () => {
 
     expect(auction.state.phase).toBe("auction");
     expect(auction.state.auction?.spaceId).toBe("mediterranean-avenue");
+    expect(auction.state.auction?.activeBidderId).toBe("p2");
+    expect(getAuctionOrder(auction.state, "p1")).toEqual(["p2", "p3", "p1"]);
   });
 
-  it("allows trading mortgaged properties", () => {
+  it("allows trading mortgaged properties and charges receiver 10% interest", () => {
     let state = createInitialState(["p1", "p2"]);
     state = {
       ...state,
@@ -339,7 +377,7 @@ describe("applyAction", () => {
       phase: "turn_end",
     };
 
-    const trade = applyAction(
+    const propose = applyAction(
       state,
       {
         type: "propose_trade",
@@ -348,15 +386,174 @@ describe("applyAction", () => {
         requestCash: 0,
         offerProperties: ["mediterranean-avenue"],
         requestProperties: [],
+        offerJailCards: { chance: 0, community: 0 },
+        requestJailCards: { chance: 0, community: 0 },
       },
       "p1",
     );
+    expect(propose.ok).toBe(true);
+    if (!propose.ok) return;
 
-    expect(trade.ok).toBe(true);
-    if (!trade.ok) return;
+    const accept = applyAction(propose.state, { type: "accept_trade" }, "p2");
+    expect(accept.ok).toBe(true);
+    if (!accept.ok) return;
 
-    expect(trade.state.pendingTrade?.fromProperties).toEqual([
-      "mediterranean-avenue",
-    ]);
+    expect(accept.state.ownership["mediterranean-avenue"]).toBe("p2");
+    expect(accept.state.mortgaged["mediterranean-avenue"]).toBe(true);
+    expect(accept.state.freeParkingPot).toBe(3);
+    expect(accept.state.players[1]?.cash).toBe(STARTING_CASH - 3);
+  });
+
+  it("transfers jail cards in a trade", () => {
+    let state = createInitialState(["p1", "p2"]);
+    state = {
+      ...state,
+      phase: "turn_end",
+      jailCards: { p1: { chance: 1, community: 0 } },
+      jailCardInventory: { p1: { chance: [4], community: [] } },
+    };
+
+    const propose = applyAction(
+      state,
+      {
+        type: "propose_trade",
+        toPlayerId: "p2",
+        offerCash: 0,
+        requestCash: 0,
+        offerProperties: [],
+        requestProperties: [],
+        offerJailCards: { chance: 1, community: 0 },
+        requestJailCards: { chance: 0, community: 0 },
+      },
+      "p1",
+    );
+    expect(propose.ok).toBe(true);
+    if (!propose.ok) return;
+
+    const accept = applyAction(propose.state, { type: "accept_trade" }, "p2");
+    expect(accept.ok).toBe(true);
+    if (!accept.ok) return;
+
+    expect(accept.state.jailCards["p2"]).toEqual({ chance: 1, community: 0 });
+    expect(accept.state.jailCardInventory["p2"]?.chance).toEqual([4]);
+    expect(accept.state.jailCards["p1"]).toBeUndefined();
+  });
+
+  it("returns a used jail card to the bottom of the deck", () => {
+    let state = createInitialState(["p1", "p2"]);
+    state = {
+      ...state,
+      phase: "jail_decision",
+      jail: { p1: { turns: 1 } },
+      jailCards: { p1: { chance: 1, community: 0 } },
+      jailCardInventory: { p1: { chance: [7], community: [] } },
+      chanceDeck: [1, 2, 3],
+      players: players(state).map((player, index) =>
+        index === 0 ? { ...player, position: 10 } : player,
+      ),
+    };
+
+    const use = applyAction(
+      state,
+      { type: "use_jail_card", deck: "chance" },
+      "p1",
+    );
+    expect(use.ok).toBe(true);
+    if (!use.ok) return;
+
+    expect(use.state.chanceDeck).toEqual([1, 2, 3, 7]);
+    expect(use.state.jailCards["p1"]).toBeUndefined();
+    expect(use.state.phase).toBe("roll");
+  });
+
+  it("queues collect_from_all debts for each player", () => {
+    let state = createInitialState(["p1", "p2", "p3"]);
+    state = {
+      ...state,
+      phase: "debt_decision",
+      pendingCard: {
+        deck: "community",
+        cardId: "cc-7",
+        text: "Grand Opera opening",
+      },
+      resumePhase: "card_decision",
+      pendingDebtQueue: [
+        {
+          debtorId: "p2",
+          creditorId: "p1",
+          amount: 50,
+          reason: "card",
+        },
+        {
+          debtorId: "p3",
+          creditorId: "p1",
+          amount: 50,
+          reason: "card",
+        },
+      ],
+    };
+
+    const pay = applyAction(state, { type: "pay_debt" }, "p2");
+    expect(pay.ok).toBe(true);
+    if (!pay.ok) return;
+
+    expect(pay.state.phase).toBe("debt_decision");
+    expect(pay.state.pendingDebtQueue).toHaveLength(1);
+    expect(pay.state.pendingDebtQueue[0]?.debtorId).toBe("p3");
+    expect(pay.state.players[1]?.cash).toBe(STARTING_CASH - 50);
+    expect(pay.state.players[0]?.cash).toBe(STARTING_CASH + 50);
+  });
+
+  it("reopens auction when the high bidder cannot afford their winning bid", () => {
+    let state = createInitialState(["p1", "p2", "p3"]);
+    state = {
+      ...state,
+      phase: "auction",
+      auction: {
+        spaceId: "mediterranean-avenue",
+        highBid: 500,
+        highBidderId: "p2",
+        passedPlayerIds: ["p3"],
+        disqualifiedBidderIds: [],
+        activeBidderId: "p1",
+        initiatorId: "p1",
+      },
+      players: players(state).map((player, index) =>
+        index === 1 ? { ...player, cash: 100 } : player,
+      ),
+    };
+
+    const pass = applyAction(state, { type: "auction_pass" }, "p1");
+    expect(pass.ok).toBe(true);
+    if (!pass.ok) return;
+
+    expect(pass.state.phase).toBe("auction");
+    expect(pass.state.auction?.highBid).toBe(0);
+    expect(pass.state.auction?.disqualifiedBidderIds).toContain("p2");
+    expect(pass.state.auction?.activeBidderId).toBe("p3");
+    expect(pass.state.ownership["mediterranean-avenue"]).toBeUndefined();
+  });
+
+  it("uses debt_decision for jail fine when short on cash", () => {
+    let state = createInitialState(["p1", "p2"]);
+    state = {
+      ...state,
+      phase: "jail_decision",
+      jail: { p1: { turns: 0 } },
+      players: players(state).map((player, index) =>
+        index === 0 ? { ...player, position: 10, cash: 10 } : player,
+      ),
+    };
+
+    const fine = applyAction(state, { type: "pay_jail_fine" }, "p1");
+    expect(fine.ok).toBe(true);
+    if (!fine.ok) return;
+
+    expect(fine.state.phase).toBe("debt_decision");
+    expect(fine.state.pendingDebtQueue[0]).toMatchObject({
+      amount: JAIL_FINE,
+      reason: "jail",
+      debtorId: "p1",
+    });
   });
 });

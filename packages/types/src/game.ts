@@ -50,9 +50,24 @@ export type TurnPhase =
   | "buy_decision"
   | "auction"
   | "card_decision"
-  | "rent_decision"
+  | "debt_decision"
   | "turn_end"
   | "finished";
+
+export type DebtReason = "rent" | "tax" | "card" | "jail" | "player_payment";
+
+export interface PendingDebt {
+  debtorId: string;
+  creditorId: string | null;
+  amount: number;
+  reason: DebtReason;
+  spaceId?: string;
+}
+
+export interface JailCardInventory {
+  chance: number[];
+  community: number[];
+}
 
 export interface TradeOffer {
   fromPlayerId: string;
@@ -61,6 +76,8 @@ export interface TradeOffer {
   toCash: number;
   fromProperties: string[];
   toProperties: string[];
+  fromJailCards: { chance: number; community: number };
+  toJailCards: { chance: number; community: number };
 }
 
 export interface ResolvedCard {
@@ -73,6 +90,7 @@ export interface JailState {
   turns: number;
 }
 
+/** @deprecated Use PendingDebt queue */
 export interface PendingRent {
   spaceId: string;
   amount: number;
@@ -84,6 +102,7 @@ export interface AuctionState {
   highBid: number;
   highBidderId: string | null;
   passedPlayerIds: string[];
+  disqualifiedBidderIds: string[];
   activeBidderId: string;
   initiatorId: string;
 }
@@ -96,12 +115,15 @@ export interface GameState {
   houseSupply: number;
   hotelSupply: number;
   jailCards: Record<string, { chance: number; community: number }>;
+  jailCardInventory: Record<string, JailCardInventory>;
   jail: Record<string, JailState>;
   chanceDeck: number[];
   communityDeck: number[];
   pendingCard: ResolvedCard | null;
   pendingTrade: TradeOffer | null;
-  pendingRent: PendingRent | null;
+  pendingDebtQueue: PendingDebt[];
+  /** Phase to resume after debt queue drains (e.g. card_decision) */
+  resumePhase: TurnPhase | null;
   auction: AuctionState | null;
   freeParkingPot: number;
   consecutiveDoubles: number;
@@ -120,6 +142,7 @@ export type GameAction =
   | { type: "start_auction" }
   | { type: "auction_bid"; amount: number }
   | { type: "auction_pass" }
+  | { type: "pay_debt" }
   | { type: "pay_rent" }
   | { type: "end_turn" }
   | { type: "acknowledge_card" }
@@ -136,6 +159,8 @@ export type GameAction =
       requestCash: number;
       offerProperties: string[];
       requestProperties: string[];
+      offerJailCards?: { chance: number; community: number };
+      requestJailCards?: { chance: number; community: number };
     }
   | { type: "accept_trade" }
   | { type: "reject_trade" }
@@ -144,3 +169,5 @@ export type GameAction =
 export type ActionResult =
   | { ok: true; state: GameState }
   | { ok: false; reason: string };
+
+export const EMPTY_JAIL_CARD_COUNTS = { chance: 0, community: 0 } as const;

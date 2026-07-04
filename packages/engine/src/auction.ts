@@ -9,22 +9,42 @@ function getOrderedEligible(state: GameState): string[] {
     .map((player) => player.playerId);
 }
 
+function getAuctionOrder(state: GameState, initiatorId: string): string[] {
+  const ordered = getOrderedEligible(state);
+  const startIndex = ordered.indexOf(initiatorId);
+
+  if (startIndex === -1) {
+    return ordered;
+  }
+
+  return [...ordered.slice(startIndex + 1), ...ordered.slice(0, startIndex + 1)];
+}
+
 function getNextActiveBidder(
   state: GameState,
   auction: AuctionState,
   afterPlayerId: string,
+  order: string[],
 ): string | null {
-  const ordered = getOrderedEligible(state);
-  const startIndex = ordered.indexOf(afterPlayerId);
+  const startIndex = order.indexOf(afterPlayerId);
 
   if (startIndex === -1) {
-    return ordered.find((id) => !auction.passedPlayerIds.includes(id)) ?? null;
+    return (
+      order.find(
+        (id) =>
+          !auction.passedPlayerIds.includes(id) &&
+          !auction.disqualifiedBidderIds.includes(id),
+      ) ?? null
+    );
   }
 
-  for (let step = 1; step <= ordered.length; step += 1) {
-    const candidate = ordered[(startIndex + step) % ordered.length]!;
+  for (let step = 1; step <= order.length; step += 1) {
+    const candidate = order[(startIndex + step) % order.length]!;
 
-    if (!auction.passedPlayerIds.includes(candidate)) {
+    if (
+      !auction.passedPlayerIds.includes(candidate) &&
+      !auction.disqualifiedBidderIds.includes(candidate)
+    ) {
       return candidate;
     }
   }
@@ -33,9 +53,11 @@ function getNextActiveBidder(
 }
 
 function shouldFinishAuction(state: GameState, auction: AuctionState): boolean {
-  const ordered = getOrderedEligible(state);
-  const remaining = ordered.filter(
-    (id) => !auction.passedPlayerIds.includes(id),
+  const order = getAuctionOrder(state, auction.initiatorId);
+  const remaining = order.filter(
+    (id) =>
+      !auction.passedPlayerIds.includes(id) &&
+      !auction.disqualifiedBidderIds.includes(id),
   );
 
   if (remaining.length === 0) {
@@ -50,7 +72,7 @@ function shouldFinishAuction(state: GameState, auction: AuctionState): boolean {
     return true;
   }
 
-  return auction.passedPlayerIds.length >= ordered.length;
+  return auction.passedPlayerIds.length + auction.disqualifiedBidderIds.length >= order.length;
 }
 
 function finishAuction(state: GameState): GameState {
@@ -62,11 +84,13 @@ function finishAuction(state: GameState): GameState {
 
   let next = cloneState(state);
   const spaceId = auction.spaceId;
+  const order = getAuctionOrder(next, auction.initiatorId);
 
   if (
     auction.highBidderId &&
     auction.highBid > 0 &&
-    !auction.passedPlayerIds.includes(auction.highBidderId)
+    !auction.passedPlayerIds.includes(auction.highBidderId) &&
+    !auction.disqualifiedBidderIds.includes(auction.highBidderId)
   ) {
     const winner = next.players.find(
       (player) => player.playerId === auction.highBidderId,
@@ -79,7 +103,38 @@ function finishAuction(state: GameState): GameState {
           : player,
       );
       next.ownership[spaceId] = auction.highBidderId;
+      next.auction = null;
+      next.pendingSpaceId = null;
+      next.phase = "turn_end";
+      return finalizeTurnPhase(next);
     }
+
+    const disqualified = [...auction.disqualifiedBidderIds, auction.highBidderId];
+    const restarted: AuctionState = {
+      ...auction,
+      highBid: 0,
+      highBidderId: null,
+      disqualifiedBidderIds: disqualified,
+      passedPlayerIds: [],
+    };
+
+    const nextBidder = getNextActiveBidder(
+      next,
+      restarted,
+      auction.initiatorId,
+      order,
+    );
+
+    if (!nextBidder || shouldFinishAuction(next, restarted)) {
+      next.auction = null;
+      next.pendingSpaceId = null;
+      next.phase = "turn_end";
+      return finalizeTurnPhase(next);
+    }
+
+    next.auction = { ...restarted, activeBidderId: nextBidder };
+    next.phase = "auction";
+    return next;
   }
 
   next.auction = null;
@@ -95,9 +150,9 @@ export function startAuction(state: GameState, initiatorId: string): GameState {
     throw new Error("No property available to auction");
   }
 
-  const ordered = getOrderedEligible(state);
+  const order = getAuctionOrder(state, initiatorId);
 
-  if (ordered.length === 0) {
+  if (order.length === 0) {
     throw new Error("No players available to auction");
   }
 
@@ -108,7 +163,8 @@ export function startAuction(state: GameState, initiatorId: string): GameState {
     highBid: 0,
     highBidderId: null,
     passedPlayerIds: [],
-    activeBidderId: ordered[0]!,
+    disqualifiedBidderIds: [],
+    activeBidderId: order[0]!,
     initiatorId,
   };
 
@@ -134,6 +190,10 @@ export function auctionBid(
     throw new Error("Bid must exceed the current high bid");
   }
 
+  if (auction.highBid === 0 && amount < 1) {
+    throw new Error("Opening bid must be at least $1");
+  }
+
   const bidder = state.players.find((player) => player.playerId === actorId);
 
   if (!bidder || bidder.cash < amount) {
@@ -141,6 +201,7 @@ export function auctionBid(
   }
 
   let next = cloneState(state);
+  const order = getAuctionOrder(next, auction.initiatorId);
   next.auction = {
     ...auction,
     highBid: amount,
@@ -148,7 +209,7 @@ export function auctionBid(
     passedPlayerIds: auction.passedPlayerIds.filter((id) => id !== actorId),
   };
 
-  const nextBidder = getNextActiveBidder(next, next.auction, actorId);
+  const nextBidder = getNextActiveBidder(next, next.auction, actorId, order);
 
   if (!nextBidder || shouldFinishAuction(next, next.auction)) {
     return finishAuction(next);
@@ -170,6 +231,7 @@ export function auctionPass(state: GameState, actorId: string): GameState {
   }
 
   let next = cloneState(state);
+  const order = getAuctionOrder(next, auction.initiatorId);
   next.auction = {
     ...auction,
     passedPlayerIds: [...new Set([...auction.passedPlayerIds, actorId])],
@@ -179,7 +241,7 @@ export function auctionPass(state: GameState, actorId: string): GameState {
     return finishAuction(next);
   }
 
-  const nextBidder = getNextActiveBidder(next, next.auction, actorId);
+  const nextBidder = getNextActiveBidder(next, next.auction, actorId, order);
 
   if (!nextBidder) {
     return finishAuction(next);
@@ -192,3 +254,5 @@ export function auctionPass(state: GameState, actorId: string): GameState {
 export function isAuctionActor(state: GameState, actorId: string): boolean {
   return state.auction?.activeBidderId === actorId;
 }
+
+export { getAuctionOrder };

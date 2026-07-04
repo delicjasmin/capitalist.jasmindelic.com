@@ -23,7 +23,7 @@ const phaseLabels: Record<TurnPhase, string> = {
   buy_decision: "Buy, auction, or pass",
   auction: "Auction",
   card_decision: "Card",
-  rent_decision: "Pay rent",
+  debt_decision: "Pay debt",
   turn_end: "End turn",
   finished: "Game over",
 };

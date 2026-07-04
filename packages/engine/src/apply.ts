@@ -1,12 +1,12 @@
 import { getSpace, isPurchasable, JAIL_FINE } from "@repo/shared";
-import type { ActionResult, GameAction, GameState } from "@repo/types";
+import { EMPTY_JAIL_CARD_COUNTS, type ActionResult, type GameAction, type GameState } from "@repo/types";
 import {
   auctionBid,
   auctionPass,
   isAuctionActor,
   startAuction,
 } from "./auction";
-import { acknowledgeCard } from "./cards";
+import { acknowledgeCard, returnJailCardToDeck } from "./cards";
 import {
   buildHouse,
   canBuildHouse,
@@ -17,7 +17,7 @@ import {
   sellHouse,
   unmortgageProperty,
 } from "./buildings";
-import { chargeToPot } from "./free-parking";
+import { payPendingDebt, tryChargeDebt } from "./debt";
 import { isGameFinished, resolveGameEnd } from "./game-end";
 import {
   incrementJailTurns,
@@ -31,7 +31,7 @@ import { chargePlayer } from "./rent";
 import {
   canBuyPendingSpace,
   finalizeTurnPhase,
-  payPendingRent,
+  getDebtActor,
   resolveLanding,
 } from "./resolve";
 import {
@@ -68,8 +68,35 @@ function assertCurrentActor(state: GameState, actorId: string): ActionResult | n
   return null;
 }
 
-function isAssetManagementPhase(phase: GameState["phase"]): boolean {
-  return phase === "turn_end" || phase === "roll" || phase === "rent_decision";
+function assertDebtOrTurnActor(
+  state: GameState,
+  actorId: string,
+): ActionResult | null {
+  if (state.phase === "debt_decision") {
+    const debtActor = getDebtActor(state);
+
+    if (debtActor !== actorId) {
+      return failure("Not your debt to resolve");
+    }
+
+    const player = state.players.find((entry) => entry.playerId === actorId);
+
+    if (!player || player.bankrupt) {
+      return failure("Bankrupt players cannot act");
+    }
+
+    return null;
+  }
+
+  return assertCurrentActor(state, actorId);
+}
+
+function isAssetManagementPhase(state: GameState, actorId: string): boolean {
+  if (state.phase === "debt_decision") {
+    return getDebtActor(state) === actorId;
+  }
+
+  return state.phase === "turn_end" || state.phase === "roll";
 }
 
 function beginNextTurnPhase(state: GameState): GameState {
@@ -142,13 +169,12 @@ function handlePayJailFine(state: GameState, actorId: string): ActionResult {
     return failure("You are not in jail");
   }
 
-  const player = state.players.find((entry) => entry.playerId === actorId);
+  let next = tryChargeDebt(state, actorId, JAIL_FINE, "jail", null, "roll");
 
-  if (!player || player.cash < JAIL_FINE) {
-    return failure("Insufficient cash for jail fine");
+  if (next.phase === "debt_decision") {
+    return success(next);
   }
 
-  let next = chargeToPot(state, actorId, JAIL_FINE);
   next = releaseFromJail(next, actorId);
   next = cloneState(next);
   next.phase = "roll";
@@ -164,17 +190,14 @@ function handleUseJailCard(
     return failure("You are not in jail");
   }
 
-  const cards = state.jailCards[actorId];
-
-  if (!cards || cards[deck] < 1) {
-    return failure("You do not have that jail card");
+  try {
+    let next = returnJailCardToDeck(state, actorId, deck);
+    next = releaseFromJail(next, actorId);
+    next.phase = "roll";
+    return success(next);
+  } catch (error) {
+    return failure(error instanceof Error ? error.message : "Jail card failed");
   }
-
-  let next = cloneState(state);
-  next.jailCards[actorId] = { ...cards, [deck]: cards[deck] - 1 };
-  next = releaseFromJail(next, actorId);
-  next.phase = "roll";
-  return success(next);
 }
 
 function handleBuyProperty(state: GameState, actorId: string): ActionResult {
@@ -267,20 +290,21 @@ function handleAuctionPass(state: GameState, actorId: string): ActionResult {
   }
 }
 
-function handlePayRent(state: GameState, actorId: string): ActionResult {
-  if (state.phase !== "rent_decision" || !state.pendingRent) {
-    return failure("No rent payment due");
+function handlePayDebt(state: GameState, actorId: string): ActionResult {
+  if (state.phase !== "debt_decision" || state.pendingDebtQueue.length === 0) {
+    return failure("No debt payment due");
   }
 
-  const actorError = assertCurrentActor(state, actorId);
-  if (actorError) {
-    return actorError;
+  const debtActor = getDebtActor(state);
+
+  if (debtActor !== actorId) {
+    return failure("Not your debt to pay");
   }
 
   try {
-    return success(payPendingRent(state, actorId));
+    return success(payPendingDebt(state, actorId));
   } catch (error) {
-    return failure(error instanceof Error ? error.message : "Rent payment failed");
+    return failure(error instanceof Error ? error.message : "Debt payment failed");
   }
 }
 
@@ -359,11 +383,11 @@ function handleSellHouse(
   actorId: string,
   spaceId: string,
 ): ActionResult {
-  if (!isAssetManagementPhase(state.phase)) {
-    return failure("Sell only during your turn");
+  if (!isAssetManagementPhase(state, actorId)) {
+    return failure("Sell only when allowed to manage assets");
   }
 
-  const actorError = assertCurrentActor(state, actorId);
+  const actorError = assertDebtOrTurnActor(state, actorId);
   if (actorError) {
     return actorError;
   }
@@ -384,11 +408,11 @@ function handleMortgage(
   actorId: string,
   spaceId: string,
 ): ActionResult {
-  if (!isAssetManagementPhase(state.phase)) {
-    return failure("Mortgage only during your turn");
+  if (!isAssetManagementPhase(state, actorId)) {
+    return failure("Mortgage only when allowed to manage assets");
   }
 
-  const actorError = assertCurrentActor(state, actorId);
+  const actorError = assertDebtOrTurnActor(state, actorId);
   if (actorError) {
     return actorError;
   }
@@ -409,7 +433,7 @@ function handleUnmortgage(
   actorId: string,
   spaceId: string,
 ): ActionResult {
-  const actorError = assertCurrentActor(state, actorId);
+  const actorError = assertDebtOrTurnActor(state, actorId);
   if (actorError) {
     return actorError;
   }
@@ -446,10 +470,25 @@ export function applyAction(
     "auction_bid",
     "auction_pass",
     "acknowledge_card",
+    "pay_debt",
+    "pay_rent",
+  ]);
+
+  const assetActions = new Set([
+    "sell_house",
+    "mortgage_property",
+    "unmortgage_property",
   ]);
 
   if (!skipTurnCheck.has(action.type)) {
     const actorError = assertCurrentActor(state, actorId);
+    if (actorError) {
+      return actorError;
+    }
+  }
+
+  if (assetActions.has(action.type)) {
+    const actorError = assertDebtOrTurnActor(state, actorId);
     if (actorError) {
       return actorError;
     }
@@ -472,8 +511,9 @@ export function applyAction(
       return handleAuctionBid(state, actorId, action.amount);
     case "auction_pass":
       return handleAuctionPass(state, actorId);
+    case "pay_debt":
     case "pay_rent":
-      return handlePayRent(state, actorId);
+      return handlePayDebt(state, actorId);
     case "acknowledge_card":
       return handleAcknowledgeCard(state, actorId);
     case "end_turn":
@@ -495,6 +535,8 @@ export function applyAction(
             toCash: action.requestCash,
             fromProperties: action.offerProperties,
             toProperties: action.requestProperties,
+            fromJailCards: action.offerJailCards ?? { ...EMPTY_JAIL_CARD_COUNTS },
+            toJailCards: action.requestJailCards ?? { ...EMPTY_JAIL_CARD_COUNTS },
           }),
         );
       } catch (error) {

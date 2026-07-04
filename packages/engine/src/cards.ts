@@ -7,11 +7,11 @@ import {
   GO_SALARY,
   isPurchasable,
 } from "@repo/shared";
-import type { BuildingLevel, GameState } from "@repo/types";
-import { chargeToPot } from "./free-parking";
+import type { BuildingLevel, GameState, PendingDebt } from "@repo/types";
+import { enqueueDebts, hasPendingDebt, tryChargeDebt } from "./debt";
 import { sendToJail } from "./jail";
-import { computeRent, transferCash, creditPlayer } from "./rent";
-import { resolveLanding } from "./resolve";
+import { creditPlayer } from "./rent";
+import { finalizeTurnPhase, resolveLanding } from "./resolve";
 import { cloneState } from "./state";
 
 function drawCardIndex(deck: number[], deckSize: number): [number, number[]] {
@@ -133,40 +133,56 @@ function applyCardEffect(
       return creditPlayer(state, playerId, effect.amount);
 
     case "pay":
-      return chargeToPot(state, playerId, effect.amount);
+      return tryChargeDebt(
+        state,
+        playerId,
+        effect.amount,
+        "card",
+        null,
+        "card_decision",
+      );
 
     case "pay_per_building": {
       const { houses, hotels } = countPlayerBuildings(state, playerId);
       const amount = houses * effect.perHouse + hotels * effect.perHotel;
-      return chargeToPot(state, playerId, amount);
+      return tryChargeDebt(
+        state,
+        playerId,
+        amount,
+        "card",
+        null,
+        "card_decision",
+      );
     }
 
     case "collect_from_all": {
-      let next = state;
+      const debts: PendingDebt[] = state.players
+        .filter(
+          (player) => player.playerId !== playerId && !player.bankrupt,
+        )
+        .map((player) => ({
+          debtorId: player.playerId,
+          creditorId: playerId,
+          amount: effect.amount,
+          reason: "card" as const,
+        }));
 
-      for (const player of state.players) {
-        if (player.playerId === playerId || player.bankrupt) {
-          continue;
-        }
-
-        next = transferCash(next, player.playerId, playerId, effect.amount);
-      }
-
-      return next;
+      return enqueueDebts(state, debts, "card_decision");
     }
 
     case "pay_all": {
-      let next = state;
+      const debts: PendingDebt[] = state.players
+        .filter(
+          (player) => player.playerId !== playerId && !player.bankrupt,
+        )
+        .map((player) => ({
+          debtorId: playerId,
+          creditorId: player.playerId,
+          amount: effect.amount,
+          reason: "player_payment" as const,
+        }));
 
-      for (const player of state.players) {
-        if (player.playerId === playerId || player.bankrupt) {
-          continue;
-        }
-
-        next = transferCash(next, playerId, player.playerId, effect.amount);
-      }
-
-      return next;
+      return enqueueDebts(state, debts, "card_decision");
     }
 
     case "advance_to":
@@ -232,6 +248,83 @@ function applyCardEffect(
   }
 }
 
+function addJailCardToInventory(
+  state: GameState,
+  playerId: string,
+  deck: "chance" | "community",
+  cardIndex: number,
+): GameState {
+  const next = cloneState(state);
+  const cards = next.jailCards[playerId] ?? { chance: 0, community: 0 };
+  next.jailCards[playerId] = {
+    ...cards,
+    [deck]: cards[deck] + 1,
+  };
+
+  const inventory = next.jailCardInventory[playerId] ?? {
+    chance: [],
+    community: [],
+  };
+  next.jailCardInventory[playerId] = {
+    ...inventory,
+    [deck]: [...inventory[deck], cardIndex],
+  };
+
+  return next;
+}
+
+export function returnJailCardToDeck(
+  state: GameState,
+  playerId: string,
+  deck: "chance" | "community",
+): GameState {
+  const cards = state.jailCards[playerId];
+
+  if (!cards || cards[deck] < 1) {
+    throw new Error("You do not have that jail card");
+  }
+
+  const inventory = state.jailCardInventory[playerId] ?? {
+    chance: [],
+    community: [],
+  };
+  const deckInventory = [...inventory[deck]];
+  const cardIndex = deckInventory.pop();
+
+  if (cardIndex === undefined) {
+    throw new Error("Jail card inventory missing");
+  }
+
+  let next = cloneState(state);
+  next.jailCards[playerId] = { ...cards, [deck]: cards[deck] - 1 };
+
+  if (next.jailCards[playerId]!.chance === 0 && next.jailCards[playerId]!.community === 0) {
+    delete next.jailCards[playerId];
+  }
+
+  const updatedInventory = {
+    ...inventory,
+    [deck]: deckInventory,
+  };
+
+  if (
+    updatedInventory.chance.length === 0 &&
+    updatedInventory.community.length === 0
+  ) {
+    delete next.jailCardInventory[playerId];
+  } else {
+    next.jailCardInventory[playerId] = updatedInventory;
+  }
+
+  if (deck === "chance") {
+    next.chanceDeck = [...next.chanceDeck, cardIndex];
+  } else {
+    next.communityDeck = [...next.communityDeck, cardIndex];
+  }
+
+  return next;
+}
+
 export function drawAndApplyCard(
   state: GameState,
   playerId: string,
@@ -254,11 +347,7 @@ export function drawAndApplyCard(
   }
 
   if (card.effect.type === "get_out_of_jail_free") {
-    const cards = next.jailCards[playerId] ?? { chance: 0, community: 0 };
-    next.jailCards[playerId] = {
-      ...cards,
-      [deck]: cards[deck] + 1,
-    };
+    next = addJailCardToInventory(next, playerId, deck, cardIndex);
   } else {
     next = applyCardEffect(next, playerId, card.effect);
   }
@@ -268,7 +357,10 @@ export function drawAndApplyCard(
     cardId: card.id,
     text: card.text,
   };
-  next.phase = "card_decision";
+
+  if (next.phase !== "debt_decision") {
+    next.phase = "card_decision";
+  }
 
   return next;
 }
@@ -278,6 +370,11 @@ export function acknowledgeCard(state: GameState): GameState {
   next.pendingCard = null;
 
   if (next.phase !== "card_decision") {
+    return next;
+  }
+
+  if (hasPendingDebt(next)) {
+    next.phase = "debt_decision";
     return next;
   }
 
@@ -292,13 +389,8 @@ export function acknowledgeCard(state: GameState): GameState {
     }
   }
 
-  if (next.pendingRent) {
-    next.phase = "rent_decision";
-    return next;
-  }
-
   next.phase = "turn_end";
-  return next;
+  return finalizeTurnPhase(next);
 }
 
 export function getCardDefinition(

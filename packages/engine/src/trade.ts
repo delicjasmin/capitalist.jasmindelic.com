@@ -1,14 +1,92 @@
-import { getSpaceById } from "@repo/shared";
-import type { GameState, TradeOffer } from "@repo/types";
+import { getSpaceById, UNMORTGAGE_INTEREST } from "@repo/shared";
+import { EMPTY_JAIL_CARD_COUNTS, type GameState, type TradeOffer } from "@repo/types";
+import { addToFreeParkingPot } from "./free-parking";
 import { getPlayerProperties, ownsProperty } from "./properties";
 import { transferCash } from "./rent";
-import { cloneState } from "./state";
+import { cloneState, updatePlayer } from "./state";
+
+function computeMortgageInterest(spaceId: string): number {
+  const space = getSpaceById(spaceId);
+
+  if (!space?.price) {
+    return 0;
+  }
+
+  return Math.ceil(Math.floor(space.price / 2) * UNMORTGAGE_INTEREST);
+}
+
+function getJailCardCounts(state: GameState, playerId: string) {
+  return state.jailCards[playerId] ?? { ...EMPTY_JAIL_CARD_COUNTS };
+}
+
+function transferJailCardsBetweenPlayers(
+  state: GameState,
+  fromPlayerId: string,
+  toPlayerId: string,
+  counts: { chance: number; community: number },
+): GameState {
+  const fromCounts = getJailCardCounts(state, fromPlayerId);
+  const fromInventory = state.jailCardInventory[fromPlayerId] ?? {
+    chance: [],
+    community: [],
+  };
+
+  if (fromCounts.chance < counts.chance || fromCounts.community < counts.community) {
+    throw new Error("Insufficient jail cards for trade");
+  }
+
+  if (
+    fromInventory.chance.length < counts.chance ||
+    fromInventory.community.length < counts.community
+  ) {
+    throw new Error("Jail card inventory mismatch");
+  }
+
+  let next = cloneState(state);
+  const toCounts = getJailCardCounts(next, toPlayerId);
+  const toInventory = next.jailCardInventory[toPlayerId] ?? {
+    chance: [],
+    community: [],
+  };
+
+  const chanceTransferred = fromInventory.chance.slice(-counts.chance);
+  const communityTransferred = fromInventory.community.slice(-counts.community);
+
+  next.jailCardInventory[fromPlayerId] = {
+    chance: fromInventory.chance.slice(0, -counts.chance),
+    community: fromInventory.community.slice(0, -counts.community),
+  };
+  next.jailCardInventory[toPlayerId] = {
+    chance: [...toInventory.chance, ...chanceTransferred],
+    community: [...toInventory.community, ...communityTransferred],
+  };
+
+  next.jailCards[fromPlayerId] = {
+    chance: fromCounts.chance - counts.chance,
+    community: fromCounts.community - counts.community,
+  };
+  next.jailCards[toPlayerId] = {
+    chance: toCounts.chance + counts.chance,
+    community: toCounts.community + counts.community,
+  };
+
+  if (
+    next.jailCards[fromPlayerId]!.chance === 0 &&
+    next.jailCards[fromPlayerId]!.community === 0
+  ) {
+    delete next.jailCards[fromPlayerId];
+    delete next.jailCardInventory[fromPlayerId];
+  }
+
+  return next;
+}
 
 function validateTradeAssets(
   state: GameState,
   playerId: string,
   cash: number,
   properties: string[],
+  jailCards: { chance: number; community: number },
 ): string | null {
   const player = state.players.find((entry) => entry.playerId === playerId);
 
@@ -20,13 +98,19 @@ function validateTradeAssets(
     return "Invalid cash amount";
   }
 
+  const ownedCards = getJailCardCounts(state, playerId);
+
+  if (jailCards.chance < 0 || jailCards.community < 0) {
+    return "Invalid jail card count";
+  }
+
+  if (jailCards.chance > ownedCards.chance || jailCards.community > ownedCards.community) {
+    return "Insufficient jail cards";
+  }
+
   for (const spaceId of properties) {
     if (!ownsProperty(state, playerId, spaceId)) {
       return `You do not own ${spaceId}`;
-    }
-
-    if (state.mortgaged[spaceId]) {
-      // Mortgaged properties can be traded; buildings must still be sold first.
     }
 
     if ((state.buildings[spaceId] ?? 0) > 0) {
@@ -35,6 +119,21 @@ function validateTradeAssets(
   }
 
   return null;
+}
+
+function computeMortgageAssumeCost(
+  state: GameState,
+  properties: string[],
+): number {
+  let total = 0;
+
+  for (const spaceId of properties) {
+    if (state.mortgaged[spaceId]) {
+      total += computeMortgageInterest(spaceId);
+    }
+  }
+
+  return total;
 }
 
 export function proposeTrade(
@@ -58,11 +157,15 @@ export function proposeTrade(
     throw new Error("Invalid trade partner");
   }
 
+  const fromJailCards = offer.fromJailCards ?? { ...EMPTY_JAIL_CARD_COUNTS };
+  const toJailCards = offer.toJailCards ?? { ...EMPTY_JAIL_CARD_COUNTS };
+
   const fromError = validateTradeAssets(
     state,
     fromPlayerId,
     offer.fromCash,
     offer.fromProperties,
+    fromJailCards,
   );
 
   if (fromError) {
@@ -74,10 +177,28 @@ export function proposeTrade(
     offer.toPlayerId,
     offer.toCash,
     offer.toProperties,
+    toJailCards,
   );
 
   if (toError) {
     throw new Error(toError);
+  }
+
+  const recipientAssumeCost = computeMortgageAssumeCost(state, offer.fromProperties);
+  const proposerAssumeCost = computeMortgageAssumeCost(state, offer.toProperties);
+
+  if (offer.toCash + toPlayer.cash < recipientAssumeCost) {
+    throw new Error("Recipient cannot cover mortgaged property interest");
+  }
+
+  const proposer = state.players.find((player) => player.playerId === fromPlayerId);
+
+  if (!proposer) {
+    throw new Error("Invalid trade proposer");
+  }
+
+  if (proposer.cash + offer.toCash < proposerAssumeCost) {
+    throw new Error("You cannot cover mortgaged property interest you would receive");
   }
 
   const next = cloneState(state);
@@ -88,6 +209,8 @@ export function proposeTrade(
     toCash: offer.toCash,
     fromProperties: [...offer.fromProperties],
     toProperties: [...offer.toProperties],
+    fromJailCards: { ...fromJailCards },
+    toJailCards: { ...toJailCards },
   };
 
   return next;
@@ -112,6 +235,7 @@ export function acceptTrade(
     trade.fromPlayerId,
     trade.fromCash,
     trade.fromProperties,
+    trade.fromJailCards,
   );
 
   if (fromError) {
@@ -123,10 +247,29 @@ export function acceptTrade(
     trade.toPlayerId,
     trade.toCash,
     trade.toProperties,
+    trade.toJailCards,
   );
 
   if (toError) {
     throw new Error(toError);
+  }
+
+  const recipientInterest = computeMortgageAssumeCost(state, trade.fromProperties);
+  const proposerInterest = computeMortgageAssumeCost(state, trade.toProperties);
+
+  const recipient = state.players.find((p) => p.playerId === trade.toPlayerId);
+  const proposer = state.players.find((p) => p.playerId === trade.fromPlayerId);
+
+  if (!recipient || !proposer) {
+    throw new Error("Invalid trade participants");
+  }
+
+  if (recipient.cash + trade.toCash < recipientInterest) {
+    throw new Error("Recipient cannot cover mortgaged property interest");
+  }
+
+  if (proposer.cash + trade.fromCash < proposerInterest) {
+    throw new Error("Proposer cannot cover mortgaged property interest");
   }
 
   let next = cloneState(state);
@@ -145,6 +288,54 @@ export function acceptTrade(
 
   for (const spaceId of trade.toProperties) {
     next.ownership[spaceId] = trade.fromPlayerId;
+  }
+
+  if (recipientInterest > 0) {
+    const updatedRecipient = next.players.find(
+      (player) => player.playerId === trade.toPlayerId,
+    )!;
+
+    if (updatedRecipient.cash < recipientInterest) {
+      throw new Error("Recipient cannot cover mortgaged property interest");
+    }
+
+    next = updatePlayer(next, trade.toPlayerId, {
+      cash: updatedRecipient.cash - recipientInterest,
+    });
+    next = addToFreeParkingPot(next, recipientInterest);
+  }
+
+  if (proposerInterest > 0) {
+    const updatedProposer = next.players.find(
+      (player) => player.playerId === trade.fromPlayerId,
+    )!;
+
+    if (updatedProposer.cash < proposerInterest) {
+      throw new Error("Proposer cannot cover mortgaged property interest");
+    }
+
+    next = updatePlayer(next, trade.fromPlayerId, {
+      cash: updatedProposer.cash - proposerInterest,
+    });
+    next = addToFreeParkingPot(next, proposerInterest);
+  }
+
+  if (trade.fromJailCards.chance > 0 || trade.fromJailCards.community > 0) {
+    next = transferJailCardsBetweenPlayers(
+      next,
+      trade.fromPlayerId,
+      trade.toPlayerId,
+      trade.fromJailCards,
+    );
+  }
+
+  if (trade.toJailCards.chance > 0 || trade.toJailCards.community > 0) {
+    next = transferJailCardsBetweenPlayers(
+      next,
+      trade.toPlayerId,
+      trade.fromPlayerId,
+      trade.toJailCards,
+    );
   }
 
   next.pendingTrade = null;
@@ -191,3 +382,5 @@ export function getTradableProperties(
     return (state.buildings[spaceId] ?? 0) === 0;
   });
 }
+
+export { computeMortgageAssumeCost };

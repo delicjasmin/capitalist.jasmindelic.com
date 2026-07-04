@@ -1,0 +1,229 @@
+import type { GameState, PendingDebt, TurnPhase } from "@repo/types";
+import { declareBankruptcy } from "./bankruptcy";
+import { canMortgage, canSellHouse } from "./buildings";
+import { transferDebtPayment } from "./free-parking";
+import { resolveGameEnd, isGameFinished } from "./game-end";
+import { releaseFromJail } from "./jail";
+import { transferCash } from "./rent";
+import { cloneState } from "./state";
+
+export function getDebtActor(state: GameState): string | null {
+  return state.pendingDebtQueue[0]?.debtorId ?? null;
+}
+
+export function hasPendingDebt(state: GameState): boolean {
+  return state.pendingDebtQueue.length > 0;
+}
+
+export function enqueueDebts(
+  state: GameState,
+  debts: PendingDebt[],
+  resumePhase: TurnPhase | null = null,
+): GameState {
+  if (debts.length === 0) {
+    return state;
+  }
+
+  let next = cloneState(state);
+  next.pendingDebtQueue = [...next.pendingDebtQueue, ...debts];
+
+  if (resumePhase !== null && next.resumePhase === null) {
+    next.resumePhase = resumePhase;
+  }
+
+  return processDebtQueueHead(next);
+}
+
+export function enqueueDebt(
+  state: GameState,
+  debt: PendingDebt,
+  resumePhase: TurnPhase | null = null,
+): GameState {
+  return enqueueDebts(state, [debt], resumePhase);
+}
+
+function canRaiseCashForDebt(state: GameState, playerId: string): boolean {
+  for (const [spaceId, ownerId] of Object.entries(state.ownership)) {
+    if (ownerId !== playerId) {
+      continue;
+    }
+
+    if (canSellHouse(state, playerId, spaceId)) {
+      return true;
+    }
+
+    if (canMortgage(state, playerId, spaceId)) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+function settleDebtPayment(
+  state: GameState,
+  debt: PendingDebt,
+  amount: number,
+): GameState {
+  if (debt.creditorId) {
+    return transferCash(state, debt.debtorId, debt.creditorId, amount);
+  }
+
+  return transferDebtPayment(state, debt.debtorId, amount);
+}
+
+function drainQueueHead(state: GameState): GameState {
+  const next = cloneState(state);
+  next.pendingDebtQueue = next.pendingDebtQueue.slice(1);
+  return next;
+}
+
+function resumeAfterDebt(state: GameState): GameState {
+  let next = drainQueueHead(state);
+
+  if (next.pendingDebtQueue.length > 0) {
+    next.phase = "debt_decision";
+    return next;
+  }
+
+  const resume = next.resumePhase;
+  next.resumePhase = null;
+
+  if (resume) {
+    next.phase = resume;
+    return next;
+  }
+
+  next.phase = "turn_end";
+  return finalizeTurnPhase(next);
+}
+
+export function processDebtQueueHead(state: GameState): GameState {
+  const debt = state.pendingDebtQueue[0];
+
+  if (!debt) {
+    return state;
+  }
+
+  const player = state.players.find((entry) => entry.playerId === debt.debtorId);
+
+  if (!player || player.bankrupt) {
+    return resumeAfterDebt(state);
+  }
+
+  if (player.cash >= debt.amount) {
+    let next = settleDebtPayment(state, debt, debt.amount);
+    return resumeAfterDebt(next);
+  }
+
+  const next = cloneState(state);
+  next.phase = "debt_decision";
+  return next;
+}
+
+export function payPendingDebt(state: GameState, actorId: string): GameState {
+  const debt = state.pendingDebtQueue[0];
+
+  if (!debt || state.phase !== "debt_decision") {
+    throw new Error("No debt payment due");
+  }
+
+  if (debt.debtorId !== actorId) {
+    throw new Error("Not your debt to pay");
+  }
+
+  const player = state.players.find((entry) => entry.playerId === actorId);
+
+  if (!player) {
+    throw new Error(`Player not found: ${actorId}`);
+  }
+
+  if (player.cash < debt.amount) {
+    if (canRaiseCashForDebt(state, actorId)) {
+      throw new Error("Insufficient cash — sell assets first");
+    }
+
+    let next = declareBankruptcy(state, actorId, debt.creditorId);
+    next = drainQueueHead(next);
+    next = resolveGameEnd(next);
+
+    if (isGameFinished(next)) {
+      return next;
+    }
+
+    if (next.pendingDebtQueue.length > 0) {
+      next.phase = "debt_decision";
+      return processDebtQueueHead(next);
+    }
+
+    const resume = next.resumePhase;
+    next.resumePhase = null;
+    next.phase = resume ?? "turn_end";
+    return finalizeTurnPhase(next);
+  }
+
+  let next = settleDebtPayment(state, debt, debt.amount);
+
+  if (debt.reason === "jail") {
+    next = releaseFromJail(next, actorId);
+  }
+
+  return resumeAfterDebt(next);
+}
+
+export function tryChargeDebt(
+  state: GameState,
+  debtorId: string,
+  amount: number,
+  reason: PendingDebt["reason"],
+  creditorId: string | null,
+  resumePhase: TurnPhase | null = null,
+  spaceId?: string,
+): GameState {
+  if (amount <= 0) {
+    return state;
+  }
+
+  return enqueueDebt(
+    state,
+    { debtorId, creditorId, amount, reason, spaceId },
+    resumePhase,
+  );
+}
+
+export function finalizeTurnPhase(state: GameState): GameState {
+  if (state.phase !== "turn_end" || hasPendingDebt(state)) {
+    return state;
+  }
+
+  const rolledDoubles =
+    state.lastDiceRoll !== null &&
+    state.lastDiceRoll[0] === state.lastDiceRoll[1];
+
+  return maybeGrantExtraRoll(state, rolledDoubles);
+}
+
+export function maybeGrantExtraRoll(
+  state: GameState,
+  rolledDoubles: boolean,
+): GameState {
+  if (!rolledDoubles || state.consecutiveDoubles >= 3) {
+    return state;
+  }
+
+  const blockingPhases: GameState["phase"][] = [
+    "buy_decision",
+    "auction",
+    "card_decision",
+    "debt_decision",
+    "jail_decision",
+  ];
+
+  if (blockingPhases.includes(state.phase)) {
+    return state;
+  }
+
+  const next = cloneState(state);
+  next.phase = "roll";
+  return next;
+}
