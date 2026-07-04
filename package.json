@@ -2,7 +2,6 @@
   "name": "capitalist",
   "version": "1.0.0",
   "description": "",
-  "main": "index.js",
   "packageManager": "pnpm@11.8.0",
   "scripts": {
     "dev": "turbo dev",
@@ -10,7 +9,11 @@
     "lint": "turbo lint",
     "typecheck": "turbo typecheck",
     "test": "turbo test",
-    "format": "prettier --write ."
+    "format": "prettier --write .",
+    "db:generate": "pnpm --filter @repo/database generate",
+    "db:migrate": "pnpm --filter @repo/database migrate",
+    "db:push": "pnpm --filter @repo/database push",
+    "db:studio": "pnpm --filter @repo/database studio"
   },
   "keywords": [],
   "author": "",
@@ -24,9 +27,13 @@
   },
   "type": "module",
   "devDependencies": {
+    "eslint": "^10.6.0",
     "prettier": "^3.9.4",
     "prettier-plugin-tailwindcss": "^0.8.0",
     "turbo": "^2.10.2",
     "typescript": "^6.0.3"
+  },
+  "dependencies": {
+    "zod": "^4.4.3"
   }
 }
