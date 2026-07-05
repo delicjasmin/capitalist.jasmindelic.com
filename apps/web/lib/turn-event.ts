@@ -121,7 +121,7 @@ export function describeTurnEvent(
     }
     case "card_decision": {
       const deck =
-        state.pendingCard?.deck === "chance" ? "Wildcard" : "Bailout Fund";
+        state.pendingCard?.deck === "wildcard" ? "Wildcard" : "Bailout Fund";
       return {
         actorId,
         actorName,

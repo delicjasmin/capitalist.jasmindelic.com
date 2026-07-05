@@ -1,12 +1,12 @@
 "use client";
 
 import {
-  CHANCE_CARDS,
-  COMMUNITY_CHEST_CARDS,
+  WILDCARD_CARDS,
+  BAILOUT_FUND_CARDS,
   BOARD_SPACES,
 } from "@repo/shared";
-import type { GameAction, GameState, JailCardInventory } from "@repo/types";
-import { EMPTY_JAIL_CARD_COUNTS } from "@repo/types";
+import type { GameAction, GameState, AuditCardInventory } from "@repo/types";
+import { EMPTY_AUDIT_CARD_COUNTS } from "@repo/types";
 import { canRaiseCashForDebt } from "@repo/engine/debt";
 import { canResolvePendingCard, describeTurnEvent } from "@/lib/turn-event";
 import { useEffect, useRef, useState } from "react";
@@ -22,19 +22,19 @@ interface GameActionsPanelProps {
   dispatchAction: (action: GameAction) => Promise<void>;
 }
 
-type CardDeck = "chance" | "community";
+type CardDeck = "wildcard" | "bailout_fund";
 
 const DECK_LABELS: Record<CardDeck, string> = {
-  chance: "Wildcard",
-  community: "Bailout Fund",
+  wildcard: "Wildcard",
+  bailout_fund: "Bailout Fund",
 };
 
 const DECK_DEFINITIONS: Record<
   CardDeck,
-  typeof CHANCE_CARDS | typeof COMMUNITY_CHEST_CARDS
+  typeof WILDCARD_CARDS | typeof BAILOUT_FUND_CARDS
 > = {
-  chance: CHANCE_CARDS,
-  community: COMMUNITY_CHEST_CARDS,
+  wildcard: WILDCARD_CARDS,
+  bailout_fund: BAILOUT_FUND_CARDS,
 };
 
 const phaseLabels: Record<GameState["phase"], string> = {
@@ -120,7 +120,7 @@ export function GameActionsPanel({
     .map(([spaceId]) => spaceId)
     .filter((spaceId) => (state.buildings[spaceId] ?? 0) === 0);
 
-  const jailCards = state.jailCards[sessionUserId];
+  const jailCards = state.auditCards[sessionUserId];
 
   function mortgageAssumeCost(propertyIds: string[]) {
     return propertyIds.reduce((total, spaceId) => {
@@ -137,15 +137,15 @@ export function GameActionsPanel({
     }, 0);
   }
 
-  const myInventory = state.jailCardInventory[sessionUserId];
+  const myInventory = state.auditCardInventory[sessionUserId];
   const targetInventory = tradeTarget
-    ? state.jailCardInventory[tradeTarget]
+    ? state.auditCardInventory[tradeTarget]
     : undefined;
   const myJailCardCounts =
-    state.jailCards[sessionUserId] ?? { ...EMPTY_JAIL_CARD_COUNTS };
+    state.auditCards[sessionUserId] ?? { ...EMPTY_AUDIT_CARD_COUNTS };
   const targetJailCardCounts = tradeTarget
-    ? (state.jailCards[tradeTarget] ?? { ...EMPTY_JAIL_CARD_COUNTS })
-    : { ...EMPTY_JAIL_CARD_COUNTS };
+    ? (state.auditCards[tradeTarget] ?? { ...EMPTY_AUDIT_CARD_COUNTS })
+    : { ...EMPTY_AUDIT_CARD_COUNTS };
   const myTradableInventory = jailCardInventoryForTrade(
     myInventory,
     myJailCardCounts,
@@ -164,9 +164,9 @@ export function GameActionsPanel({
     "request",
   );
   const myHasJailCards =
-    myJailCardCounts.chance > 0 || myJailCardCounts.community > 0;
+    myJailCardCounts.wildcard > 0 || myJailCardCounts.bailout_fund > 0;
   const targetHasJailCards =
-    targetJailCardCounts.chance > 0 || targetJailCardCounts.community > 0;
+    targetJailCardCounts.wildcard > 0 || targetJailCardCounts.bailout_fund > 0;
 
   function toggleProperty(
     spaceId: string,
@@ -195,46 +195,90 @@ export function GameActionsPanel({
     const isProposer = pendingTrade.fromPlayerId === sessionUserId;
     const fromName = playerNames.get(pendingTrade.fromPlayerId) ?? "Player";
     const toName = playerNames.get(pendingTrade.toPlayerId) ?? "Player";
-    const offeredCardsLine = formatJailCardTradeLine(
-      pendingTrade.fromJailCards,
-      "Cards offered",
-    );
-    const requestedCardsLine = formatJailCardTradeLine(
-      pendingTrade.toJailCards,
-      "Cards requested",
-    );
+    const partnerName = isRecipient ? fromName : isProposer ? toName : null;
+
+    const myGive = isRecipient
+      ? {
+          cash: pendingTrade.toCash,
+          properties: pendingTrade.toProperties,
+          cards: pendingTrade.toAuditCards,
+        }
+      : {
+          cash: pendingTrade.fromCash,
+          properties: pendingTrade.fromProperties,
+          cards: pendingTrade.fromAuditCards,
+        };
+
+    const myReceive = isRecipient
+      ? {
+          cash: pendingTrade.fromCash,
+          properties: pendingTrade.fromProperties,
+          cards: pendingTrade.fromAuditCards,
+        }
+      : {
+          cash: pendingTrade.toCash,
+          properties: pendingTrade.toProperties,
+          cards: pendingTrade.toAuditCards,
+        };
+
+    const mortgageCost = isRecipient
+      ? mortgageAssumeCost(pendingTrade.fromProperties)
+      : isProposer
+        ? mortgageAssumeCost(pendingTrade.toProperties)
+        : 0;
 
     return (
       <div className="rounded-2xl border border-amber-400/30 bg-emerald-950/50 p-5">
         <h2 className="text-lg font-semibold text-white">Trade offer</h2>
         <p className="mt-2 text-sm text-emerald-100/80">
-          {fromName} offers ${pendingTrade.fromCash} +{" "}
-          {pendingTrade.fromProperties.length || "no"} properties for $
-          {pendingTrade.toCash} + {pendingTrade.toProperties.length || "no"}{" "}
-          properties from {toName}.
+          {isRecipient
+            ? `${fromName} sent you a trade offer.`
+            : isProposer
+              ? `Waiting for ${toName} to respond.`
+              : `${fromName} proposed a trade with ${toName}.`}
         </p>
-        <ul className="mt-2 space-y-1 text-xs text-emerald-200/70">
-          {pendingTrade.fromProperties.map((id) => (
-            <li key={`from-${id}`}>
-              Give: {BOARD_SPACES.find((s) => s.id === id)?.name ?? id}
-              {state.mortgaged[id] ? " (mortgaged)" : ""}
-            </li>
-          ))}
-          {pendingTrade.toProperties.map((id) => (
-            <li key={`to-${id}`}>
-              Receive: {BOARD_SPACES.find((s) => s.id === id)?.name ?? id}
-              {state.mortgaged[id] ? " (mortgaged)" : ""}
-            </li>
-          ))}
-          {offeredCardsLine ? <li>{offeredCardsLine}</li> : null}
-          {requestedCardsLine ? <li>{requestedCardsLine}</li> : null}
-          {isRecipient ? (
-            <li className="text-amber-200/80">
-              Assuming mortgages costs $
-              {mortgageAssumeCost(pendingTrade.fromProperties)}
-            </li>
-          ) : null}
-        </ul>
+
+        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
+          <TradeSidePanel
+            title={
+              isRecipient || isProposer
+                ? "You give"
+                : `${fromName} gives`
+            }
+            cash={myGive.cash}
+            properties={myGive.properties}
+            cards={myGive.cards}
+            mortgaged={state.mortgaged}
+            variant="give"
+          />
+          <TradeSidePanel
+            title={
+              isRecipient || isProposer
+                ? "You receive"
+                : `${fromName} receives`
+            }
+            cash={myReceive.cash}
+            properties={myReceive.properties}
+            cards={myReceive.cards}
+            mortgaged={state.mortgaged}
+            variant="receive"
+          />
+        </div>
+
+        {mortgageCost > 0 && (isRecipient || isProposer) ? (
+          <p className="mt-3 text-xs text-amber-200/80">
+            You pay ${mortgageCost} to assume mortgaged properties you receive.
+          </p>
+        ) : null}
+
+        {isRecipient && partnerName ? (
+          <p className="mt-2 text-xs text-emerald-200/50">
+            Properties and cards listed under &ldquo;You give&rdquo; come from
+            your holdings; &ldquo;You receive&rdquo; is what {partnerName} puts
+            in.
+          </p>
+        ) : null}
+
         <div className="mt-4 flex flex-wrap gap-2">
           {isRecipient ? (
             <>
@@ -327,7 +371,7 @@ export function GameActionsPanel({
         {state.pendingCard && isCardTurn ? (
           <div className="mt-4 rounded-lg border border-sky-400/30 bg-sky-950/30 p-3">
             <p className="text-xs font-semibold tracking-wider text-sky-200/80 uppercase">
-              {state.pendingCard.deck === "chance"
+              {state.pendingCard.deck === "wildcard"
                 ? "Wildcard"
                 : "Bailout Fund"}
             </p>
@@ -360,23 +404,23 @@ export function GameActionsPanel({
                 disabled={isActionPending}
                 onClick={() => dispatchAction({ type: "pay_jail_fine" })}
               />
-              {jailCards?.chance ? (
+              {jailCards?.wildcard ? (
                 <ActionButton
                   label="Use Wildcard"
                   variant="secondary"
                   disabled={isActionPending}
                   onClick={() =>
-                    dispatchAction({ type: "use_jail_card", deck: "chance" })
+                    dispatchAction({ type: "use_audit_card", deck: "wildcard" })
                   }
                 />
               ) : null}
-              {jailCards?.community ? (
+              {jailCards?.bailout_fund ? (
                 <ActionButton
                   label="Use Bailout Fund card"
                   variant="secondary"
                   disabled={isActionPending}
                   onClick={() =>
-                    dispatchAction({ type: "use_jail_card", deck: "community" })
+                    dispatchAction({ type: "use_audit_card", deck: "bailout_fund" })
                   }
                 />
               ) : null}
@@ -551,138 +595,165 @@ export function GameActionsPanel({
                           </option>
                         ))}
                     </select>
-                    <div className="grid grid-cols-2 gap-2">
-                      <label className="text-xs text-emerald-200/70">
-                        You offer $
-                        <input
-                          type="number"
-                          min={0}
-                          value={offerCash}
-                          onChange={(event) =>
-                            setOfferCash(Number(event.target.value))
-                          }
-                          className="mt-1 w-full rounded border border-emerald-400/20 bg-emerald-900/40 px-2 py-1 text-sm"
-                        />
-                      </label>
-                      <label className="text-xs text-emerald-200/70">
-                        You want $
-                        <input
-                          type="number"
-                          min={0}
-                          value={requestCash}
-                          onChange={(event) =>
-                            setRequestCash(Number(event.target.value))
-                          }
-                          className="mt-1 w-full rounded border border-emerald-400/20 bg-emerald-900/40 px-2 py-1 text-sm"
-                        />
-                      </label>
-                    </div>
-                    <div>
-                      <p className="text-xs text-emerald-200/70">
-                        Properties you offer
-                      </p>
-                      <div className="mt-1 max-h-28 space-y-1 overflow-y-auto">
-                        {myProperties.map((spaceId) => (
-                          <label
-                            key={`offer-${spaceId}`}
-                            className="flex items-center gap-2 text-xs text-emerald-100"
-                          >
-                            <input
-                              type="checkbox"
-                              checked={offerProperties.includes(spaceId)}
-                              onChange={() =>
-                                toggleProperty(
-                                  spaceId,
-                                  offerProperties,
-                                  setOfferProperties,
-                                )
-                              }
-                            />
-                            {BOARD_SPACES.find((s) => s.id === spaceId)?.name ??
-                              spaceId}
-                            {state.mortgaged[spaceId] ? " (M)" : ""}
-                          </label>
-                        ))}
-                      </div>
-                    </div>
-                    <div>
-                      <p className="text-xs text-emerald-200/70">
-                        Properties you want
-                      </p>
-                      <div className="mt-1 max-h-28 space-y-1 overflow-y-auto">
-                        {targetProperties.map((spaceId) => (
-                          <label
-                            key={`request-${spaceId}`}
-                            className="flex items-center gap-2 text-xs text-emerald-100"
-                          >
-                            <input
-                              type="checkbox"
-                              checked={requestProperties.includes(spaceId)}
-                              onChange={() =>
-                                toggleProperty(
-                                  spaceId,
-                                  requestProperties,
-                                  setRequestProperties,
-                                )
-                              }
-                            />
-                            {BOARD_SPACES.find((s) => s.id === spaceId)?.name ??
-                              spaceId}
-                            {state.mortgaged[spaceId] ? " (M)" : ""}
-                          </label>
-                        ))}
-                      </div>
-                    </div>
-                    {myHasJailCards ? (
-                      <div>
-                        <p className="text-xs text-emerald-200/70">
-                          Cards you offer
+                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
+                      <div className="rounded-lg border border-red-400/20 bg-red-950/20 p-3">
+                        <p className="text-xs font-semibold tracking-wide text-red-200/90 uppercase">
+                          You give
                         </p>
-                        <JailCardCheckboxList
-                          inventory={myTradableInventory}
-                          prefix="offer"
-                          selectedKeys={validOfferJailCardKeys}
-                          onToggle={(key) => {
-                            setOfferJailCardKeys((prev) => {
-                              const valid = sanitizeJailCardKeys(
-                                prev,
-                                myTradableInventory,
-                                "offer",
-                              );
-                              return valid.includes(key)
-                                ? valid.filter((entry) => entry !== key)
-                                : [...valid, key];
-                            });
-                          }}
-                        />
-                      </div>
-                    ) : null}
-                    {tradeTarget && targetHasJailCards ? (
-                      <div>
-                        <p className="text-xs text-emerald-200/70">
-                          Cards you want from{" "}
-                          {playerNames.get(tradeTarget) ?? "player"}
+                        <label className="mt-2 block text-xs text-emerald-200/70">
+                          Cash
+                          <input
+                            type="number"
+                            min={0}
+                            value={offerCash}
+                            onChange={(event) =>
+                              setOfferCash(Number(event.target.value))
+                            }
+                            className="mt-1 w-full rounded border border-emerald-400/20 bg-emerald-900/40 px-2 py-1 text-sm"
+                          />
+                        </label>
+                        <p className="mt-3 text-xs text-emerald-200/70">
+                          Properties
                         </p>
-                        <JailCardCheckboxList
-                          inventory={targetTradableInventory}
-                          prefix="request"
-                          selectedKeys={validRequestJailCardKeys}
-                          onToggle={(key) => {
-                            setRequestJailCardKeys((prev) => {
-                              const valid = sanitizeJailCardKeys(
-                                prev,
-                                targetTradableInventory,
-                                "request",
-                              );
-                              return valid.includes(key)
-                                ? valid.filter((entry) => entry !== key)
-                                : [...valid, key];
-                            });
-                          }}
-                        />
+                        <div className="mt-1 max-h-28 space-y-1 overflow-y-auto">
+                          {myProperties.length ? (
+                            myProperties.map((spaceId) => (
+                              <label
+                                key={`offer-${spaceId}`}
+                                className="flex items-center gap-2 text-xs text-emerald-100"
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={offerProperties.includes(spaceId)}
+                                  onChange={() =>
+                                    toggleProperty(
+                                      spaceId,
+                                      offerProperties,
+                                      setOfferProperties,
+                                    )
+                                  }
+                                />
+                                {BOARD_SPACES.find((s) => s.id === spaceId)
+                                  ?.name ?? spaceId}
+                                {state.mortgaged[spaceId] ? " (M)" : ""}
+                              </label>
+                            ))
+                          ) : (
+                            <p className="text-xs text-emerald-200/40">
+                              None available
+                            </p>
+                          )}
+                        </div>
+                        {myHasJailCards ? (
+                          <div className="mt-3">
+                            <p className="text-xs text-emerald-200/70">
+                              Audit cards
+                            </p>
+                            <JailCardCheckboxList
+                              inventory={myTradableInventory}
+                              prefix="offer"
+                              selectedKeys={validOfferJailCardKeys}
+                              onToggle={(key) => {
+                                setOfferJailCardKeys((prev) => {
+                                  const valid = sanitizeJailCardKeys(
+                                    prev,
+                                    myTradableInventory,
+                                    "offer",
+                                  );
+                                  return valid.includes(key)
+                                    ? valid.filter((entry) => entry !== key)
+                                    : [...valid, key];
+                                });
+                              }}
+                            />
+                          </div>
+                        ) : null}
                       </div>
-                    ) : null}
-                    {mortgageAssumeCost(requestProperties) > 0 ? (
+
+                      <div className="rounded-lg border border-emerald-400/25 bg-emerald-900/20 p-3">
+                        <p className="text-xs font-semibold tracking-wide text-emerald-200/90 uppercase">
+                          You receive
+                        </p>
+                        <label className="mt-2 block text-xs text-emerald-200/70">
+                          Cash
+                          <input
+                            type="number"
+                            min={0}
+                            value={requestCash}
+                            onChange={(event) =>
+                              setRequestCash(Number(event.target.value))
+                            }
+                            className="mt-1 w-full rounded border border-emerald-400/20 bg-emerald-900/40 px-2 py-1 text-sm"
+                            disabled={!tradeTarget}
+                          />
+                        </label>
+                        <p className="mt-3 text-xs text-emerald-200/70">
+                          Properties
+                          {tradeTarget
+                            ? ` from ${playerNames.get(tradeTarget) ?? "player"}`
+                            : ""}
+                        </p>
+                        <div className="mt-1 max-h-28 space-y-1 overflow-y-auto">
+                          {!tradeTarget ? (
+                            <p className="text-xs text-emerald-200/40">
+                              Select a player first
+                            </p>
+                          ) : targetProperties.length ? (
+                            targetProperties.map((spaceId) => (
+                              <label
+                                key={`request-${spaceId}`}
+                                className="flex items-center gap-2 text-xs text-emerald-100"
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={requestProperties.includes(spaceId)}
+                                  onChange={() =>
+                                    toggleProperty(
+                                      spaceId,
+                                      requestProperties,
+                                      setRequestProperties,
+                                    )
+                                  }
+                                />
+                                {BOARD_SPACES.find((s) => s.id === spaceId)
+                                  ?.name ?? spaceId}
+                                {state.mortgaged[spaceId] ? " (M)" : ""}
+                              </label>
+                            ))
+                          ) : (
+                            <p className="text-xs text-emerald-200/40">
+                              None available
+                            </p>
+                          )}
+                        </div>
+                        {tradeTarget && targetHasJailCards ? (
+                          <div className="mt-3">
+                            <p className="text-xs text-emerald-200/70">
+                              Audit cards from{" "}
+                              {playerNames.get(tradeTarget) ?? "player"}
+                            </p>
+                            <JailCardCheckboxList
+                              inventory={targetTradableInventory}
+                              prefix="request"
+                              selectedKeys={validRequestJailCardKeys}
+                              onToggle={(key) => {
+                                setRequestJailCardKeys((prev) => {
+                                  const valid = sanitizeJailCardKeys(
+                                    prev,
+                                    targetTradableInventory,
+                                    "request",
+                                  );
+                                  return valid.includes(key)
+                                    ? valid.filter((entry) => entry !== key)
+                                    : [...valid, key];
+                                });
+                              }}
+                            />
+                          </div>
+                        ) : null}
+                      </div>
+                    </div>
+                    {tradeTarget && mortgageAssumeCost(requestProperties) > 0 ? (
                       <p className="text-xs text-amber-200/80">
                         You would pay $
                         {mortgageAssumeCost(requestProperties)} to assume
@@ -704,12 +775,12 @@ export function GameActionsPanel({
                           requestProperties: requestProperties.filter(
                             (id) => state.ownership[id] === tradeTarget,
                           ),
-                          offerJailCards: jailCardsToCountsFromInventory(
+                          offerAuditCards: jailCardsToCountsFromInventory(
                             offerJailCardKeys,
                             myTradableInventory,
                             "offer",
                           ),
-                          requestJailCards: jailCardsToCountsFromInventory(
+                          requestAuditCards: jailCardsToCountsFromInventory(
                             requestJailCardKeys,
                             targetTradableInventory,
                             "request",
@@ -729,44 +800,89 @@ export function GameActionsPanel({
 }
 
 function jailCardInventoryForTrade(
-  inventory: JailCardInventory | undefined,
-  counts: { chance: number; community: number },
-): JailCardInventory | undefined {
-  if (counts.chance === 0 && counts.community === 0) {
+  inventory: AuditCardInventory | undefined,
+  counts: { wildcard: number; bailout_fund: number },
+): AuditCardInventory | undefined {
+  if (counts.wildcard === 0 && counts.bailout_fund === 0) {
     return undefined;
   }
 
-  const inv = inventory ?? { chance: [], community: [] };
+  const inv = inventory ?? { wildcard: [], bailout_fund: [] };
 
   return {
-    chance: inv.chance.slice(-counts.chance),
-    community: inv.community.slice(-counts.community),
+    wildcard: inv.wildcard.slice(-counts.wildcard),
+    bailout_fund: inv.bailout_fund.slice(-counts.bailout_fund),
   };
 }
 
-function formatJailCardTradeLine(
-  counts: { chance: number; community: number },
-  prefix: string,
-): string | null {
+function TradeSidePanel({
+  title,
+  cash,
+  properties,
+  cards,
+  mortgaged,
+  variant,
+}: {
+  title: string;
+  cash: number;
+  properties: string[];
+  cards: { wildcard: number; bailout_fund: number };
+  mortgaged: Record<string, boolean>;
+  variant: "give" | "receive";
+}) {
+  const cardLine = formatAuditCardCounts(cards);
+  const borderClass =
+    variant === "give"
+      ? "border-red-400/20 bg-red-950/20"
+      : "border-emerald-400/25 bg-emerald-900/20";
+  const titleClass =
+    variant === "give" ? "text-red-200/90" : "text-emerald-200/90";
+  const isEmpty = cash === 0 && properties.length === 0 && cardLine === null;
+
+  return (
+    <div className={`rounded-lg border p-3 ${borderClass}`}>
+      <p
+        className={`text-xs font-semibold tracking-wide uppercase ${titleClass}`}
+      >
+        {title}
+      </p>
+      {isEmpty ? (
+        <p className="mt-2 text-xs text-emerald-200/40">Nothing</p>
+      ) : (
+        <ul className="mt-2 space-y-1 text-xs text-emerald-100/90">
+          {cash > 0 ? <li>${cash.toLocaleString()} cash</li> : null}
+          {properties.map((id) => (
+            <li key={id}>
+              {BOARD_SPACES.find((s) => s.id === id)?.name ?? id}
+              {mortgaged[id] ? " (mortgaged)" : ""}
+            </li>
+          ))}
+          {cardLine ? <li>{cardLine}</li> : null}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function formatAuditCardCounts(counts: {
+  wildcard: number;
+  bailout_fund: number;
+}): string | null {
   const parts: string[] = [];
 
-  if (counts.chance > 0) {
+  if (counts.wildcard > 0) {
     parts.push(
-      `${counts.chance} Wildcard${counts.chance === 1 ? "" : "s"}`,
+      `${counts.wildcard} Wildcard${counts.wildcard === 1 ? "" : "s"}`,
     );
   }
 
-  if (counts.community > 0) {
+  if (counts.bailout_fund > 0) {
     parts.push(
-      `${counts.community} Bailout Fund card${counts.community === 1 ? "" : "s"}`,
+      `${counts.bailout_fund} Bailout Fund card${counts.bailout_fund === 1 ? "" : "s"}`,
     );
   }
 
-  if (parts.length === 0) {
-    return null;
-  }
-
-  return `${prefix}: ${parts.join(", ")}`;
+  return parts.length > 0 ? parts.join(", ") : null;
 }
 
 function jailCardKey(prefix: string, deck: CardDeck, slot: number) {
@@ -775,7 +891,7 @@ function jailCardKey(prefix: string, deck: CardDeck, slot: number) {
 
 function sanitizeJailCardKeys(
   keys: string[],
-  inventory: JailCardInventory | undefined,
+  inventory: AuditCardInventory | undefined,
   prefix: string,
 ): string[] {
   if (!inventory) {
@@ -791,7 +907,7 @@ function sanitizeJailCardKeys(
     const deck = parts[1];
     const slot = Number(parts[2]);
 
-    if (deck !== "chance" && deck !== "community") {
+    if (deck !== "wildcard" && deck !== "bailout_fund") {
       return false;
     }
 
@@ -809,13 +925,13 @@ function countJailCardsByDeck(keys: string[], deck: CardDeck): number {
 
 function jailCardsToCountsFromInventory(
   keys: string[],
-  inventory: JailCardInventory | undefined,
+  inventory: AuditCardInventory | undefined,
   prefix: string,
 ) {
   const validKeys = sanitizeJailCardKeys(keys, inventory, prefix);
   return {
-    chance: countJailCardsByDeck(validKeys, "chance"),
-    community: countJailCardsByDeck(validKeys, "community"),
+    wildcard: countJailCardsByDeck(validKeys, "wildcard"),
+    bailout_fund: countJailCardsByDeck(validKeys, "bailout_fund"),
   };
 }
 
@@ -823,7 +939,7 @@ function jailCardLabel(deck: CardDeck, cardIndex: number, slot: number) {
   const definition = DECK_DEFINITIONS[deck][cardIndex];
   const deckLabel = DECK_LABELS[deck];
 
-  if (definition?.effect.type === "get_out_of_jail_free") {
+  if (definition?.effect.type === "get_out_of_audit_free") {
     return `${deckLabel} — Get out of Audit free`;
   }
 
@@ -836,7 +952,7 @@ function JailCardCheckboxList({
   selectedKeys,
   onToggle,
 }: {
-  inventory: JailCardInventory | undefined;
+  inventory: AuditCardInventory | undefined;
   prefix: string;
   selectedKeys: string[];
   onToggle: (key: string) => void;
@@ -845,7 +961,7 @@ function JailCardCheckboxList({
     return null;
   }
 
-  const decks: CardDeck[] = ["chance", "community"];
+  const decks: CardDeck[] = ["wildcard", "bailout_fund"];
 
   return (
     <div className="mt-1 max-h-28 space-y-2 overflow-y-auto">

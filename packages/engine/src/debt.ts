@@ -1,7 +1,7 @@
 import type { GameState, PendingDebt, TurnPhase } from "@repo/types";
 import { declareBankruptcy } from "./bankruptcy";
 import { canMortgage, canSellHouse } from "./buildings";
-import { transferDebtPayment } from "./free-parking";
+import { transferDebtPayment } from "./vault";
 import { resolveGameEnd, isGameFinished } from "./game-end";
 import { isInJail, releaseFromJail } from "./jail";
 import { transferCash } from "./rent";

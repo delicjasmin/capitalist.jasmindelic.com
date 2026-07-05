@@ -1,10 +1,10 @@
 import {
-  CHANCE_CARDS,
-  COMMUNITY_CHEST_CARDS,
+  BAILOUT_FUND_CARDS,
+  WILDCARD_CARDS,
   createShuffledDeck,
+  AUDIT_OFFICE_INDEX,
   HOTEL_SUPPLY,
   HOUSE_SUPPLY,
-  JAIL_INDEX,
 } from "@repo/shared";
 import type { GameState, PlayerState } from "@repo/types";
 import { MAX_PLAYERS, MIN_PLAYERS, STARTING_CASH } from "@repo/shared";
@@ -34,17 +34,17 @@ export function createInitialState(playerIds: string[]): GameState {
     mortgaged: {},
     houseSupply: HOUSE_SUPPLY,
     hotelSupply: HOTEL_SUPPLY,
-    jailCards: {},
-    jailCardInventory: {},
+    auditCards: {},
+    auditCardInventory: {},
     jail: {},
-    chanceDeck: createShuffledDeck(CHANCE_CARDS.length),
-    communityDeck: createShuffledDeck(COMMUNITY_CHEST_CARDS.length),
+    wildcardDeck: createShuffledDeck(WILDCARD_CARDS.length),
+    bailoutFundDeck: createShuffledDeck(BAILOUT_FUND_CARDS.length),
     pendingCard: null,
     pendingTrade: null,
     pendingDebtQueue: [],
     resumePhase: null,
     auction: null,
-    freeParkingPot: 0,
+    vaultPot: 0,
     goRace: null,
     eventSeq: 0,
     lastEvent: null,
@@ -75,29 +75,29 @@ export function cloneState(state: GameState): GameState {
     ownership: { ...state.ownership },
     buildings: { ...state.buildings },
     mortgaged: { ...state.mortgaged },
-    jailCards: Object.fromEntries(
-      Object.entries(state.jailCards).map(([id, cards]) => [id, { ...cards }]),
+    auditCards: Object.fromEntries(
+      Object.entries(state.auditCards).map(([id, cards]) => [id, { ...cards }]),
     ),
-    jailCardInventory: Object.fromEntries(
-      Object.entries(state.jailCardInventory ?? {}).map(([id, inventory]) => [
+    auditCardInventory: Object.fromEntries(
+      Object.entries(state.auditCardInventory ?? {}).map(([id, inventory]) => [
         id,
         {
-          chance: [...inventory.chance],
-          community: [...inventory.community],
+          wildcard: [...inventory.wildcard],
+          bailout_fund: [...inventory.bailout_fund],
         },
       ]),
     ),
     jail: { ...state.jail },
-    chanceDeck: [...state.chanceDeck],
-    communityDeck: [...state.communityDeck],
+    wildcardDeck: [...state.wildcardDeck],
+    bailoutFundDeck: [...state.bailoutFundDeck],
     pendingDebtQueue: state.pendingDebtQueue.map((debt) => ({ ...debt })),
     pendingTrade: state.pendingTrade
       ? {
           ...state.pendingTrade,
           fromProperties: [...state.pendingTrade.fromProperties],
           toProperties: [...state.pendingTrade.toProperties],
-          fromJailCards: { ...state.pendingTrade.fromJailCards },
-          toJailCards: { ...state.pendingTrade.toJailCards },
+          fromAuditCards: { ...state.pendingTrade.fromAuditCards },
+          toAuditCards: { ...state.pendingTrade.toAuditCards },
         }
       : null,
     auction: state.auction
@@ -163,4 +163,4 @@ export function setPlayerPosition(
   return updatePlayer(state, playerId, { position });
 }
 
-export { JAIL_INDEX };
+export { AUDIT_OFFICE_INDEX as JAIL_INDEX };

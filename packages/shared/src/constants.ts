@@ -3,37 +3,43 @@ import type { SpaceDefinition } from "@repo/types";
 export const STARTING_CASH = 1500;
 export const GO_SALARY = 200;
 export const BOARD_SIZE = 40;
-export const JAIL_INDEX = 10;
-export const GO_TO_JAIL_INDEX = 30;
+export const AUDIT_OFFICE_INDEX = 10;
+export const GO_TO_AUDIT_INDEX = 30;
+/** @deprecated Use AUDIT_OFFICE_INDEX */
+export const JAIL_INDEX = AUDIT_OFFICE_INDEX;
+/** @deprecated Use GO_TO_AUDIT_INDEX */
+export const GO_TO_JAIL_INDEX = GO_TO_AUDIT_INDEX;
 export const MIN_PLAYERS = 2;
 export const MAX_PLAYERS = 6;
 export const GAME_CODE_LENGTH = 6;
 
-export const FREE_PARKING_ROBBERY_CHANCE = 0.5;
-export const FREE_PARKING_ROBBERY_RATE = 0.1;
+export const VAULT_ROBBERY_CHANCE = 0.5;
+export const VAULT_ROBBERY_RATE = 0.1;
+/** @deprecated Use VAULT_ROBBERY_CHANCE */
+export const FREE_PARKING_ROBBERY_CHANCE = VAULT_ROBBERY_CHANCE;
+/** @deprecated Use VAULT_ROBBERY_RATE */
+export const FREE_PARKING_ROBBERY_RATE = VAULT_ROBBERY_RATE;
 export const GO_RACE_BETTING_MS = 15_000;
 export const GO_RACE_DURATION_MS = 5_000;
 export const RACE_COLORS = ["red", "blue", "green"] as const;
 
 /**
- * Board content is wholly original: fictional companies/districts on a
- * business-tycoon theme. Ids/indices/prices/rents/groups intentionally
- * mirror the classic property-trading structure (same tier sizes and
- * economy), but every player-facing name below is invented for this game.
+ * Board content uses wholly original names. Space ids are URL-safe slugs
+ * derived from those display names (not classic property-trading labels).
  */
 export const BOARD_SPACES: SpaceDefinition[] = [
   {
-    id: "go",
+    id: "payday",
     index: 0,
     name: "PAYDAY",
-    kind: "go",
+    kind: "payday",
     price: null,
     baseRent: null,
     group: null,
     taxAmount: null,
   },
   {
-    id: "mediterranean-avenue",
+    id: "scrap-yard",
     index: 1,
     name: "Scrap Yard",
     kind: "property",
@@ -43,17 +49,17 @@ export const BOARD_SPACES: SpaceDefinition[] = [
     taxAmount: null,
   },
   {
-    id: "community-chest-1",
+    id: "bailout-fund-1",
     index: 2,
     name: "Bailout Fund",
-    kind: "community_chest",
+    kind: "bailout_fund",
     price: null,
     baseRent: null,
     group: null,
     taxAmount: null,
   },
   {
-    id: "baltic-avenue",
+    id: "rustbelt-foundry",
     index: 3,
     name: "Rustbelt Foundry",
     kind: "property",
@@ -73,7 +79,7 @@ export const BOARD_SPACES: SpaceDefinition[] = [
     taxAmount: 200,
   },
   {
-    id: "reading-railroad",
+    id: "ironclad-freight",
     index: 5,
     name: "Ironclad Freight Co.",
     kind: "railroad",
@@ -83,7 +89,7 @@ export const BOARD_SPACES: SpaceDefinition[] = [
     taxAmount: null,
   },
   {
-    id: "oriental-avenue",
+    id: "corner-bodega",
     index: 6,
     name: "Corner Bodega",
     kind: "property",
@@ -93,17 +99,17 @@ export const BOARD_SPACES: SpaceDefinition[] = [
     taxAmount: null,
   },
   {
-    id: "chance-1",
+    id: "wildcard-1",
     index: 7,
     name: "Wildcard",
-    kind: "chance",
+    kind: "wildcard",
     price: null,
     baseRent: null,
     group: null,
     taxAmount: null,
   },
   {
-    id: "vermont-avenue",
+    id: "laundromat-row",
     index: 8,
     name: "Laundromat Row",
     kind: "property",
@@ -113,7 +119,7 @@ export const BOARD_SPACES: SpaceDefinition[] = [
     taxAmount: null,
   },
   {
-    id: "connecticut-avenue",
+    id: "pawn-shop-plaza",
     index: 9,
     name: "Pawn Shop Plaza",
     kind: "property",
@@ -123,17 +129,17 @@ export const BOARD_SPACES: SpaceDefinition[] = [
     taxAmount: null,
   },
   {
-    id: "jail",
+    id: "audit-office",
     index: 10,
     name: "The Audit Office",
-    kind: "jail",
+    kind: "audit_office",
     price: null,
     baseRent: null,
     group: null,
     taxAmount: null,
   },
   {
-    id: "st-charles-place",
+    id: "indie-print-shop",
     index: 11,
     name: "Indie Print Shop",
     kind: "property",
@@ -143,7 +149,7 @@ export const BOARD_SPACES: SpaceDefinition[] = [
     taxAmount: null,
   },
   {
-    id: "electric-company",
+    id: "power-grid-utility",
     index: 12,
     name: "Power Grid Utility",
     kind: "utility",
@@ -153,7 +159,7 @@ export const BOARD_SPACES: SpaceDefinition[] = [
     taxAmount: null,
   },
   {
-    id: "states-avenue",
+    id: "vinyl-vintage",
     index: 13,
     name: "Vinyl & Vintage",
     kind: "property",
@@ -163,7 +169,7 @@ export const BOARD_SPACES: SpaceDefinition[] = [
     taxAmount: null,
   },
   {
-    id: "virginia-avenue",
+    id: "open-mic-cafe",
     index: 14,
     name: "Open Mic Café",
     kind: "property",
@@ -173,7 +179,7 @@ export const BOARD_SPACES: SpaceDefinition[] = [
     taxAmount: null,
   },
   {
-    id: "pennsylvania-railroad",
+    id: "continental-cargo",
     index: 15,
     name: "Continental Cargo Lines",
     kind: "railroad",
@@ -183,7 +189,7 @@ export const BOARD_SPACES: SpaceDefinition[] = [
     taxAmount: null,
   },
   {
-    id: "st-james-place",
+    id: "big-box-outlet",
     index: 16,
     name: "Big Box Outlet",
     kind: "property",
@@ -193,17 +199,17 @@ export const BOARD_SPACES: SpaceDefinition[] = [
     taxAmount: null,
   },
   {
-    id: "community-chest-2",
+    id: "bailout-fund-2",
     index: 17,
     name: "Bailout Fund",
-    kind: "community_chest",
+    kind: "bailout_fund",
     price: null,
     baseRent: null,
     group: null,
     taxAmount: null,
   },
   {
-    id: "tennessee-avenue",
+    id: "mall-of-commerce",
     index: 18,
     name: "Mall of Commerce",
     kind: "property",
@@ -213,7 +219,7 @@ export const BOARD_SPACES: SpaceDefinition[] = [
     taxAmount: null,
   },
   {
-    id: "new-york-avenue",
+    id: "discount-depot",
     index: 19,
     name: "Discount Depot",
     kind: "property",
@@ -223,17 +229,17 @@ export const BOARD_SPACES: SpaceDefinition[] = [
     taxAmount: null,
   },
   {
-    id: "free-parking",
+    id: "the-vault",
     index: 20,
     name: "The Vault",
-    kind: "free_parking",
+    kind: "vault",
     price: null,
     baseRent: null,
     group: null,
     taxAmount: null,
   },
   {
-    id: "kentucky-avenue",
+    id: "ledger-co-accounting",
     index: 21,
     name: "Ledger & Co. Accounting",
     kind: "property",
@@ -243,17 +249,17 @@ export const BOARD_SPACES: SpaceDefinition[] = [
     taxAmount: null,
   },
   {
-    id: "chance-2",
+    id: "wildcard-2",
     index: 22,
     name: "Wildcard",
-    kind: "chance",
+    kind: "wildcard",
     price: null,
     baseRent: null,
     group: null,
     taxAmount: null,
   },
   {
-    id: "indiana-avenue",
+    id: "sterling-law-group",
     index: 23,
     name: "Sterling Law Group",
     kind: "property",
@@ -263,7 +269,7 @@ export const BOARD_SPACES: SpaceDefinition[] = [
     taxAmount: null,
   },
   {
-    id: "illinois-avenue",
+    id: "ironclad-insurance",
     index: 24,
     name: "Ironclad Insurance",
     kind: "property",
@@ -273,7 +279,7 @@ export const BOARD_SPACES: SpaceDefinition[] = [
     taxAmount: null,
   },
   {
-    id: "b-and-o-railroad",
+    id: "harborline-shipping",
     index: 25,
     name: "Harborline Shipping",
     kind: "railroad",
@@ -283,7 +289,7 @@ export const BOARD_SPACES: SpaceDefinition[] = [
     taxAmount: null,
   },
   {
-    id: "atlantic-avenue",
+    id: "derrick-oil",
     index: 26,
     name: "Derrick Oil Co.",
     kind: "property",
@@ -293,7 +299,7 @@ export const BOARD_SPACES: SpaceDefinition[] = [
     taxAmount: null,
   },
   {
-    id: "ventnor-avenue",
+    id: "coalstack-energy",
     index: 27,
     name: "Coalstack Energy",
     kind: "property",
@@ -303,7 +309,7 @@ export const BOARD_SPACES: SpaceDefinition[] = [
     taxAmount: null,
   },
   {
-    id: "water-works",
+    id: "aquaflow-water",
     index: 28,
     name: "AquaFlow Water Co.",
     kind: "utility",
@@ -313,7 +319,7 @@ export const BOARD_SPACES: SpaceDefinition[] = [
     taxAmount: null,
   },
   {
-    id: "marvin-gardens",
+    id: "solaris-power-plant",
     index: 29,
     name: "Solaris Power Plant",
     kind: "property",
@@ -323,17 +329,17 @@ export const BOARD_SPACES: SpaceDefinition[] = [
     taxAmount: null,
   },
   {
-    id: "go-to-jail",
+    id: "audited",
     index: 30,
     name: "Audited!",
-    kind: "go_to_jail",
+    kind: "go_to_audit",
     price: null,
     baseRent: null,
     group: null,
     taxAmount: null,
   },
   {
-    id: "pacific-avenue",
+    id: "byteworks-labs",
     index: 31,
     name: "ByteWorks Labs",
     kind: "property",
@@ -343,7 +349,7 @@ export const BOARD_SPACES: SpaceDefinition[] = [
     taxAmount: null,
   },
   {
-    id: "north-carolina-avenue",
+    id: "quantum-dynamics",
     index: 32,
     name: "Quantum Dynamics",
     kind: "property",
@@ -353,17 +359,17 @@ export const BOARD_SPACES: SpaceDefinition[] = [
     taxAmount: null,
   },
   {
-    id: "community-chest-3",
+    id: "bailout-fund-3",
     index: 33,
     name: "Bailout Fund",
-    kind: "community_chest",
+    kind: "bailout_fund",
     price: null,
     baseRent: null,
     group: null,
     taxAmount: null,
   },
   {
-    id: "pennsylvania-avenue",
+    id: "neuralnet-tower",
     index: 34,
     name: "NeuralNet Tower",
     kind: "property",
@@ -373,7 +379,7 @@ export const BOARD_SPACES: SpaceDefinition[] = [
     taxAmount: null,
   },
   {
-    id: "short-line",
+    id: "skyway-express",
     index: 35,
     name: "Skyway Express",
     kind: "railroad",
@@ -383,17 +389,17 @@ export const BOARD_SPACES: SpaceDefinition[] = [
     taxAmount: null,
   },
   {
-    id: "chance-3",
+    id: "wildcard-3",
     index: 36,
     name: "Wildcard",
-    kind: "chance",
+    kind: "wildcard",
     price: null,
     baseRent: null,
     group: null,
     taxAmount: null,
   },
   {
-    id: "park-place",
+    id: "zenith-tower",
     index: 37,
     name: "Zenith Tower",
     kind: "property",
@@ -403,7 +409,7 @@ export const BOARD_SPACES: SpaceDefinition[] = [
     taxAmount: null,
   },
   {
-    id: "luxury-tax",
+    id: "yacht-tax",
     index: 38,
     name: "Yacht Tax",
     kind: "tax",
@@ -413,7 +419,7 @@ export const BOARD_SPACES: SpaceDefinition[] = [
     taxAmount: 100,
   },
   {
-    id: "boardwalk",
+    id: "the-summit",
     index: 39,
     name: "The Summit",
     kind: "property",

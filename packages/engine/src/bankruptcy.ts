@@ -22,10 +22,13 @@ export function declareBankruptcy(
     ([, ownerId]) => ownerId === playerId,
   );
 
-  const playerJailCards = next.jailCards[playerId] ?? { chance: 0, community: 0 };
-  const playerInventory = next.jailCardInventory[playerId] ?? {
-    chance: [],
-    community: [],
+  const playerAuditCards = next.auditCards[playerId] ?? {
+    wildcard: 0,
+    bailout_fund: 0,
+  };
+  const playerInventory = next.auditCardInventory[playerId] ?? {
+    wildcard: [],
+    bailout_fund: [],
   };
 
   if (creditorId) {
@@ -33,19 +36,25 @@ export function declareBankruptcy(
       next.ownership[spaceId] = creditorId;
     }
 
-    const creditorCards = next.jailCards[creditorId] ?? { chance: 0, community: 0 };
-    next.jailCards[creditorId] = {
-      chance: creditorCards.chance + playerJailCards.chance,
-      community: creditorCards.community + playerJailCards.community,
+    const creditorCards = next.auditCards[creditorId] ?? {
+      wildcard: 0,
+      bailout_fund: 0,
+    };
+    next.auditCards[creditorId] = {
+      wildcard: creditorCards.wildcard + playerAuditCards.wildcard,
+      bailout_fund: creditorCards.bailout_fund + playerAuditCards.bailout_fund,
     };
 
-    const creditorInventory = next.jailCardInventory[creditorId] ?? {
-      chance: [],
-      community: [],
+    const creditorInventory = next.auditCardInventory[creditorId] ?? {
+      wildcard: [],
+      bailout_fund: [],
     };
-    next.jailCardInventory[creditorId] = {
-      chance: [...creditorInventory.chance, ...playerInventory.chance],
-      community: [...creditorInventory.community, ...playerInventory.community],
+    next.auditCardInventory[creditorId] = {
+      wildcard: [...creditorInventory.wildcard, ...playerInventory.wildcard],
+      bailout_fund: [
+        ...creditorInventory.bailout_fund,
+        ...playerInventory.bailout_fund,
+      ],
     };
   } else {
     for (const [spaceId] of playerProperties) {
@@ -55,8 +64,8 @@ export function declareBankruptcy(
     }
   }
 
-  delete next.jailCards[playerId];
-  delete next.jailCardInventory[playerId];
+  delete next.auditCards[playerId];
+  delete next.auditCardInventory[playerId];
   delete next.jail[playerId];
 
   if (creditorId && remainingCash > 0) {
@@ -94,8 +103,8 @@ export function releaseBankruptPlayerAssets(state: GameState): GameState {
 
   for (const playerId of bankruptIds) {
     delete next.jail[playerId];
-    delete next.jailCards[playerId];
-    delete next.jailCardInventory[playerId];
+    delete next.auditCards[playerId];
+    delete next.auditCardInventory[playerId];
   }
 
   return next;

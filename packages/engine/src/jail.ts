@@ -1,4 +1,4 @@
-import { JAIL_INDEX } from "@repo/shared";
+import { AUDIT_OFFICE_INDEX } from "@repo/shared";
 import type { GameState } from "@repo/types";
 import { cloneState } from "./state";
 
@@ -10,11 +10,11 @@ export function sendToJail(state: GameState, playerId: string): GameState {
   let next = cloneState(state);
   next.players = next.players.map((player) =>
     player.playerId === playerId
-      ? { ...player, position: JAIL_INDEX }
+      ? { ...player, position: AUDIT_OFFICE_INDEX }
       : player,
   );
   next.jail[playerId] = { turns: 0 };
-  next.pendingSpaceId = "jail";
+  next.pendingSpaceId = "audit-office";
   return next;
 }
 

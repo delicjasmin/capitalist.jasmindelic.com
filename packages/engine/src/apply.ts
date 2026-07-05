@@ -1,12 +1,12 @@
 import { getSpace, isPurchasable, JAIL_FINE } from "@repo/shared";
-import { EMPTY_JAIL_CARD_COUNTS, type ActionResult, type GameAction, type GameState, type RaceColor } from "@repo/types";
+import { EMPTY_AUDIT_CARD_COUNTS, type ActionResult, type CardDeck, type GameAction, type GameState, type RaceColor } from "@repo/types";
 import {
   auctionBid,
   auctionPass,
   isAuctionActor,
   startAuction,
 } from "./auction";
-import { acknowledgeCard, returnJailCardToDeck } from "./cards";
+import { acknowledgeCard, returnAuditCardToDeck } from "./cards";
 import {
   buildHouse,
   canBuildHouse,
@@ -193,10 +193,10 @@ function handlePayJailFine(state: GameState, actorId: string): ActionResult {
   return success(next);
 }
 
-function handleUseJailCard(
+function handleUseAuditCard(
   state: GameState,
   actorId: string,
-  deck: "chance" | "community",
+  deck: CardDeck,
 ): ActionResult {
   if (
     (state.phase !== "jail_decision" && state.phase !== "roll") ||
@@ -206,12 +206,12 @@ function handleUseJailCard(
   }
 
   try {
-    let next = returnJailCardToDeck(state, actorId, deck);
+    let next = returnAuditCardToDeck(state, actorId, deck);
     next = releaseFromJail(next, actorId);
     next.phase = "roll";
     return success(next);
   } catch (error) {
-    return failure(error instanceof Error ? error.message : "Jail card failed");
+    return failure(error instanceof Error ? error.message : "Audit card failed");
   }
 }
 
@@ -656,8 +656,8 @@ export function applyAction(
       return handleRollDice(state, actorId);
     case "pay_jail_fine":
       return handlePayJailFine(state, actorId);
-    case "use_jail_card":
-      return handleUseJailCard(state, actorId, action.deck);
+    case "use_audit_card":
+      return handleUseAuditCard(state, actorId, action.deck);
     case "buy_property":
       return handleBuyProperty(state, actorId);
     case "pass_property":
@@ -692,8 +692,8 @@ export function applyAction(
             toCash: action.requestCash,
             fromProperties: action.offerProperties,
             toProperties: action.requestProperties,
-            fromJailCards: action.offerJailCards ?? { ...EMPTY_JAIL_CARD_COUNTS },
-            toJailCards: action.requestJailCards ?? { ...EMPTY_JAIL_CARD_COUNTS },
+            fromAuditCards: action.offerAuditCards ?? { ...EMPTY_AUDIT_CARD_COUNTS },
+            toAuditCards: action.requestAuditCards ?? { ...EMPTY_AUDIT_CARD_COUNTS },
           }),
         );
       } catch (error) {

@@ -11,7 +11,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { DevLandingPicker } from "./dev-landing-picker";
-import { FreeParkingRobberyToast } from "./free-parking-robbery-toast";
+import { VaultRobberyToast } from "./vault-robbery-toast";
 import { GameActionsPanel } from "./game-actions-panel";
 import { getPlayerColor } from "./game-board/board-layout";
 import { GameBoard } from "./game-board/game-board";
@@ -218,7 +218,7 @@ export function GameRoom({ gameId }: GameRoomProps) {
   // Personal robbery notification — generic banner still shows for everyone
   useEffect(() => {
     if (
-      activeEvent?.type !== "free_parking_robbery" ||
+      activeEvent?.type !== "vault_robbery" ||
       !activeEvent.amount ||
       activeEvent.playerId !== session?.user?.id ||
       activeEvent.seq <= robberyNotifiedSeqRef.current
@@ -705,10 +705,10 @@ export function GameRoom({ gameId }: GameRoomProps) {
 
         {/* Legacy robbery toast (full-width banner style) */}
         <AnimatePresence>
-          {activeEvent?.type === "free_parking_robbery" &&
+          {activeEvent?.type === "vault_robbery" &&
           activeEvent.playerId &&
           playerNameById.size > 0 ? (
-            <FreeParkingRobberyToast
+            <VaultRobberyToast
               event={activeEvent}
               playerName={
                 playerNameById.get(activeEvent.playerId) ?? "A player"

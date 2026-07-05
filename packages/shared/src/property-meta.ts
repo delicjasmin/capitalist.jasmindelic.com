@@ -26,91 +26,91 @@ export const GROUP_HOUSE_COST: Record<
 };
 
 export const PROPERTY_META: Record<string, PropertyMeta> = {
-  "mediterranean-avenue": {
+  "scrap-yard": {
     houseCost: 50,
     rents: [2, 10, 30, 90, 160, 250],
   },
-  "baltic-avenue": {
+  "rustbelt-foundry": {
     houseCost: 50,
     rents: [4, 20, 60, 180, 320, 450],
   },
-  "oriental-avenue": {
+  "corner-bodega": {
     houseCost: 50,
     rents: [6, 30, 90, 270, 400, 550],
   },
-  "vermont-avenue": {
+  "laundromat-row": {
     houseCost: 50,
     rents: [6, 30, 90, 270, 400, 550],
   },
-  "connecticut-avenue": {
+  "pawn-shop-plaza": {
     houseCost: 50,
     rents: [8, 40, 100, 300, 450, 600],
   },
-  "st-charles-place": {
+  "indie-print-shop": {
     houseCost: 100,
     rents: [10, 50, 150, 450, 625, 750],
   },
-  "states-avenue": {
+  "vinyl-vintage": {
     houseCost: 100,
     rents: [10, 50, 150, 450, 625, 750],
   },
-  "virginia-avenue": {
+  "open-mic-cafe": {
     houseCost: 100,
     rents: [12, 60, 180, 500, 700, 900],
   },
-  "st-james-place": {
+  "big-box-outlet": {
     houseCost: 100,
     rents: [14, 70, 200, 550, 750, 950],
   },
-  "tennessee-avenue": {
+  "mall-of-commerce": {
     houseCost: 100,
     rents: [14, 70, 200, 550, 750, 950],
   },
-  "new-york-avenue": {
+  "discount-depot": {
     houseCost: 100,
     rents: [16, 80, 220, 600, 800, 1000],
   },
-  "kentucky-avenue": {
+  "ledger-co-accounting": {
     houseCost: 150,
     rents: [18, 90, 250, 700, 875, 1050],
   },
-  "indiana-avenue": {
+  "sterling-law-group": {
     houseCost: 150,
     rents: [18, 90, 250, 700, 875, 1050],
   },
-  "illinois-avenue": {
+  "ironclad-insurance": {
     houseCost: 150,
     rents: [20, 100, 300, 750, 925, 1100],
   },
-  "atlantic-avenue": {
+  "derrick-oil": {
     houseCost: 150,
     rents: [22, 110, 330, 800, 975, 1150],
   },
-  "ventnor-avenue": {
+  "coalstack-energy": {
     houseCost: 150,
     rents: [22, 110, 330, 800, 975, 1150],
   },
-  "marvin-gardens": {
+  "solaris-power-plant": {
     houseCost: 150,
     rents: [24, 120, 360, 850, 1025, 1200],
   },
-  "pacific-avenue": {
+  "byteworks-labs": {
     houseCost: 200,
     rents: [26, 130, 390, 900, 1100, 1275],
   },
-  "north-carolina-avenue": {
+  "quantum-dynamics": {
     houseCost: 200,
     rents: [26, 130, 390, 900, 1100, 1275],
   },
-  "pennsylvania-avenue": {
+  "neuralnet-tower": {
     houseCost: 200,
     rents: [28, 150, 450, 1000, 1200, 1400],
   },
-  "park-place": {
+  "zenith-tower": {
     houseCost: 200,
     rents: [35, 175, 500, 1100, 1300, 1500],
   },
-  boardwalk: {
+  "the-summit": {
     houseCost: 200,
     rents: [50, 200, 600, 1400, 1700, 2000],
   },

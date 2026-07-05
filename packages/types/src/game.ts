@@ -3,12 +3,12 @@ export type SpaceKind =
   | "railroad"
   | "utility"
   | "tax"
-  | "go"
-  | "free_parking"
-  | "go_to_jail"
-  | "jail"
-  | "chance"
-  | "community_chest"
+  | "payday"
+  | "vault"
+  | "go_to_audit"
+  | "audit_office"
+  | "wildcard"
+  | "bailout_fund"
   | "no_op";
 
 export type PropertyGroup =
@@ -66,9 +66,11 @@ export interface PendingDebt {
   spaceId?: string;
 }
 
-export interface JailCardInventory {
-  chance: number[];
-  community: number[];
+export type CardDeck = "wildcard" | "bailout_fund";
+
+export interface AuditCardInventory {
+  wildcard: number[];
+  bailout_fund: number[];
 }
 
 export interface TradeOffer {
@@ -78,12 +80,12 @@ export interface TradeOffer {
   toCash: number;
   fromProperties: string[];
   toProperties: string[];
-  fromJailCards: { chance: number; community: number };
-  toJailCards: { chance: number; community: number };
+  fromAuditCards: { wildcard: number; bailout_fund: number };
+  toAuditCards: { wildcard: number; bailout_fund: number };
 }
 
 export interface ResolvedCard {
-  deck: "chance" | "community";
+  deck: CardDeck;
   cardId: string;
   text: string;
   /** Player who drew the card; omitted in older saved games. */
@@ -114,7 +116,7 @@ export interface AuctionState {
 export type RaceColor = "red" | "blue" | "green";
 
 export type GameEventType =
-  | "free_parking_robbery"
+  | "vault_robbery"
   | "go_race_started"
   | "go_race_finished";
 
@@ -147,18 +149,18 @@ export interface GameState {
   mortgaged: Record<string, boolean>;
   houseSupply: number;
   hotelSupply: number;
-  jailCards: Record<string, { chance: number; community: number }>;
-  jailCardInventory: Record<string, JailCardInventory>;
+  auditCards: Record<string, { wildcard: number; bailout_fund: number }>;
+  auditCardInventory: Record<string, AuditCardInventory>;
   jail: Record<string, JailState>;
-  chanceDeck: number[];
-  communityDeck: number[];
+  wildcardDeck: number[];
+  bailoutFundDeck: number[];
   pendingCard: ResolvedCard | null;
   pendingTrade: TradeOffer | null;
   pendingDebtQueue: PendingDebt[];
   /** Phase to resume after debt queue drains (e.g. card_decision) */
   resumePhase: TurnPhase | null;
   auction: AuctionState | null;
-  freeParkingPot: number;
+  vaultPot: number;
   goRace: GoRaceState | null;
   eventSeq: number;
   lastEvent: GameEvent | null;
@@ -183,7 +185,7 @@ export type GameAction =
   | { type: "end_turn" }
   | { type: "acknowledge_card" }
   | { type: "pay_jail_fine" }
-  | { type: "use_jail_card"; deck: "chance" | "community" }
+  | { type: "use_audit_card"; deck: CardDeck }
   | { type: "build_house"; spaceId: string }
   | { type: "sell_house"; spaceId: string }
   | { type: "mortgage_property"; spaceId: string }
@@ -195,8 +197,8 @@ export type GameAction =
       requestCash: number;
       offerProperties: string[];
       requestProperties: string[];
-      offerJailCards?: { chance: number; community: number };
-      requestJailCards?: { chance: number; community: number };
+      offerAuditCards?: { wildcard: number; bailout_fund: number };
+      requestAuditCards?: { wildcard: number; bailout_fund: number };
     }
   | { type: "accept_trade" }
   | { type: "reject_trade" }
@@ -211,4 +213,7 @@ export type ActionResult =
   | { ok: true; state: GameState }
   | { ok: false; reason: string };
 
-export const EMPTY_JAIL_CARD_COUNTS = { chance: 0, community: 0 } as const;
+export const EMPTY_AUDIT_CARD_COUNTS = {
+  wildcard: 0,
+  bailout_fund: 0,
+} as const;

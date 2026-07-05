@@ -5,7 +5,7 @@ import {
   finalizeTurnPhase,
   tryChargeDebt,
 } from "./debt";
-import { collectFreeParkingPot, resolveFreeParkingLanding } from "./free-parking";
+import { resolveVaultLanding } from "./vault";
 import { beginGoRace } from "./go-race";
 import { isInJail, sendToJail } from "./jail";
 import { computeRent } from "./rent";
@@ -44,26 +44,26 @@ export function resolveLanding(
   next.pendingSpaceId = space.id;
 
   switch (space.kind) {
-    case "go":
+    case "payday":
       return beginGoRace(next, playerId, options.nowMs ?? Date.now());
 
-    case "jail":
+    case "audit_office":
       next.phase = "turn_end";
       return finalizeTurnPhase(next);
 
-    case "free_parking": {
-      next = resolveFreeParkingLanding(next, playerId);
+    case "vault": {
+      next = resolveVaultLanding(next, playerId);
       next.phase = "turn_end";
       return finalizeTurnPhase(next);
     }
 
-    case "chance":
-      return drawAndApplyCard(next, playerId, "chance");
+    case "wildcard":
+      return drawAndApplyCard(next, playerId, "wildcard");
 
-    case "community_chest":
-      return drawAndApplyCard(next, playerId, "community");
+    case "bailout_fund":
+      return drawAndApplyCard(next, playerId, "bailout_fund");
 
-    case "go_to_jail":
+    case "go_to_audit":
       next = sendToJail(next, playerId);
       next.phase = "turn_end";
       return finalizeTurnPhase(next);

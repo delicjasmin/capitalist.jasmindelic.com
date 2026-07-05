@@ -13,7 +13,7 @@ export function getColorGroupSpaceIds(group: PropertyGroup): string[] {
   ).map((space) => space.id);
 }
 
-export function ownsMonopoly(
+export function ownsStreet(
   state: GameState,
   playerId: string,
   group: PropertyGroup,

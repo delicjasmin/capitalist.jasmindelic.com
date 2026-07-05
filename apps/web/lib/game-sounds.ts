@@ -3,7 +3,7 @@ import type { GameEventType } from "@repo/types";
 const MUTE_STORAGE_KEY = "game-muted";
 
 const EVENT_SOUND_PATHS: Partial<Record<GameEventType, string>> = {
-  free_parking_robbery: "/sounds/thief.mp3",
+  vault_robbery: "/sounds/thief.mp3",
   go_race_finished: "/sounds/cash.mp3",
 };
 

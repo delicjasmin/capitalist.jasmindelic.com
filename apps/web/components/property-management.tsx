@@ -8,7 +8,7 @@ import {
   getGroupBuildCost,
   getGroupBuildingLevel,
 } from "@repo/engine/buildings";
-import { ownsMonopoly } from "@repo/engine/properties";
+import { ownsStreet } from "@repo/engine/properties";
 import {
   BOARD_SPACES,
   getPropertyMeta,
@@ -182,7 +182,7 @@ function PropertyCard({
   isActionPending,
   dispatchAction,
   groupColor,
-  hasMonopoly,
+  hasStreet,
 }: {
   spaceId: string;
   state: GameState;
@@ -190,7 +190,7 @@ function PropertyCard({
   isActionPending: boolean;
   dispatchAction: (action: GameAction) => Promise<void>;
   groupColor: string | null;
-  hasMonopoly: boolean;
+  hasStreet: boolean;
 }) {
   const space = BOARD_SPACES.find((entry) => entry.id === spaceId);
   const meta = getPropertyMeta(spaceId);
@@ -261,7 +261,7 @@ function PropertyCard({
               <span className="text-emerald-800/70">Rent</span>
               <span className="font-semibold tabular-nums">
                 $
-                {hasMonopoly
+                {hasStreet
                   ? meta.rents[0] * 2
                   : (meta.rents[state.buildings[spaceId] ?? 0] ??
                     meta.rents[0])}
@@ -316,9 +316,9 @@ function PropertyCard({
               <div className="mt-1 space-y-0.5 border-t border-emerald-900/10 pt-1">
                 {meta.rents.map((rent, index) => {
                   const displayRent =
-                    index === 0 && hasMonopoly ? rent * 2 : rent;
+                    index === 0 && hasStreet ? rent * 2 : rent;
                   const label =
-                    index === 0 && hasMonopoly
+                    index === 0 && hasStreet
                       ? "Set bonus rent"
                       : RENT_LABELS[index];
 
@@ -502,7 +502,7 @@ function ColorGroupSection({
   dispatchAction: (action: GameAction) => Promise<void>;
 }) {
   const groupColor = GROUP_COLORS[group];
-  const hasMonopoly = ownsMonopoly(state, sessionUserId, group);
+  const hasStreet = ownsStreet(state, sessionUserId, group);
   const groupLevel = getGroupBuildingLevel(state, group);
   const buildCost = getGroupBuildCost(group);
   const sellRefund = spaceIds.reduce((total, id) => {
@@ -513,21 +513,21 @@ function ColorGroupSection({
   const canBuild =
     allowBuilding &&
     representativeId &&
-    hasMonopoly &&
+    hasStreet &&
     canBuildHouse(state, sessionUserId, representativeId);
   const canSell =
     representativeId &&
-    hasMonopoly &&
+    hasStreet &&
     canSellHouse(state, sessionUserId, representativeId);
   const levelsUneven =
-    hasMonopoly &&
+    hasStreet &&
     spaceIds.some(
       (id) =>
         (state.buildings[id] ?? 0) !== (state.buildings[spaceIds[0]!] ?? 0),
     );
 
   const groupActions =
-    hasMonopoly && (canBuild || canSell) ? (
+    hasStreet && (canBuild || canSell) ? (
       <>
         {canSell ? (
           <button
@@ -582,7 +582,7 @@ function ColorGroupSection({
           <span className="text-xs text-emerald-200/50">
             {spaceIds.length} propert{spaceIds.length === 1 ? "y" : "ies"}
           </span>
-          {hasMonopoly ? (
+          {hasStreet ? (
             <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-[0.65rem] font-semibold text-emerald-300">
               Street owned
             </span>
@@ -592,7 +592,7 @@ function ColorGroupSection({
               {buildingLevelLabel(groupLevel)} each
             </span>
           ) : null}
-          {!hasMonopoly ? (
+          {!hasStreet ? (
             <span className="truncate text-xs text-emerald-200/40">
               {propertyNames}
             </span>
@@ -606,7 +606,7 @@ function ColorGroupSection({
         </p>
       ) : null}
 
-      {!hasMonopoly && spaceIds.length > 1 ? (
+      {!hasStreet && spaceIds.length > 1 ? (
         <p className="mb-2 text-xs text-emerald-200/50">
           Own the full color set to build evenly on all properties.
         </p>
@@ -622,7 +622,7 @@ function ColorGroupSection({
             isActionPending={isActionPending}
             dispatchAction={dispatchAction}
             groupColor={groupColor}
-            hasMonopoly={hasMonopoly}
+            hasStreet={hasStreet}
           />
         ))}
       </div>
@@ -683,7 +683,7 @@ function SpecialGroupSection({
             isActionPending={isActionPending}
             dispatchAction={dispatchAction}
             groupColor={GROUP_COLORS[group]}
-            hasMonopoly={false}
+            hasStreet={false}
           />
         ))}
       </div>

@@ -2,6 +2,7 @@ export type {
   ActionResult,
   AuctionState,
   BuildingLevel,
+  CardDeck,
   DebtReason,
   GameAction,
   GameEvent,
@@ -9,7 +10,7 @@ export type {
   GameState,
   GoRaceBet,
   GoRaceState,
-  JailCardInventory,
+  AuditCardInventory,
   JailState,
   PendingDebt,
   PendingRent,
@@ -22,4 +23,4 @@ export type {
   TradeOffer,
   TurnPhase,
 } from "./game";
-export { EMPTY_JAIL_CARD_COUNTS } from "./game";
+export { EMPTY_AUDIT_CARD_COUNTS } from "./game";

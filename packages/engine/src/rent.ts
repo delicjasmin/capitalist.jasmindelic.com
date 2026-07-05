@@ -1,6 +1,6 @@
 import { BOARD_SPACES, getPropertyMeta } from "@repo/shared";
 import type { GameState } from "@repo/types";
-import { ownsMonopoly } from "./properties";
+import { ownsStreet } from "./properties";
 import { updatePlayer } from "./state";
 
 function countOwnedInGroup(state: GameState, ownerId: string, group: string): number {
@@ -40,7 +40,7 @@ export function computeRent(
       if (
         level === 0 &&
         space.group &&
-        ownsMonopoly(state, ownerId, space.group)
+        ownsStreet(state, ownerId, space.group)
       ) {
         return meta.rents[0] * 2;
       }

@@ -1,6 +1,6 @@
 import { getSpaceById, UNMORTGAGE_INTEREST } from "@repo/shared";
-import { EMPTY_JAIL_CARD_COUNTS, type GameState, type TradeOffer } from "@repo/types";
-import { addToFreeParkingPot } from "./free-parking";
+import { EMPTY_AUDIT_CARD_COUNTS, type GameState, type TradeOffer } from "@repo/types";
+import { addToVaultPot } from "./vault";
 import { getPlayerProperties, ownsProperty } from "./properties";
 import { transferCash } from "./rent";
 import { cloneState, updatePlayer } from "./state";
@@ -15,67 +15,72 @@ function computeMortgageInterest(spaceId: string): number {
   return Math.ceil(Math.floor(space.price / 2) * UNMORTGAGE_INTEREST);
 }
 
-function getJailCardCounts(state: GameState, playerId: string) {
-  return state.jailCards[playerId] ?? { ...EMPTY_JAIL_CARD_COUNTS };
+function getAuditCardCounts(state: GameState, playerId: string) {
+  return state.auditCards[playerId] ?? { ...EMPTY_AUDIT_CARD_COUNTS };
 }
 
-function transferJailCardsBetweenPlayers(
+function transferAuditCardsBetweenPlayers(
   state: GameState,
   fromPlayerId: string,
   toPlayerId: string,
-  counts: { chance: number; community: number },
+  counts: { wildcard: number; bailout_fund: number },
 ): GameState {
-  const fromCounts = getJailCardCounts(state, fromPlayerId);
-  const fromInventory = state.jailCardInventory[fromPlayerId] ?? {
-    chance: [],
-    community: [],
+  const fromCounts = getAuditCardCounts(state, fromPlayerId);
+  const fromInventory = state.auditCardInventory[fromPlayerId] ?? {
+    wildcard: [],
+    bailout_fund: [],
   };
 
-  if (fromCounts.chance < counts.chance || fromCounts.community < counts.community) {
+  if (
+    fromCounts.wildcard < counts.wildcard ||
+    fromCounts.bailout_fund < counts.bailout_fund
+  ) {
     throw new Error("Not enough audit cards for trade");
   }
 
   if (
-    fromInventory.chance.length < counts.chance ||
-    fromInventory.community.length < counts.community
+    fromInventory.wildcard.length < counts.wildcard ||
+    fromInventory.bailout_fund.length < counts.bailout_fund
   ) {
     throw new Error("Audit card inventory mismatch");
   }
 
   let next = cloneState(state);
-  const toCounts = getJailCardCounts(next, toPlayerId);
-  const toInventory = next.jailCardInventory[toPlayerId] ?? {
-    chance: [],
-    community: [],
+  const toCounts = getAuditCardCounts(next, toPlayerId);
+  const toInventory = next.auditCardInventory[toPlayerId] ?? {
+    wildcard: [],
+    bailout_fund: [],
   };
 
-  const chanceTransferred = fromInventory.chance.slice(-counts.chance);
-  const communityTransferred = fromInventory.community.slice(-counts.community);
+  const wildcardTransferred = fromInventory.wildcard.slice(-counts.wildcard);
+  const bailoutFundTransferred = fromInventory.bailout_fund.slice(
+    -counts.bailout_fund,
+  );
 
-  next.jailCardInventory[fromPlayerId] = {
-    chance: fromInventory.chance.slice(0, -counts.chance),
-    community: fromInventory.community.slice(0, -counts.community),
+  next.auditCardInventory[fromPlayerId] = {
+    wildcard: fromInventory.wildcard.slice(0, -counts.wildcard),
+    bailout_fund: fromInventory.bailout_fund.slice(0, -counts.bailout_fund),
   };
-  next.jailCardInventory[toPlayerId] = {
-    chance: [...toInventory.chance, ...chanceTransferred],
-    community: [...toInventory.community, ...communityTransferred],
+  next.auditCardInventory[toPlayerId] = {
+    wildcard: [...toInventory.wildcard, ...wildcardTransferred],
+    bailout_fund: [...toInventory.bailout_fund, ...bailoutFundTransferred],
   };
 
-  next.jailCards[fromPlayerId] = {
-    chance: fromCounts.chance - counts.chance,
-    community: fromCounts.community - counts.community,
+  next.auditCards[fromPlayerId] = {
+    wildcard: fromCounts.wildcard - counts.wildcard,
+    bailout_fund: fromCounts.bailout_fund - counts.bailout_fund,
   };
-  next.jailCards[toPlayerId] = {
-    chance: toCounts.chance + counts.chance,
-    community: toCounts.community + counts.community,
+  next.auditCards[toPlayerId] = {
+    wildcard: toCounts.wildcard + counts.wildcard,
+    bailout_fund: toCounts.bailout_fund + counts.bailout_fund,
   };
 
   if (
-    next.jailCards[fromPlayerId]!.chance === 0 &&
-    next.jailCards[fromPlayerId]!.community === 0
+    next.auditCards[fromPlayerId]!.wildcard === 0 &&
+    next.auditCards[fromPlayerId]!.bailout_fund === 0
   ) {
-    delete next.jailCards[fromPlayerId];
-    delete next.jailCardInventory[fromPlayerId];
+    delete next.auditCards[fromPlayerId];
+    delete next.auditCardInventory[fromPlayerId];
   }
 
   return next;
@@ -86,7 +91,7 @@ function validateTradeAssets(
   playerId: string,
   cash: number,
   properties: string[],
-  jailCards: { chance: number; community: number },
+  auditCards: { wildcard: number; bailout_fund: number },
 ): string | null {
   const player = state.players.find((entry) => entry.playerId === playerId);
 
@@ -98,13 +103,16 @@ function validateTradeAssets(
     return "Invalid cash amount";
   }
 
-  const ownedCards = getJailCardCounts(state, playerId);
+  const ownedCards = getAuditCardCounts(state, playerId);
 
-  if (jailCards.chance < 0 || jailCards.community < 0) {
+  if (auditCards.wildcard < 0 || auditCards.bailout_fund < 0) {
     return "Invalid audit card count";
   }
 
-  if (jailCards.chance > ownedCards.chance || jailCards.community > ownedCards.community) {
+  if (
+    auditCards.wildcard > ownedCards.wildcard ||
+    auditCards.bailout_fund > ownedCards.bailout_fund
+  ) {
     return "Not enough audit cards";
   }
 
@@ -158,15 +166,15 @@ export function proposeTrade(
     throw new Error("Invalid trade partner");
   }
 
-  const fromJailCards = offer.fromJailCards ?? { ...EMPTY_JAIL_CARD_COUNTS };
-  const toJailCards = offer.toJailCards ?? { ...EMPTY_JAIL_CARD_COUNTS };
+  const fromAuditCards = offer.fromAuditCards ?? { ...EMPTY_AUDIT_CARD_COUNTS };
+  const toAuditCards = offer.toAuditCards ?? { ...EMPTY_AUDIT_CARD_COUNTS };
 
   const fromError = validateTradeAssets(
     state,
     fromPlayerId,
     offer.fromCash,
     offer.fromProperties,
-    fromJailCards,
+    fromAuditCards,
   );
 
   if (fromError) {
@@ -178,7 +186,7 @@ export function proposeTrade(
     offer.toPlayerId,
     offer.toCash,
     offer.toProperties,
-    toJailCards,
+    toAuditCards,
   );
 
   if (toError) {
@@ -210,8 +218,8 @@ export function proposeTrade(
     toCash: offer.toCash,
     fromProperties: [...offer.fromProperties],
     toProperties: [...offer.toProperties],
-    fromJailCards: { ...fromJailCards },
-    toJailCards: { ...toJailCards },
+    fromAuditCards: { ...fromAuditCards },
+    toAuditCards: { ...toAuditCards },
   };
 
   return next;
@@ -236,7 +244,7 @@ export function acceptTrade(
     trade.fromPlayerId,
     trade.fromCash,
     trade.fromProperties,
-    trade.fromJailCards,
+    trade.fromAuditCards,
   );
 
   if (fromError) {
@@ -248,7 +256,7 @@ export function acceptTrade(
     trade.toPlayerId,
     trade.toCash,
     trade.toProperties,
-    trade.toJailCards,
+    trade.toAuditCards,
   );
 
   if (toError) {
@@ -303,7 +311,7 @@ export function acceptTrade(
     next = updatePlayer(next, trade.toPlayerId, {
       cash: updatedRecipient.cash - recipientInterest,
     });
-    next = addToFreeParkingPot(next, recipientInterest);
+    next = addToVaultPot(next, recipientInterest);
   }
 
   if (proposerInterest > 0) {
@@ -318,24 +326,24 @@ export function acceptTrade(
     next = updatePlayer(next, trade.fromPlayerId, {
       cash: updatedProposer.cash - proposerInterest,
     });
-    next = addToFreeParkingPot(next, proposerInterest);
+    next = addToVaultPot(next, proposerInterest);
   }
 
-  if (trade.fromJailCards.chance > 0 || trade.fromJailCards.community > 0) {
-    next = transferJailCardsBetweenPlayers(
+  if (trade.fromAuditCards.wildcard > 0 || trade.fromAuditCards.bailout_fund > 0) {
+    next = transferAuditCardsBetweenPlayers(
       next,
       trade.fromPlayerId,
       trade.toPlayerId,
-      trade.fromJailCards,
+      trade.fromAuditCards,
     );
   }
 
-  if (trade.toJailCards.chance > 0 || trade.toJailCards.community > 0) {
-    next = transferJailCardsBetweenPlayers(
+  if (trade.toAuditCards.wildcard > 0 || trade.toAuditCards.bailout_fund > 0) {
+    next = transferAuditCardsBetweenPlayers(
       next,
       trade.toPlayerId,
       trade.fromPlayerId,
-      trade.toJailCards,
+      trade.toAuditCards,
     );
   }
 

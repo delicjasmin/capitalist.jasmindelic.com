@@ -38,7 +38,7 @@ interface BoardTileProps {
   occupants: Occupant[];
   highlighted: boolean;
   pending: boolean;
-  freeParkingPot?: number;
+  vaultPot?: number;
 }
 
 function getBuildingsContainerClass(orientation: TileOrientation): string {
@@ -309,9 +309,9 @@ function GoToJailCorner() {
 
 function BannerSpaceIcon({ space }: { space: SpaceDefinition }) {
   switch (space.kind) {
-    case "chance":
+    case "wildcard":
       return <WildcardIcon className="brightness-110 drop-shadow-sm" />;
-    case "community_chest":
+    case "bailout_fund":
       return <BailoutIcon />;
     case "railroad":
       return <TrainIcon className="text-white" />;
@@ -330,8 +330,8 @@ function BannerSpaceIcon({ space }: { space: SpaceDefinition }) {
 
 function hasBannerIcon(space: SpaceDefinition): boolean {
   return (
-    space.kind === "chance" ||
-    space.kind === "community_chest" ||
+    space.kind === "wildcard" ||
+    space.kind === "bailout_fund" ||
     space.kind === "railroad" ||
     space.kind === "utility" ||
     space.kind === "tax"
@@ -342,10 +342,10 @@ function stripColor(space: SpaceDefinition): string | null {
   if (space.group && space.group in GROUP_COLORS) {
     return GROUP_COLORS[space.group];
   }
-  if (space.kind === "chance") {
+  if (space.kind === "wildcard") {
     return "#F97316";
   }
-  if (space.kind === "community_chest") {
+  if (space.kind === "bailout_fund") {
     return "#EC4899";
   }
   if (space.kind === "tax") {
@@ -569,7 +569,7 @@ export function BoardTile({
   occupants,
   highlighted,
   pending,
-  freeParkingPot = 0,
+  vaultPot = 0,
 }: BoardTileProps) {
   const isCorner = orientation === "corner";
 
@@ -582,13 +582,13 @@ export function BoardTile({
   if (isCorner) {
     const cornerContent = () => {
       switch (space.kind) {
-        case "go":
+        case "payday":
           return <PaydayCorner />;
-        case "jail":
+        case "audit_office":
           return <AuditCorner />;
-        case "free_parking":
-          return <VaultCorner jackpot={freeParkingPot} />;
-        case "go_to_jail":
+        case "vault":
+          return <VaultCorner jackpot={vaultPot} />;
+        case "go_to_audit":
           return <GoToJailCorner />;
         default:
           return (

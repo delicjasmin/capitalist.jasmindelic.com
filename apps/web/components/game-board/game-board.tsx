@@ -99,7 +99,7 @@ export function GameBoard({
                   (o) => o.playerId === currentTurnPlayerId,
                 )}
                 pending={pendingSpaceId === space.id}
-                freeParkingPot={state.freeParkingPot}
+                vaultPot={state.vaultPot}
               />
             </div>
           );
@@ -149,7 +149,7 @@ export function GameBoard({
               className="font-display text-ink font-black"
               style={{ fontSize: "clamp(0.9rem, 2.5vw, 1.6rem)" }}
             >
-              ${state.freeParkingPot.toLocaleString()}
+              ${state.vaultPot.toLocaleString()}
             </p>
           </div>
 

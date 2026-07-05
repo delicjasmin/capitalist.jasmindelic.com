@@ -1,13 +1,13 @@
 import type { CardEffect } from "@repo/shared";
 import {
-  CHANCE_CARDS,
-  COMMUNITY_CHEST_CARDS,
+  BAILOUT_FUND_CARDS,
+  WILDCARD_CARDS,
   createShuffledDeck,
   getSpaceById,
   GO_SALARY,
   isPurchasable,
 } from "@repo/shared";
-import type { BuildingLevel, GameState, PendingDebt } from "@repo/types";
+import type { BuildingLevel, CardDeck, GameState, PendingDebt } from "@repo/types";
 import { enqueueDebts, hasPendingDebt, tryChargeDebt } from "./debt";
 import { sendToJail } from "./jail";
 import { creditPlayer } from "./rent";
@@ -46,10 +46,10 @@ function countPlayerBuildings(state: GameState, playerId: string) {
 
 function findNearestRailroad(fromIndex: number): string {
   const railroads: Array<{ index: number; id: string }> = [
-    { index: 5, id: "reading-railroad" },
-    { index: 15, id: "pennsylvania-railroad" },
-    { index: 25, id: "b-and-o-railroad" },
-    { index: 35, id: "short-line" },
+    { index: 5, id: "ironclad-freight" },
+    { index: 15, id: "continental-cargo" },
+    { index: 25, id: "harborline-shipping" },
+    { index: 35, id: "skyway-express" },
   ];
 
   let best = railroads[0]!;
@@ -69,8 +69,8 @@ function findNearestRailroad(fromIndex: number): string {
 
 function findNearestUtility(fromIndex: number): string {
   const utilities: Array<{ index: number; id: string }> = [
-    { index: 12, id: "electric-company" },
-    { index: 28, id: "water-works" },
+    { index: 12, id: "power-grid-utility" },
+    { index: 28, id: "aquaflow-water" },
   ];
 
   let best = utilities[0]!;
@@ -233,14 +233,14 @@ function applyCardEffect(
       return resolveLanding(next, playerId);
     }
 
-    case "go_to_jail": {
+    case "go_to_audit": {
       let next = sendToJail(state, playerId);
       next = cloneState(next);
       next.phase = "turn_end";
       return next;
     }
 
-    case "get_out_of_jail_free":
+    case "get_out_of_audit_free":
       return state;
 
     default:
@@ -248,24 +248,24 @@ function applyCardEffect(
   }
 }
 
-function addJailCardToInventory(
+function addAuditCardToInventory(
   state: GameState,
   playerId: string,
-  deck: "chance" | "community",
+  deck: CardDeck,
   cardIndex: number,
 ): GameState {
   const next = cloneState(state);
-  const cards = next.jailCards[playerId] ?? { chance: 0, community: 0 };
-  next.jailCards[playerId] = {
+  const cards = next.auditCards[playerId] ?? { wildcard: 0, bailout_fund: 0 };
+  next.auditCards[playerId] = {
     ...cards,
     [deck]: cards[deck] + 1,
   };
 
-  const inventory = next.jailCardInventory[playerId] ?? {
-    chance: [],
-    community: [],
+  const inventory = next.auditCardInventory[playerId] ?? {
+    wildcard: [],
+    bailout_fund: [],
   };
-  next.jailCardInventory[playerId] = {
+  next.auditCardInventory[playerId] = {
     ...inventory,
     [deck]: [...inventory[deck], cardIndex],
   };
@@ -273,33 +273,36 @@ function addJailCardToInventory(
   return next;
 }
 
-export function returnJailCardToDeck(
+export function returnAuditCardToDeck(
   state: GameState,
   playerId: string,
-  deck: "chance" | "community",
+  deck: CardDeck,
 ): GameState {
-  const cards = state.jailCards[playerId];
+  const cards = state.auditCards[playerId];
 
   if (!cards || cards[deck] < 1) {
     throw new Error("You do not have that audit card");
   }
 
-  const inventory = state.jailCardInventory[playerId] ?? {
-    chance: [],
-    community: [],
+  const inventory = state.auditCardInventory[playerId] ?? {
+    wildcard: [],
+    bailout_fund: [],
   };
   const deckInventory = [...inventory[deck]];
   const cardIndex = deckInventory.pop();
 
   if (cardIndex === undefined) {
-    throw new Error("Jail card inventory missing");
+    throw new Error("Audit card inventory missing");
   }
 
   let next = cloneState(state);
-  next.jailCards[playerId] = { ...cards, [deck]: cards[deck] - 1 };
+  next.auditCards[playerId] = { ...cards, [deck]: cards[deck] - 1 };
 
-  if (next.jailCards[playerId]!.chance === 0 && next.jailCards[playerId]!.community === 0) {
-    delete next.jailCards[playerId];
+  if (
+    next.auditCards[playerId]!.wildcard === 0 &&
+    next.auditCards[playerId]!.bailout_fund === 0
+  ) {
+    delete next.auditCards[playerId];
   }
 
   const updatedInventory = {
@@ -308,18 +311,18 @@ export function returnJailCardToDeck(
   };
 
   if (
-    updatedInventory.chance.length === 0 &&
-    updatedInventory.community.length === 0
+    updatedInventory.wildcard.length === 0 &&
+    updatedInventory.bailout_fund.length === 0
   ) {
-    delete next.jailCardInventory[playerId];
+    delete next.auditCardInventory[playerId];
   } else {
-    next.jailCardInventory[playerId] = updatedInventory;
+    next.auditCardInventory[playerId] = updatedInventory;
   }
 
-  if (deck === "chance") {
-    next.chanceDeck = [...next.chanceDeck, cardIndex];
+  if (deck === "wildcard") {
+    next.wildcardDeck = [...next.wildcardDeck, cardIndex];
   } else {
-    next.communityDeck = [...next.communityDeck, cardIndex];
+    next.bailoutFundDeck = [...next.bailoutFundDeck, cardIndex];
   }
 
   return next;
@@ -328,11 +331,12 @@ export function returnJailCardToDeck(
 export function drawAndApplyCard(
   state: GameState,
   playerId: string,
-  deck: "chance" | "community",
+  deck: CardDeck,
 ): GameState {
-  const definitions = deck === "chance" ? CHANCE_CARDS : COMMUNITY_CHEST_CARDS;
+  const definitions =
+    deck === "wildcard" ? WILDCARD_CARDS : BAILOUT_FUND_CARDS;
   const [cardIndex, remainingDeck] = drawCardIndex(
-    deck === "chance" ? state.chanceDeck : state.communityDeck,
+    deck === "wildcard" ? state.wildcardDeck : state.bailoutFundDeck,
     definitions.length,
   );
 
@@ -340,14 +344,14 @@ export function drawAndApplyCard(
 
   let next = cloneState(state);
 
-  if (deck === "chance") {
-    next.chanceDeck = remainingDeck;
+  if (deck === "wildcard") {
+    next.wildcardDeck = remainingDeck;
   } else {
-    next.communityDeck = remainingDeck;
+    next.bailoutFundDeck = remainingDeck;
   }
 
-  if (card.effect.type === "get_out_of_jail_free") {
-    next = addJailCardToInventory(next, playerId, deck, cardIndex);
+  if (card.effect.type === "get_out_of_audit_free") {
+    next = addAuditCardToInventory(next, playerId, deck, cardIndex);
   } else {
     next = applyCardEffect(next, playerId, card.effect);
   }
@@ -394,11 +398,8 @@ export function acknowledgeCard(state: GameState): GameState {
   return finalizeTurnPhase(next);
 }
 
-export function getCardDefinition(
-  deck: "chance" | "community",
-  cardId: string,
-) {
+export function getCardDefinition(deck: CardDeck, cardId: string) {
   const definitions =
-    deck === "chance" ? CHANCE_CARDS : COMMUNITY_CHEST_CARDS;
+    deck === "wildcard" ? WILDCARD_CARDS : BAILOUT_FUND_CARDS;
   return definitions.find((card) => card.id === cardId);
 }

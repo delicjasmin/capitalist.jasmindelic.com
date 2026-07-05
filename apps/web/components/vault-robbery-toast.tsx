@@ -3,15 +3,15 @@
 import { motion } from "framer-motion";
 import type { GameEvent } from "@repo/types";
 
-interface FreeParkingRobberyToastProps {
+interface VaultRobberyToastProps {
   event: GameEvent;
   playerName: string;
 }
 
-export function FreeParkingRobberyToast({
+export function VaultRobberyToast({
   event,
   playerName,
-}: FreeParkingRobberyToastProps) {
+}: VaultRobberyToastProps) {
   const amount = event.amount ?? 0;
 
   return (

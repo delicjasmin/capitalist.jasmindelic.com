@@ -20,7 +20,7 @@ export {
   isInJail,
   mustPayJailFine,
 } from "./jail";
-export { ownsMonopoly, ownsProperty, getPlayerProperties } from "./properties";
+export { ownsStreet, ownsProperty, getPlayerProperties } from "./properties";
 export { computeRent } from "./rent";
 export {
   acceptTrade,

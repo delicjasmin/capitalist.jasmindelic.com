@@ -62,14 +62,14 @@ describe("applyAction", () => {
 
     state = roll.state;
     expect(state.phase).toBe("buy_decision");
-    expect(state.pendingSpaceId).toBe("mediterranean-avenue");
+    expect(state.pendingSpaceId).toBe("scrap-yard");
 
     const buy = applyAction(state, { type: "buy_property" }, "p1");
     expect(buy.ok).toBe(true);
     if (!buy.ok) return;
 
     state = buy.state;
-    expect(state.ownership["mediterranean-avenue"]).toBe("p1");
+    expect(state.ownership["scrap-yard"]).toBe("p1");
     expect(state.players[0]?.cash).toBe(STARTING_CASH - 60);
     expect(state.phase).toBe("turn_end");
 
@@ -89,7 +89,7 @@ describe("applyAction", () => {
     let state = createInitialState(["p1", "p2"]);
     state = {
       ...state,
-      ownership: { "mediterranean-avenue": "p2" },
+      ownership: { "scrap-yard": "p2" },
     };
 
     const roll = applyAction(state, { type: "roll_dice" }, "p1");
@@ -108,7 +108,7 @@ describe("applyAction", () => {
     let state = createInitialState(["p1", "p2"]);
     state = {
       ...state,
-      ownership: { "mediterranean-avenue": "p2" },
+      ownership: { "scrap-yard": "p2" },
       players: players(state).map((player, index) =>
         index === 0 ? { ...player, cash: 1 } : player,
       ),
@@ -126,15 +126,15 @@ describe("applyAction", () => {
     let state = createInitialState(["p1", "p2"]);
     state = {
       ...state,
-      ownership: { "mediterranean-avenue": "p1" },
-      mortgaged: { "mediterranean-avenue": true },
+      ownership: { "scrap-yard": "p1" },
+      mortgaged: { "scrap-yard": true },
       pendingDebtQueue: [
         {
           debtorId: "p1",
           creditorId: "p2",
           amount: 1000,
           reason: "rent",
-          spaceId: "mediterranean-avenue",
+          spaceId: "scrap-yard",
         },
       ],
       phase: "debt_decision",
@@ -157,12 +157,12 @@ describe("applyAction", () => {
     state = {
       ...state,
       ownership: {
-        "mediterranean-avenue": "p1",
-        "baltic-avenue": "p1",
+        "scrap-yard": "p1",
+        "rustbelt-foundry": "p1",
       },
       mortgaged: {
-        "mediterranean-avenue": true,
-        "baltic-avenue": true,
+        "scrap-yard": true,
+        "rustbelt-foundry": true,
       },
       pendingDebtQueue: [
         {
@@ -170,7 +170,7 @@ describe("applyAction", () => {
           creditorId: "p2",
           amount: 500,
           reason: "rent",
-          spaceId: "mediterranean-avenue",
+          spaceId: "scrap-yard",
         },
       ],
       phase: "debt_decision",
@@ -184,8 +184,8 @@ describe("applyAction", () => {
     if (!pay.ok) return;
 
     expect(pay.state.players[0]?.bankrupt).toBe(true);
-    expect(pay.state.ownership["mediterranean-avenue"]).toBe("p2");
-    expect(pay.state.ownership["baltic-avenue"]).toBe("p2");
+    expect(pay.state.ownership["scrap-yard"]).toBe("p2");
+    expect(pay.state.ownership["rustbelt-foundry"]).toBe("p2");
     expect(pay.state.players[1]?.cash).toBe(STARTING_CASH + 1);
     expect(pay.state.winnerId).toBe("p2");
     expect(pay.state.phase).toBe("finished");
@@ -215,7 +215,7 @@ describe("applyAction", () => {
     state = {
       ...state,
       phase: "buy_decision",
-      pendingSpaceId: "boardwalk",
+      pendingSpaceId: "the-summit",
       players: players(state).map((player, index) =>
         index === 0 ? { ...player, position: 39, cash: 100 } : player,
       ),
@@ -254,8 +254,8 @@ describe("applyAction", () => {
     state = {
       ...state,
       ownership: {
-        "reading-railroad": "p2",
-        "pennsylvania-railroad": "p2",
+        "ironclad-freight": "p2",
+        "continental-cargo": "p2",
       },
       players: players(state).map((player, index) =>
         index === 0 ? { ...player, position: 4 } : player,
@@ -289,13 +289,13 @@ describe("applyAction", () => {
     expect(end.state.phase).toBe("roll");
   });
 
-  it("doubles rent with a full color monopoly and no houses", () => {
+  it("doubles rent with a full color street and no houses", () => {
     let state = createInitialState(["p1", "p2"]);
     state = {
       ...state,
       ownership: {
-        "mediterranean-avenue": "p2",
-        "baltic-avenue": "p2",
+        "scrap-yard": "p2",
+        "rustbelt-foundry": "p2",
       },
       phase: "turn_end",
       players: players(state).map((player, index) =>
@@ -303,10 +303,10 @@ describe("applyAction", () => {
       ),
     };
 
-    expect(computeRent(state, "mediterranean-avenue", "p2")).toBe(4);
+    expect(computeRent(state, "scrap-yard", "p2")).toBe(4);
   });
 
-  it("draws a community chest card when landing on one", () => {
+  it("draws a bailout fund card when landing on one", () => {
     vi.spyOn(movement, "rollDice").mockReturnValue([2, 0]);
 
     let state = createInitialState(["p1", "p2"]);
@@ -321,7 +321,7 @@ describe("applyAction", () => {
     expect(roll.ok).toBe(true);
     if (!roll.ok) return;
 
-    expect(roll.state.pendingCard?.deck).toBe("community");
+    expect(roll.state.pendingCard?.deck).toBe("bailout_fund");
     expect(roll.state.pendingCard?.playerId).toBe("p1");
     expect(roll.state.phase).toBe("card_decision");
   });
@@ -341,7 +341,7 @@ describe("applyAction", () => {
     expect(roll.ok).toBe(true);
     if (!roll.ok) return;
 
-    expect(roll.state.pendingCard?.deck).toBe("chance");
+    expect(roll.state.pendingCard?.deck).toBe("wildcard");
     expect(roll.state.pendingCard?.playerId).toBe("p1");
     expect(roll.state.phase).toBe("card_decision");
 
@@ -375,7 +375,7 @@ describe("applyAction", () => {
     expect(roll.state.consecutiveDoubles).toBe(0);
   });
 
-  it("adds tax payments to the free parking pot", () => {
+  it("adds tax payments to the vault pot", () => {
     vi.spyOn(movement, "rollDice").mockReturnValue([1, 0]);
 
     let state = createInitialState(["p1", "p2"]);
@@ -390,7 +390,7 @@ describe("applyAction", () => {
     expect(roll.ok).toBe(true);
     if (!roll.ok) return;
 
-    expect(roll.state.freeParkingPot).toBe(200);
+    expect(roll.state.vaultPot).toBe(200);
   });
 
   it("enters debt_decision for income tax when player is short on cash", () => {
@@ -427,7 +427,7 @@ describe("applyAction", () => {
     if (!auction.ok) return;
 
     expect(auction.state.phase).toBe("auction");
-    expect(auction.state.auction?.spaceId).toBe("mediterranean-avenue");
+    expect(auction.state.auction?.spaceId).toBe("scrap-yard");
     expect(auction.state.auction?.activeBidderId).toBe("p2");
     expect(getAuctionOrder(auction.state, "p1")).toEqual(["p2", "p3", "p1"]);
   });
@@ -436,8 +436,8 @@ describe("applyAction", () => {
     let state = createInitialState(["p1", "p2"]);
     state = {
       ...state,
-      ownership: { "mediterranean-avenue": "p1" },
-      mortgaged: { "mediterranean-avenue": true },
+      ownership: { "scrap-yard": "p1" },
+      mortgaged: { "scrap-yard": true },
       phase: "turn_end",
     };
 
@@ -448,10 +448,10 @@ describe("applyAction", () => {
         toPlayerId: "p2",
         offerCash: 0,
         requestCash: 0,
-        offerProperties: ["mediterranean-avenue"],
+        offerProperties: ["scrap-yard"],
         requestProperties: [],
-        offerJailCards: { chance: 0, community: 0 },
-        requestJailCards: { chance: 0, community: 0 },
+        offerAuditCards: { wildcard: 0, bailout_fund: 0 },
+        requestAuditCards: { wildcard: 0, bailout_fund: 0 },
       },
       "p1",
     );
@@ -462,9 +462,9 @@ describe("applyAction", () => {
     expect(accept.ok).toBe(true);
     if (!accept.ok) return;
 
-    expect(accept.state.ownership["mediterranean-avenue"]).toBe("p2");
-    expect(accept.state.mortgaged["mediterranean-avenue"]).toBe(true);
-    expect(accept.state.freeParkingPot).toBe(3);
+    expect(accept.state.ownership["scrap-yard"]).toBe("p2");
+    expect(accept.state.mortgaged["scrap-yard"]).toBe(true);
+    expect(accept.state.vaultPot).toBe(3);
     expect(accept.state.players[1]?.cash).toBe(STARTING_CASH - 3);
   });
 
@@ -473,8 +473,8 @@ describe("applyAction", () => {
     state = {
       ...state,
       phase: "turn_end",
-      jailCards: { p1: { chance: 1, community: 0 } },
-      jailCardInventory: { p1: { chance: [4], community: [] } },
+      auditCards: { p1: { wildcard: 1, bailout_fund: 0 } },
+      auditCardInventory: { p1: { wildcard: [4], bailout_fund: [] } },
     };
 
     const propose = applyAction(
@@ -486,8 +486,8 @@ describe("applyAction", () => {
         requestCash: 0,
         offerProperties: [],
         requestProperties: [],
-        offerJailCards: { chance: 1, community: 0 },
-        requestJailCards: { chance: 0, community: 0 },
+        offerAuditCards: { wildcard: 1, bailout_fund: 0 },
+        requestAuditCards: { wildcard: 0, bailout_fund: 0 },
       },
       "p1",
     );
@@ -498,9 +498,9 @@ describe("applyAction", () => {
     expect(accept.ok).toBe(true);
     if (!accept.ok) return;
 
-    expect(accept.state.jailCards["p2"]).toEqual({ chance: 1, community: 0 });
-    expect(accept.state.jailCardInventory["p2"]?.chance).toEqual([4]);
-    expect(accept.state.jailCards["p1"]).toBeUndefined();
+    expect(accept.state.auditCards["p2"]).toEqual({ wildcard: 1, bailout_fund: 0 });
+    expect(accept.state.auditCardInventory["p2"]?.wildcard).toEqual([4]);
+    expect(accept.state.auditCards["p1"]).toBeUndefined();
   });
 
   it("returns a used jail card to the bottom of the deck", () => {
@@ -509,9 +509,9 @@ describe("applyAction", () => {
       ...state,
       phase: "jail_decision",
       jail: { p1: { turns: 1 } },
-      jailCards: { p1: { chance: 1, community: 0 } },
-      jailCardInventory: { p1: { chance: [7], community: [] } },
-      chanceDeck: [1, 2, 3],
+      auditCards: { p1: { wildcard: 1, bailout_fund: 0 } },
+      auditCardInventory: { p1: { wildcard: [7], bailout_fund: [] } },
+      wildcardDeck: [1, 2, 3],
       players: players(state).map((player, index) =>
         index === 0 ? { ...player, position: 10 } : player,
       ),
@@ -519,14 +519,14 @@ describe("applyAction", () => {
 
     const use = applyAction(
       state,
-      { type: "use_jail_card", deck: "chance" },
+      { type: "use_audit_card", deck: "wildcard" },
       "p1",
     );
     expect(use.ok).toBe(true);
     if (!use.ok) return;
 
-    expect(use.state.chanceDeck).toEqual([1, 2, 3, 7]);
-    expect(use.state.jailCards["p1"]).toBeUndefined();
+    expect(use.state.wildcardDeck).toEqual([1, 2, 3, 7]);
+    expect(use.state.auditCards["p1"]).toBeUndefined();
     expect(use.state.phase).toBe("roll");
   });
 
@@ -536,7 +536,7 @@ describe("applyAction", () => {
       ...state,
       phase: "debt_decision",
       pendingCard: {
-        deck: "community",
+        deck: "bailout_fund",
         cardId: "cc-7",
         text: "Grand Opera opening",
         playerId: "p1",
@@ -575,7 +575,7 @@ describe("applyAction", () => {
       ...state,
       phase: "auction",
       auction: {
-        spaceId: "mediterranean-avenue",
+        spaceId: "scrap-yard",
         highBid: 500,
         highBidderId: "p2",
         passedPlayerIds: ["p3"],
@@ -596,10 +596,10 @@ describe("applyAction", () => {
     expect(pass.state.auction?.highBid).toBe(0);
     expect(pass.state.auction?.disqualifiedBidderIds).toContain("p2");
     expect(pass.state.auction?.activeBidderId).toBe("p3");
-    expect(pass.state.ownership["mediterranean-avenue"]).toBeUndefined();
+    expect(pass.state.ownership["scrap-yard"]).toBeUndefined();
   });
 
-  it("does not grant an extra roll after landing on go_to_jail with doubles", () => {
+  it("does not grant an extra roll after landing on go_to_audit with doubles", () => {
     let state = createInitialState(["p1", "p2"]);
     state = {
       ...state,
@@ -691,7 +691,7 @@ describe("applyAction", () => {
     let state = createInitialState(["p1", "p2"]);
     state = {
       ...state,
-      freeParkingPot: 25,
+      vaultPot: 25,
       players: players(state).map((player, index) =>
         index === 0 ? { ...player, position: 19, cash: 1000 } : player,
       ),
@@ -702,9 +702,9 @@ describe("applyAction", () => {
     if (!roll.ok) return;
 
     expect(roll.state.players[0]?.cash).toBe(900);
-    expect(roll.state.freeParkingPot).toBe(25);
+    expect(roll.state.vaultPot).toBe(25);
     expect(roll.state.lastEvent).toMatchObject({
-      type: "free_parking_robbery",
+      type: "vault_robbery",
       playerId: "p1",
       amount: 100,
     });
@@ -719,7 +719,7 @@ describe("applyAction", () => {
     let state = createInitialState(["p1", "p2"]);
     state = {
       ...state,
-      freeParkingPot: 200,
+      vaultPot: 200,
       players: players(state).map((player, index) =>
         index === 0 ? { ...player, position: 19, cash: 1000 } : player,
       ),
@@ -730,7 +730,7 @@ describe("applyAction", () => {
     if (!roll.ok) return;
 
     expect(roll.state.players[0]?.cash).toBe(1200);
-    expect(roll.state.freeParkingPot).toBe(0);
+    expect(roll.state.vaultPot).toBe(0);
     expect(roll.state.eventSeq).toBe(0);
     expect(roll.state.phase).toBe("turn_end");
   });

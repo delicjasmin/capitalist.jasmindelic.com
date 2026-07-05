@@ -5,9 +5,9 @@ import { z } from "zod";
 
 const spaceIdSchema = z.string().min(1);
 
-const jailCardCountsSchema = z.object({
-  chance: z.number().int().min(0).max(4),
-  community: z.number().int().min(0).max(4),
+const auditCardCountsSchema = z.object({
+  wildcard: z.number().int().min(0).max(4),
+  bailout_fund: z.number().int().min(0).max(4),
 });
 
 export const gameActionSchema = z.discriminatedUnion("type", [
@@ -26,8 +26,8 @@ export const gameActionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("acknowledge_card") }),
   z.object({ type: z.literal("pay_jail_fine") }),
   z.object({
-    type: z.literal("use_jail_card"),
-    deck: z.enum(["chance", "community"]),
+    type: z.literal("use_audit_card"),
+    deck: z.enum(["wildcard", "bailout_fund"]),
   }),
   z.object({ type: z.literal("build_house"), spaceId: spaceIdSchema }),
   z.object({ type: z.literal("sell_house"), spaceId: spaceIdSchema }),
@@ -40,8 +40,8 @@ export const gameActionSchema = z.discriminatedUnion("type", [
     requestCash: z.number().int().min(0),
     offerProperties: z.array(spaceIdSchema),
     requestProperties: z.array(spaceIdSchema),
-    offerJailCards: jailCardCountsSchema.optional(),
-    requestJailCards: jailCardCountsSchema.optional(),
+    offerAuditCards: auditCardCountsSchema.optional(),
+    requestAuditCards: auditCardCountsSchema.optional(),
   }),
   z.object({ type: z.literal("accept_trade") }),
   z.object({ type: z.literal("reject_trade") }),

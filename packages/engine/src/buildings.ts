@@ -9,7 +9,7 @@ import type { BuildingLevel, GameState } from "@repo/types";
 import {
   getColorGroupSpaceIds,
   hasMortgagedPropertyInGroup,
-  ownsMonopoly,
+  ownsStreet,
   ownsProperty,
 } from "./properties";
 import { chargePlayer, creditPlayer } from "./rent";
@@ -97,7 +97,7 @@ export function canBuildHouse(
     return false;
   }
 
-  if (!ownsMonopoly(state, playerId, space.group)) {
+  if (!ownsStreet(state, playerId, space.group)) {
     return false;
   }
 

@@ -1,5 +1,5 @@
 import type { GameState, PendingDebt, PendingRent, TradeOffer, TurnPhase } from "@repo/types";
-import { EMPTY_JAIL_CARD_COUNTS } from "@repo/types";
+import { EMPTY_AUDIT_CARD_COUNTS } from "@repo/types";
 import { releaseBankruptPlayerAssets } from "./bankruptcy";
 import { isInJail } from "./jail";
 import { cloneState } from "./state";
@@ -79,8 +79,8 @@ function normalizeTrade(trade: TradeOffer | null): TradeOffer | null {
     ...trade,
     fromProperties: [...trade.fromProperties],
     toProperties: [...trade.toProperties],
-    fromJailCards: trade.fromJailCards ?? { ...EMPTY_JAIL_CARD_COUNTS },
-    toJailCards: trade.toJailCards ?? { ...EMPTY_JAIL_CARD_COUNTS },
+    fromAuditCards: trade.fromAuditCards ?? { ...EMPTY_AUDIT_CARD_COUNTS },
+    toAuditCards: trade.toAuditCards ?? { ...EMPTY_AUDIT_CARD_COUNTS },
   };
 }
 
@@ -114,17 +114,17 @@ export function normalizeGameState(state: GameState): GameState {
     mortgaged: state.mortgaged ?? {},
     houseSupply: state.houseSupply ?? 32,
     hotelSupply: state.hotelSupply ?? 12,
-    jailCards: state.jailCards ?? {},
-    jailCardInventory: state.jailCardInventory ?? {},
+    auditCards: state.auditCards ?? {},
+    auditCardInventory: state.auditCardInventory ?? {},
     jail: state.jail ?? {},
-    chanceDeck: state.chanceDeck ?? [],
-    communityDeck: state.communityDeck ?? [],
+    wildcardDeck: state.wildcardDeck ?? [],
+    bailoutFundDeck: state.bailoutFundDeck ?? [],
     pendingCard: state.pendingCard ?? null,
     pendingTrade: normalizeTrade(state.pendingTrade ?? null),
     pendingDebtQueue,
     resumePhase: state.resumePhase ?? null,
     auction,
-    freeParkingPot: state.freeParkingPot ?? 0,
+    vaultPot: state.vaultPot ?? 0,
     goRace: state.goRace ?? null,
     eventSeq: state.eventSeq ?? 0,
     lastEvent: state.lastEvent ?? null,

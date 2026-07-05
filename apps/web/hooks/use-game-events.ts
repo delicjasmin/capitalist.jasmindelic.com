@@ -15,7 +15,7 @@ import type { GameEvent, GameEventType, GameState } from "@repo/types";
 import { useEffect, useRef, useState } from "react";
 
 const TRANSIENT_EVENT_MS: Partial<Record<GameEventType, number>> = {
-  free_parking_robbery: 4000,
+  vault_robbery: 4000,
   go_race_finished: 3500,
 };
 
@@ -30,7 +30,7 @@ export function useGameEvents(
   // Previous-value refs for state-diff sound triggers
   const prevDiceRollRef = useRef<[number, number] | null>(null);
   const prevPendingSpaceRef = useRef<string | null>(null);
-  const prevFreeParkingPotRef = useRef<number | null>(null);
+  const prevVaultPotRef = useRef<number | null>(null);
   const prevPendingTradeRef = useRef<string | null>(null); // toPlayerId of trade
   const prevOwnershipRef = useRef<Record<string, string>>({});
   const ownershipSyncedRef = useRef(false);
@@ -95,13 +95,13 @@ export function useGameEvents(
 
   // Cash sound — jackpot collected (pot decreases while player cash goes up)
   useEffect(() => {
-    const cur = state?.freeParkingPot ?? null;
-    const prev = prevFreeParkingPotRef.current;
+    const cur = state?.vaultPot ?? null;
+    const prev = prevVaultPotRef.current;
     if (prev !== null && cur !== null && cur < prev) {
       playCashSound();
     }
-    prevFreeParkingPotRef.current = cur;
-  }, [state?.freeParkingPot]);
+    prevVaultPotRef.current = cur;
+  }, [state?.vaultPot]);
 
   // Trade-offer sound — new pending trade addressed to session user
   useEffect(() => {
