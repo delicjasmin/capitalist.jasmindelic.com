@@ -35,16 +35,51 @@ function setLevel(
   return next;
 }
 
-function getMinLevelInGroup(
+function getGroupLevels(
   state: GameState,
+  group: NonNullable<ReturnType<typeof getSpaceById>>["group"],
+): BuildingLevel[] {
+  if (!group) {
+    return [];
+  }
+
+  return getColorGroupSpaceIds(group).map((id) => getLevel(state, id));
+}
+
+function groupLevelsAreEven(levels: BuildingLevel[]): boolean {
+  if (levels.length === 0) {
+    return false;
+  }
+
+  return levels.every((level) => level === levels[0]);
+}
+
+function getGroupBuildCost(
   group: NonNullable<ReturnType<typeof getSpaceById>>["group"],
 ): number {
   if (!group) {
     return 0;
   }
 
-  const ids = getColorGroupSpaceIds(group);
-  return Math.min(...ids.map((id) => getLevel(state, id)));
+  return getColorGroupSpaceIds(group).reduce((total, spaceId) => {
+    const meta = getPropertyMeta(spaceId);
+    return total + (meta?.houseCost ?? 0);
+  }, 0);
+}
+
+export { getGroupBuildCost };
+
+export function getGroupBuildingLevel(
+  state: GameState,
+  group: NonNullable<ReturnType<typeof getSpaceById>>["group"],
+): BuildingLevel | null {
+  const levels = getGroupLevels(state, group);
+
+  if (!groupLevelsAreEven(levels)) {
+    return null;
+  }
+
+  return levels[0] ?? null;
 }
 
 export function canBuildHouse(
@@ -62,10 +97,6 @@ export function canBuildHouse(
     return false;
   }
 
-  if (state.mortgaged[spaceId]) {
-    return false;
-  }
-
   if (!ownsMonopoly(state, playerId, space.group)) {
     return false;
   }
@@ -74,34 +105,31 @@ export function canBuildHouse(
     return false;
   }
 
-  const meta = getPropertyMeta(spaceId);
+  const groupIds = getColorGroupSpaceIds(space.group);
+  const levels = getGroupLevels(state, space.group);
 
-  if (!meta) {
+  if (!groupLevelsAreEven(levels)) {
     return false;
   }
 
-  const level = getLevel(state, spaceId);
-  const minLevel = getMinLevelInGroup(state, space.group);
+  const level = levels[0] ?? 0;
 
-  if (level > minLevel) {
+  if (level >= 5) {
     return false;
   }
 
   const player = state.players.find((entry) => entry.playerId === playerId);
+  const totalCost = getGroupBuildCost(space.group);
 
-  if (!player || player.cash < meta.houseCost) {
+  if (!player || player.cash < totalCost) {
     return false;
   }
 
   if (level < 4) {
-    return state.houseSupply > 0;
+    return state.houseSupply >= groupIds.length;
   }
 
-  if (level === 4) {
-    return state.hotelSupply > 0 && getLevel(state, spaceId) === 4;
-  }
-
-  return false;
+  return state.hotelSupply >= groupIds.length;
 }
 
 export function buildHouse(
@@ -110,23 +138,31 @@ export function buildHouse(
   spaceId: string,
 ): GameState {
   const space = getSpaceById(spaceId);
-  const meta = getPropertyMeta(spaceId);
 
-  if (!space || !meta || !canBuildHouse(state, playerId, spaceId)) {
+  if (!space || !canBuildHouse(state, playerId, spaceId)) {
     throw new Error("Cannot build on this property");
   }
 
-  let next = chargePlayer(state, playerId, meta.houseCost);
+  const groupIds = getColorGroupSpaceIds(space.group!);
+  const level = getLevel(state, groupIds[0]!);
+  const totalCost = getGroupBuildCost(space.group);
+
+  let next = chargePlayer(state, playerId, totalCost);
   next = cloneState(next);
-  const level = getLevel(next, spaceId);
 
   if (level < 4) {
-    next.houseSupply -= 1;
-    next = setLevel(next, spaceId, (level + 1) as BuildingLevel);
+    next.houseSupply -= groupIds.length;
+
+    for (const id of groupIds) {
+      next = setLevel(next, id, (level + 1) as BuildingLevel);
+    }
   } else {
-    next.hotelSupply -= 1;
-    next.houseSupply += 4;
-    next = setLevel(next, spaceId, 5);
+    next.hotelSupply -= groupIds.length;
+    next.houseSupply += 4 * groupIds.length;
+
+    for (const id of groupIds) {
+      next = setLevel(next, id, 5);
+    }
   }
 
   return next;
@@ -147,17 +183,14 @@ export function canSellHouse(
     return false;
   }
 
-  const level = getLevel(state, spaceId);
+  const groupIds = getColorGroupSpaceIds(space.group);
+  const levels = getGroupLevels(state, space.group);
 
-  if (level === 0) {
+  if (!groupLevelsAreEven(levels) || (levels[0] ?? 0) === 0) {
     return false;
   }
 
-  const maxLevel = Math.max(
-    ...getColorGroupSpaceIds(space.group).map((id) => getLevel(state, id)),
-  );
-
-  return level === maxLevel;
+  return groupIds.every((id) => state.ownership[id] === playerId);
 }
 
 export function sellHouse(
@@ -165,29 +198,39 @@ export function sellHouse(
   playerId: string,
   spaceId: string,
 ): GameState {
-  const meta = getPropertyMeta(spaceId);
+  const space = getSpaceById(spaceId);
 
-  if (!meta || !canSellHouse(state, playerId, spaceId)) {
+  if (!space || !canSellHouse(state, playerId, spaceId)) {
     throw new Error("Cannot sell building on this property");
   }
 
-  let next = cloneState(state);
-  const level = getLevel(next, spaceId);
-  const refund = Math.floor(meta.houseCost / 2);
+  const groupIds = getColorGroupSpaceIds(space.group!);
+  const level = getLevel(state, groupIds[0]!);
+  const totalRefund = groupIds.reduce((total, id) => {
+    const meta = getPropertyMeta(id);
+    return total + Math.floor((meta?.houseCost ?? 0) / 2);
+  }, 0);
 
-  next = creditPlayer(next, playerId, refund);
+  let next = creditPlayer(state, playerId, totalRefund);
+  next = cloneState(next);
 
   if (level === 5) {
-    if (next.houseSupply < 4) {
+    if (next.houseSupply < 4 * groupIds.length) {
       throw new Error("Bank has insufficient houses to break down hotel");
     }
 
-    next.hotelSupply += 1;
-    next.houseSupply -= 4;
-    next = setLevel(next, spaceId, 4);
+    next.hotelSupply += groupIds.length;
+    next.houseSupply -= 4 * groupIds.length;
+
+    for (const id of groupIds) {
+      next = setLevel(next, id, 4);
+    }
   } else {
-    next.houseSupply += 1;
-    next = setLevel(next, spaceId, (level - 1) as BuildingLevel);
+    next.houseSupply += groupIds.length;
+
+    for (const id of groupIds) {
+      next = setLevel(next, id, (level - 1) as BuildingLevel);
+    }
   }
 
   return next;

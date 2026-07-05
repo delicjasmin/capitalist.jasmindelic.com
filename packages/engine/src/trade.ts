@@ -32,14 +32,14 @@ function transferJailCardsBetweenPlayers(
   };
 
   if (fromCounts.chance < counts.chance || fromCounts.community < counts.community) {
-    throw new Error("Insufficient jail cards for trade");
+    throw new Error("Not enough audit cards for trade");
   }
 
   if (
     fromInventory.chance.length < counts.chance ||
     fromInventory.community.length < counts.community
   ) {
-    throw new Error("Jail card inventory mismatch");
+    throw new Error("Audit card inventory mismatch");
   }
 
   let next = cloneState(state);
@@ -101,11 +101,11 @@ function validateTradeAssets(
   const ownedCards = getJailCardCounts(state, playerId);
 
   if (jailCards.chance < 0 || jailCards.community < 0) {
-    return "Invalid jail card count";
+    return "Invalid audit card count";
   }
 
   if (jailCards.chance > ownedCards.chance || jailCards.community > ownedCards.community) {
-    return "Insufficient jail cards";
+    return "Not enough audit cards";
   }
 
   for (const spaceId of properties) {

@@ -41,6 +41,32 @@ interface BoardTileProps {
   freeParkingPot?: number;
 }
 
+function getBuildingsContainerClass(orientation: TileOrientation): string {
+  switch (orientation) {
+    case "bottom":
+      return "flex h-full w-full items-end justify-center";
+    case "top":
+      return "flex h-full w-full items-start justify-center";
+    case "left":
+      return "flex h-full w-full flex-col items-start justify-center";
+    case "right":
+      return "flex h-full w-full flex-col items-end justify-center";
+    default:
+      return "flex h-full w-full items-center justify-center";
+  }
+}
+
+function getHouseRotation(orientation: TileOrientation): number {
+  switch (orientation) {
+    case "left":
+      return 90;
+    case "right":
+      return -90;
+    default:
+      return 0;
+  }
+}
+
 function ColorBanner({
   color,
   orientation,
@@ -59,6 +85,7 @@ function ColorBanner({
 
   let sizeClass: string;
   let borderClass: string;
+  let alignClass: string;
 
   if (isHorizontal) {
     sizeClass =
@@ -70,27 +97,43 @@ function ColorBanner({
 
     if (orientation === "bottom") {
       borderClass = edge === "inner" ? "border-b border-ink/30" : "border-t border-ink/40";
+      alignClass =
+        edge === "outer" && hasBuildings
+          ? "items-end justify-center"
+          : "items-center justify-center";
     } else {
       borderClass = edge === "inner" ? "border-t border-ink/30" : "border-b border-ink/40";
+      alignClass =
+        edge === "outer" && hasBuildings
+          ? "items-start justify-center"
+          : "items-center justify-center";
     }
   } else {
     sizeClass =
       edge === "inner"
         ? "h-full w-[26%] min-w-[6px] shrink-0"
         : hasBuildings
-          ? "h-full w-[22%] min-w-[10px] shrink-0"
+          ? "h-full w-[24%] min-w-[12px] shrink-0"
           : "h-full w-[16%] min-w-[4px] shrink-0";
 
     if (orientation === "left") {
       borderClass = edge === "inner" ? "border-l border-ink/30" : "border-r border-ink/40";
+      alignClass =
+        edge === "outer" && hasBuildings
+          ? "items-start justify-center"
+          : "items-center justify-center";
     } else {
       borderClass = edge === "inner" ? "border-r border-ink/30" : "border-l border-ink/40";
+      alignClass =
+        edge === "outer" && hasBuildings
+          ? "items-end justify-center"
+          : "items-center justify-center";
     }
   }
 
   return (
     <div
-      className={`flex items-center justify-center overflow-hidden ${sizeClass} ${borderClass}`}
+      className={`flex overflow-hidden ${alignClass} ${sizeClass} ${borderClass}`}
       style={{
         backgroundColor: color,
         backgroundImage:
@@ -98,7 +141,9 @@ function ColorBanner({
       }}
     >
       {buildings ? (
-        <div className="flex h-[85%] max-h-5 w-full items-center justify-center px-0.5">
+        <div
+          className={`${getBuildingsContainerClass(orientation)} px-0.5 py-0.5`}
+        >
           {buildings}
         </div>
       ) : null}
@@ -114,12 +159,25 @@ function ColorBanner({
   );
 }
 
-function BuildingDots({ level, compact = false }: { level: number; compact?: boolean }) {
+function BuildingDots({
+  level,
+  compact = false,
+  orientation,
+}: {
+  level: number;
+  compact?: boolean;
+  orientation: TileOrientation;
+}) {
   if (level === 0) return null;
 
+  const isHorizontal = isHorizontalTile(orientation);
   const houseSize = compact
     ? "clamp(6px, 1.2vw, 10px)"
     : "clamp(8px, 1.65vw, 14px)";
+  const rotation = getHouseRotation(orientation);
+  const stackClass = isHorizontal
+    ? "flex flex-row items-center justify-center gap-px"
+    : "flex flex-col items-center justify-center gap-px";
 
   if (level === 5) {
     return (
@@ -130,6 +188,7 @@ function BuildingDots({ level, compact = false }: { level: number; compact?: boo
           fontSize: compact
             ? "clamp(0.34rem, 0.95vw, 0.46rem)"
             : "clamp(0.42rem, 1.15vw, 0.58rem)",
+          transform: rotation ? `rotate(${rotation}deg)` : undefined,
         }}
       >
         HQ
@@ -138,13 +197,17 @@ function BuildingDots({ level, compact = false }: { level: number; compact?: boo
   }
 
   return (
-    <div className="flex items-center justify-center gap-px">
+    <div className={stackClass}>
       {Array.from({ length: level }).map((_, i) => (
         <svg
           key={i}
           viewBox="0 0 14 16"
           aria-hidden
-          style={{ width: houseSize, height: houseSize }}
+          style={{
+            width: houseSize,
+            height: houseSize,
+            transform: rotation ? `rotate(${rotation}deg)` : undefined,
+          }}
         >
           <path
             d="M7 1.5 L13 6.5 V14.5 H1 V6.5 Z"
@@ -371,7 +434,7 @@ function TileBody({
 
   const ownerBuildings =
     ownerColor && buildingLevel > 0 ? (
-      <BuildingDots level={buildingLevel} compact />
+      <BuildingDots level={buildingLevel} compact orientation={orientation} />
     ) : null;
 
   const groupStrip = groupColor ? (

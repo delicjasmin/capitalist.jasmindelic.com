@@ -5,6 +5,8 @@ export {
   canMortgage,
   canSellHouse,
   canUnmortgage,
+  getGroupBuildCost,
+  getGroupBuildingLevel,
   mortgageProperty,
   sellHouse,
   unmortgageProperty,

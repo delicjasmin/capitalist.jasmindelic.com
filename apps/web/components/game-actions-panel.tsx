@@ -1,9 +1,15 @@
 "use client";
 
-import { BOARD_SPACES, getPropertyMeta } from "@repo/shared";
-import type { GameAction, GameState } from "@repo/types";
+import {
+  CHANCE_CARDS,
+  COMMUNITY_CHEST_CARDS,
+  BOARD_SPACES,
+} from "@repo/shared";
+import type { GameAction, GameState, JailCardInventory } from "@repo/types";
+import { EMPTY_JAIL_CARD_COUNTS } from "@repo/types";
 import { useState } from "react";
 import { DiceIcon } from "./game-board/board-icons";
+import { PropertyManagementPanel } from "./property-management";
 
 interface GameActionsPanelProps {
   state: GameState;
@@ -13,6 +19,21 @@ interface GameActionsPanelProps {
   isActionPending: boolean;
   dispatchAction: (action: GameAction) => Promise<void>;
 }
+
+type CardDeck = "chance" | "community";
+
+const DECK_LABELS: Record<CardDeck, string> = {
+  chance: "Wildcard",
+  community: "Bailout Fund",
+};
+
+const DECK_DEFINITIONS: Record<
+  CardDeck,
+  typeof CHANCE_CARDS | typeof COMMUNITY_CHEST_CARDS
+> = {
+  chance: CHANCE_CARDS,
+  community: COMMUNITY_CHEST_CARDS,
+};
 
 const phaseLabels: Record<GameState["phase"], string> = {
   roll: "Roll the dice to move",
@@ -41,13 +62,16 @@ export function GameActionsPanel({
   const [requestCash, setRequestCash] = useState(0);
   const [offerProperties, setOfferProperties] = useState<string[]>([]);
   const [requestProperties, setRequestProperties] = useState<string[]>([]);
-  const [offerJailChance, setOfferJailChance] = useState(0);
-  const [offerJailCommunity, setOfferJailCommunity] = useState(0);
-  const [requestJailChance, setRequestJailChance] = useState(0);
-  const [requestJailCommunity, setRequestJailCommunity] = useState(0);
+  const [offerJailCardKeys, setOfferJailCardKeys] = useState<string[]>([]);
+  const [requestJailCardKeys, setRequestJailCardKeys] = useState<string[]>([]);
   const [bidAmount, setBidAmount] = useState(1);
 
   const myPlayer = state.players.find((p) => p.playerId === sessionUserId);
+  const inJail = sessionUserId in state.jail;
+  const showJailActions =
+    inJail &&
+    isMyTurn &&
+    (state.phase === "jail_decision" || state.phase === "roll");
   const pendingTrade = state.pendingTrade;
   const pendingDebt = state.pendingDebtQueue[0];
   const isAuctionTurn =
@@ -60,35 +84,6 @@ export function GameActionsPanel({
     .filter(([, ownerId]) => ownerId === sessionUserId)
     .map(([spaceId]) => spaceId)
     .filter((spaceId) => (state.buildings[spaceId] ?? 0) === 0);
-
-  const buildableProperties = myProperties.filter((spaceId) => {
-    const space = BOARD_SPACES.find((entry) => entry.id === spaceId);
-    return space?.kind === "property";
-  });
-
-  const mortgagableProperties = myProperties.filter((spaceId) => {
-    const space = BOARD_SPACES.find((entry) => entry.id === spaceId);
-    if (!space?.group || space.kind !== "property") {
-      return true;
-    }
-
-    const groupSpaces = BOARD_SPACES.filter(
-      (entry) => entry.group === space.group && entry.kind === "property",
-    );
-
-    return groupSpaces.every((entry) => (state.buildings[entry.id] ?? 0) === 0);
-  });
-
-  const unmortgagable = Object.entries(state.ownership)
-    .filter(
-      ([spaceId, ownerId]) =>
-        ownerId === sessionUserId && state.mortgaged[spaceId],
-    )
-    .map(([spaceId]) => spaceId);
-
-  const sellableProperties = buildableProperties.filter(
-    (spaceId) => (state.buildings[spaceId] ?? 0) > 0,
-  );
 
   const jailCards = state.jailCards[sessionUserId];
 
@@ -106,6 +101,37 @@ export function GameActionsPanel({
       return total + Math.ceil(Math.floor(space.price / 2) * 0.1);
     }, 0);
   }
+
+  const myInventory = state.jailCardInventory[sessionUserId];
+  const targetInventory = tradeTarget
+    ? state.jailCardInventory[tradeTarget]
+    : undefined;
+  const myJailCardCounts =
+    state.jailCards[sessionUserId] ?? { ...EMPTY_JAIL_CARD_COUNTS };
+  const targetJailCardCounts = tradeTarget
+    ? (state.jailCards[tradeTarget] ?? { ...EMPTY_JAIL_CARD_COUNTS })
+    : { ...EMPTY_JAIL_CARD_COUNTS };
+  const myTradableInventory = jailCardInventoryForTrade(
+    myInventory,
+    myJailCardCounts,
+  );
+  const targetTradableInventory = tradeTarget
+    ? jailCardInventoryForTrade(targetInventory, targetJailCardCounts)
+    : undefined;
+  const validOfferJailCardKeys = sanitizeJailCardKeys(
+    offerJailCardKeys,
+    myTradableInventory,
+    "offer",
+  );
+  const validRequestJailCardKeys = sanitizeJailCardKeys(
+    requestJailCardKeys,
+    targetTradableInventory,
+    "request",
+  );
+  const myHasJailCards =
+    myJailCardCounts.chance > 0 || myJailCardCounts.community > 0;
+  const targetHasJailCards =
+    targetJailCardCounts.chance > 0 || targetJailCardCounts.community > 0;
 
   function toggleProperty(
     spaceId: string,
@@ -134,6 +160,14 @@ export function GameActionsPanel({
     const isProposer = pendingTrade.fromPlayerId === sessionUserId;
     const fromName = playerNames.get(pendingTrade.fromPlayerId) ?? "Player";
     const toName = playerNames.get(pendingTrade.toPlayerId) ?? "Player";
+    const offeredCardsLine = formatJailCardTradeLine(
+      pendingTrade.fromJailCards,
+      "Cards offered",
+    );
+    const requestedCardsLine = formatJailCardTradeLine(
+      pendingTrade.toJailCards,
+      "Cards requested",
+    );
 
     return (
       <div className="rounded-2xl border border-amber-400/30 bg-emerald-950/50 p-5">
@@ -157,20 +191,8 @@ export function GameActionsPanel({
               {state.mortgaged[id] ? " (mortgaged)" : ""}
             </li>
           ))}
-          {pendingTrade.fromJailCards.chance > 0 ||
-          pendingTrade.fromJailCards.community > 0 ? (
-            <li>
-              Jail cards offered: {pendingTrade.fromJailCards.chance} Chance,{" "}
-              {pendingTrade.fromJailCards.community} Chest
-            </li>
-          ) : null}
-          {pendingTrade.toJailCards.chance > 0 ||
-          pendingTrade.toJailCards.community > 0 ? (
-            <li>
-              Jail cards requested: {pendingTrade.toJailCards.chance} Chance,{" "}
-              {pendingTrade.toJailCards.community} Chest
-            </li>
-          ) : null}
+          {offeredCardsLine ? <li>{offeredCardsLine}</li> : null}
+          {requestedCardsLine ? <li>{requestedCardsLine}</li> : null}
           {isRecipient ? (
             <li className="text-amber-200/80">
               Assuming mortgages costs $
@@ -266,8 +288,8 @@ export function GameActionsPanel({
           <div className="mt-4 rounded-lg border border-sky-400/30 bg-sky-950/30 p-3">
             <p className="text-xs font-semibold tracking-wider text-sky-200/80 uppercase">
               {state.pendingCard.deck === "chance"
-                ? "Chance"
-                : "Community Chest"}
+                ? "Wildcard"
+                : "Bailout Fund"}
             </p>
             <p className="mt-2 text-sm text-emerald-50">
               {state.pendingCard.text}
@@ -276,7 +298,7 @@ export function GameActionsPanel({
         ) : null}
 
         <div className="mt-4 flex flex-wrap gap-2">
-          {state.phase === "roll" ? (
+          {state.phase === "roll" && !inJail ? (
             <ActionButton
               label={isActionPending ? "Rolling..." : "Roll dice"}
               disabled={isActionPending}
@@ -285,7 +307,7 @@ export function GameActionsPanel({
             />
           ) : null}
 
-          {state.phase === "jail_decision" ? (
+          {showJailActions ? (
             <>
               <ActionButton
                 label="Roll for doubles"
@@ -300,7 +322,7 @@ export function GameActionsPanel({
               />
               {jailCards?.chance ? (
                 <ActionButton
-                  label="Use Chance jail card"
+                  label="Use Wildcard"
                   variant="secondary"
                   disabled={isActionPending}
                   onClick={() =>
@@ -310,7 +332,7 @@ export function GameActionsPanel({
               ) : null}
               {jailCards?.community ? (
                 <ActionButton
-                  label="Use Chest jail card"
+                  label="Use Bailout Fund card"
                   variant="secondary"
                   disabled={isActionPending}
                   onClick={() =>
@@ -440,134 +462,33 @@ export function GameActionsPanel({
         state.phase === "roll" ||
         state.phase === "debt_decision") &&
       (isMyTurn || isDebtTurn) ? (
+        <PropertyManagementPanel
+          state={state}
+          sessionUserId={sessionUserId}
+          isActionPending={isActionPending}
+          allowBuilding={state.phase !== "debt_decision"}
+          dispatchAction={dispatchAction}
+        />
+      ) : null}
+
+      {(state.phase === "turn_end" || state.phase === "roll") && isMyTurn ? (
         <div className="rounded-2xl border border-emerald-400/20 bg-emerald-950/50 p-5">
-          <h3 className="text-sm font-semibold text-white">Properties</h3>
-          <p className="mt-1 text-xs text-emerald-200/60">
-            Houses: {state.houseSupply} left · Hotels: {state.hotelSupply} left
-          </p>
-
-          {buildableProperties.length > 0 && state.phase !== "debt_decision" ? (
-            <div className="mt-3">
-              <p className="text-xs text-emerald-200/70">
-                Build (+1 house / hotel)
-              </p>
-              <div className="mt-2 flex flex-wrap gap-2">
-                {buildableProperties.map((spaceId) => {
-                  const space = BOARD_SPACES.find(
-                    (entry) => entry.id === spaceId,
-                  );
-                  const level = state.buildings[spaceId] ?? 0;
-                  const meta = getPropertyMeta(spaceId);
-                  return (
-                    <ActionButton
-                      key={`build-${spaceId}`}
-                      label={`${space?.name ?? spaceId} (${level === 5 ? "H" : level}) $${meta?.houseCost ?? "?"}`}
-                      variant="secondary"
-                      disabled={isActionPending}
-                      onClick={() =>
-                        dispatchAction({ type: "build_house", spaceId })
-                      }
-                    />
-                  );
-                })}
-              </div>
-            </div>
-          ) : null}
-
-          {sellableProperties.length > 0 ? (
-            <div className="mt-3">
-              <p className="text-xs text-emerald-200/70">
-                Sell building (half price back)
-              </p>
-              <div className="mt-2 flex flex-wrap gap-2">
-                {sellableProperties.map((spaceId) => {
-                  const space = BOARD_SPACES.find(
-                    (entry) => entry.id === spaceId,
-                  );
-                  const level = state.buildings[spaceId] ?? 0;
-                  return (
-                    <ActionButton
-                      key={`sell-${spaceId}`}
-                      label={`${space?.name ?? spaceId} (${level === 5 ? "hotel" : `${level}h`})`}
-                      variant="secondary"
-                      disabled={isActionPending}
-                      onClick={() =>
-                        dispatchAction({ type: "sell_house", spaceId })
-                      }
-                    />
-                  );
-                })}
-              </div>
-            </div>
-          ) : null}
-
-          {mortgagableProperties.length > 0 ? (
-            <div className="mt-3">
-              <p className="text-xs text-emerald-200/70">
-                Mortgage (50% value)
-              </p>
-              <div className="mt-2 flex flex-wrap gap-2">
-                {mortgagableProperties.map((spaceId) => {
-                  const space = BOARD_SPACES.find(
-                    (entry) => entry.id === spaceId,
-                  );
-                  return (
-                    <ActionButton
-                      key={`mortgage-${spaceId}`}
-                      label={space?.name ?? spaceId}
-                      variant="secondary"
-                      disabled={isActionPending}
-                      onClick={() =>
-                        dispatchAction({ type: "mortgage_property", spaceId })
-                      }
-                    />
-                  );
-                })}
-              </div>
-            </div>
-          ) : null}
-
-          {unmortgagable.length > 0 ? (
-            <div className="mt-3">
-              <p className="text-xs text-emerald-200/70">
-                Unmortgage (+10% interest)
-              </p>
-              <div className="mt-2 flex flex-wrap gap-2">
-                {unmortgagable.map((spaceId) => {
-                  const space = BOARD_SPACES.find(
-                    (entry) => entry.id === spaceId,
-                  );
-                  return (
-                    <ActionButton
-                      key={`unmortgage-${spaceId}`}
-                      label={space?.name ?? spaceId}
-                      variant="secondary"
-                      disabled={isActionPending}
-                      onClick={() =>
-                        dispatchAction({ type: "unmortgage_property", spaceId })
-                      }
-                    />
-                  );
-                })}
-              </div>
-            </div>
-          ) : null}
-
-          <div className="mt-4 border-t border-emerald-400/10 pt-4">
-            {state.phase !== "debt_decision" ? (
-              <>
-                <button
-                  type="button"
-                  onClick={() => setTradeOpen((open) => !open)}
-                  className="text-sm font-medium text-emerald-200 hover:text-white"
-                >
-                  {tradeOpen ? "Hide trade" : "Propose trade"}
-                </button>
-                {tradeOpen ? (
-                  <div className="mt-3 space-y-2">
+          <div>
+            <button
+              type="button"
+              onClick={() => setTradeOpen((open) => !open)}
+              className="text-sm font-medium text-emerald-200 hover:text-white"
+            >
+              {tradeOpen ? "Hide trade" : "Propose trade"}
+            </button>
+            {tradeOpen ? (
+              <div className="mt-3 space-y-2">
                     <select
                       value={tradeTarget}
-                      onChange={(event) => setTradeTarget(event.target.value)}
+                      onChange={(event) => {
+                        setTradeTarget(event.target.value);
+                        setRequestJailCardKeys([]);
+                      }}
                       className="w-full rounded-lg border border-emerald-400/20 bg-emerald-900/40 px-3 py-2 text-sm text-emerald-50"
                     >
                       <option value="">Select player</option>
@@ -665,69 +586,55 @@ export function GameActionsPanel({
                         ))}
                       </div>
                     </div>
-                    {(jailCards?.chance ?? 0) > 0 ||
-                    (jailCards?.community ?? 0) > 0 ? (
-                      <div className="grid grid-cols-2 gap-2">
-                        <label className="text-xs text-emerald-200/70">
-                          Offer Chance cards
-                          <input
-                            type="number"
-                            min={0}
-                            max={jailCards?.chance ?? 0}
-                            value={offerJailChance}
-                            onChange={(event) =>
-                              setOfferJailChance(Number(event.target.value))
-                            }
-                            className="mt-1 w-full rounded border border-emerald-400/20 bg-emerald-900/40 px-2 py-1 text-sm"
-                          />
-                        </label>
-                        <label className="text-xs text-emerald-200/70">
-                          Offer Chest cards
-                          <input
-                            type="number"
-                            min={0}
-                            max={jailCards?.community ?? 0}
-                            value={offerJailCommunity}
-                            onChange={(event) =>
-                              setOfferJailCommunity(Number(event.target.value))
-                            }
-                            className="mt-1 w-full rounded border border-emerald-400/20 bg-emerald-900/40 px-2 py-1 text-sm"
-                          />
-                        </label>
+                    {myHasJailCards ? (
+                      <div>
+                        <p className="text-xs text-emerald-200/70">
+                          Cards you offer
+                        </p>
+                        <JailCardCheckboxList
+                          inventory={myTradableInventory}
+                          prefix="offer"
+                          selectedKeys={validOfferJailCardKeys}
+                          onToggle={(key) => {
+                            setOfferJailCardKeys((prev) => {
+                              const valid = sanitizeJailCardKeys(
+                                prev,
+                                myTradableInventory,
+                                "offer",
+                              );
+                              return valid.includes(key)
+                                ? valid.filter((entry) => entry !== key)
+                                : [...valid, key];
+                            });
+                          }}
+                        />
                       </div>
                     ) : null}
-                    <div className="grid grid-cols-2 gap-2">
-                      <label className="text-xs text-emerald-200/70">
-                        Want Chance cards
-                        <input
-                          type="number"
-                          min={0}
-                          max={
-                            state.jailCards[tradeTarget]?.chance ?? 0
-                          }
-                          value={requestJailChance}
-                          onChange={(event) =>
-                            setRequestJailChance(Number(event.target.value))
-                          }
-                          className="mt-1 w-full rounded border border-emerald-400/20 bg-emerald-900/40 px-2 py-1 text-sm"
+                    {tradeTarget && targetHasJailCards ? (
+                      <div>
+                        <p className="text-xs text-emerald-200/70">
+                          Cards you want from{" "}
+                          {playerNames.get(tradeTarget) ?? "player"}
+                        </p>
+                        <JailCardCheckboxList
+                          inventory={targetTradableInventory}
+                          prefix="request"
+                          selectedKeys={validRequestJailCardKeys}
+                          onToggle={(key) => {
+                            setRequestJailCardKeys((prev) => {
+                              const valid = sanitizeJailCardKeys(
+                                prev,
+                                targetTradableInventory,
+                                "request",
+                              );
+                              return valid.includes(key)
+                                ? valid.filter((entry) => entry !== key)
+                                : [...valid, key];
+                            });
+                          }}
                         />
-                      </label>
-                      <label className="text-xs text-emerald-200/70">
-                        Want Chest cards
-                        <input
-                          type="number"
-                          min={0}
-                          max={
-                            state.jailCards[tradeTarget]?.community ?? 0
-                          }
-                          value={requestJailCommunity}
-                          onChange={(event) =>
-                            setRequestJailCommunity(Number(event.target.value))
-                          }
-                          className="mt-1 w-full rounded border border-emerald-400/20 bg-emerald-900/40 px-2 py-1 text-sm"
-                        />
-                      </label>
-                    </div>
+                      </div>
+                    ) : null}
                     {mortgageAssumeCost(requestProperties) > 0 ? (
                       <p className="text-xs text-amber-200/80">
                         You would pay $
@@ -746,25 +653,185 @@ export function GameActionsPanel({
                           requestCash,
                           offerProperties,
                           requestProperties,
-                          offerJailCards: {
-                            chance: offerJailChance,
-                            community: offerJailCommunity,
-                          },
-                          requestJailCards: {
-                            chance: requestJailChance,
-                            community: requestJailCommunity,
-                          },
+                          offerJailCards: jailCardsToCountsFromInventory(
+                            offerJailCardKeys,
+                            myTradableInventory,
+                            "offer",
+                          ),
+                          requestJailCards: jailCardsToCountsFromInventory(
+                            requestJailCardKeys,
+                            targetTradableInventory,
+                            "request",
+                          ),
                         });
                         setTradeOpen(false);
+                        setOfferJailCardKeys([]);
+                        setRequestJailCardKeys([]);
                       }}
                     />
                   </div>
                 ) : null}
-              </>
-            ) : null}
           </div>
         </div>
       ) : null}
+    </div>
+  );
+}
+
+function jailCardInventoryForTrade(
+  inventory: JailCardInventory | undefined,
+  counts: { chance: number; community: number },
+): JailCardInventory | undefined {
+  if (counts.chance === 0 && counts.community === 0) {
+    return undefined;
+  }
+
+  const inv = inventory ?? { chance: [], community: [] };
+
+  return {
+    chance: inv.chance.slice(-counts.chance),
+    community: inv.community.slice(-counts.community),
+  };
+}
+
+function formatJailCardTradeLine(
+  counts: { chance: number; community: number },
+  prefix: string,
+): string | null {
+  const parts: string[] = [];
+
+  if (counts.chance > 0) {
+    parts.push(
+      `${counts.chance} Wildcard${counts.chance === 1 ? "" : "s"}`,
+    );
+  }
+
+  if (counts.community > 0) {
+    parts.push(
+      `${counts.community} Bailout Fund card${counts.community === 1 ? "" : "s"}`,
+    );
+  }
+
+  if (parts.length === 0) {
+    return null;
+  }
+
+  return `${prefix}: ${parts.join(", ")}`;
+}
+
+function jailCardKey(prefix: string, deck: CardDeck, slot: number) {
+  return `${prefix}:${deck}:${slot}`;
+}
+
+function sanitizeJailCardKeys(
+  keys: string[],
+  inventory: JailCardInventory | undefined,
+  prefix: string,
+): string[] {
+  if (!inventory) {
+    return [];
+  }
+
+  return keys.filter((key) => {
+    if (!key.startsWith(`${prefix}:`)) {
+      return false;
+    }
+
+    const parts = key.split(":");
+    const deck = parts[1];
+    const slot = Number(parts[2]);
+
+    if (deck !== "chance" && deck !== "community") {
+      return false;
+    }
+
+    if (!Number.isInteger(slot) || slot < 0) {
+      return false;
+    }
+
+    return slot < (inventory[deck] ?? []).length;
+  });
+}
+
+function countJailCardsByDeck(keys: string[], deck: CardDeck): number {
+  return keys.filter((key) => key.includes(`:${deck}:`)).length;
+}
+
+function jailCardsToCountsFromInventory(
+  keys: string[],
+  inventory: JailCardInventory | undefined,
+  prefix: string,
+) {
+  const validKeys = sanitizeJailCardKeys(keys, inventory, prefix);
+  return {
+    chance: countJailCardsByDeck(validKeys, "chance"),
+    community: countJailCardsByDeck(validKeys, "community"),
+  };
+}
+
+function jailCardLabel(deck: CardDeck, cardIndex: number, slot: number) {
+  const definition = DECK_DEFINITIONS[deck][cardIndex];
+  const deckLabel = DECK_LABELS[deck];
+
+  if (definition?.effect.type === "get_out_of_jail_free") {
+    return `${deckLabel} — Get out of Audit free`;
+  }
+
+  return `${deckLabel} card ${slot + 1}`;
+}
+
+function JailCardCheckboxList({
+  inventory,
+  prefix,
+  selectedKeys,
+  onToggle,
+}: {
+  inventory: JailCardInventory | undefined;
+  prefix: string;
+  selectedKeys: string[];
+  onToggle: (key: string) => void;
+}) {
+  if (!inventory) {
+    return null;
+  }
+
+  const decks: CardDeck[] = ["chance", "community"];
+
+  return (
+    <div className="mt-1 max-h-28 space-y-2 overflow-y-auto">
+      {decks.map((deck) => {
+        const slots = inventory[deck] ?? [];
+        if (!slots.length) {
+          return null;
+        }
+
+        return (
+          <div key={`${prefix}-${deck}`}>
+            <p className="text-[0.65rem] font-semibold tracking-wide text-emerald-300/70 uppercase">
+              {DECK_LABELS[deck]}
+            </p>
+            <div className="mt-0.5 space-y-1">
+              {slots.map((cardIndex, slot) => {
+                const key = jailCardKey(prefix, deck, slot);
+                return (
+                  <label
+                    key={key}
+                    className="flex items-start gap-2 text-xs text-emerald-100"
+                  >
+                    <input
+                      type="checkbox"
+                      className="mt-0.5"
+                      checked={selectedKeys.includes(key)}
+                      onChange={() => onToggle(key)}
+                    />
+                    <span>{jailCardLabel(deck, cardIndex, slot)}</span>
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 }

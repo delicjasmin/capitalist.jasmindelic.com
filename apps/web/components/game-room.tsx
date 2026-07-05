@@ -99,14 +99,26 @@ export function GameRoom({ gameId }: GameRoomProps) {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
   const { data: session } = authClient.useSession();
-  const [error, setError] = useState<string | null>(null);
-  const [fallbackActionPending, setFallbackActionPending] = useState(false);
-  const socketConnectedRef = useRef(false);
   const {
     notifications,
     push: pushNotification,
     dismiss: dismissNotification,
   } = useNotifications();
+
+  const showError = useCallback(
+    (message: string) => {
+      pushNotification({
+        type: "error",
+        title: "Action failed",
+        message,
+        durationMs: 6000,
+      });
+    },
+    [pushNotification],
+  );
+
+  const [fallbackActionPending, setFallbackActionPending] = useState(false);
+  const socketConnectedRef = useRef(false);
 
   const gameQuery = useQuery({
     ...trpc.game.get.queryOptions({ gameId }),
@@ -221,20 +233,18 @@ export function GameRoom({ gameId }: GameRoomProps) {
   const setReady = useMutation(
     trpc.game.setReady.mutationOptions({
       onSuccess: async () => {
-        setError(null);
         await invalidateGame();
       },
-      onError: (err) => setError(err.message),
+      onError: (err) => showError(err.message),
     }),
   );
 
   const startGame = useMutation(
     trpc.game.start.mutationOptions({
       onSuccess: async () => {
-        setError(null);
         await invalidateGame();
       },
-      onError: (err) => setError(err.message),
+      onError: (err) => showError(err.message),
     }),
   );
 
@@ -247,10 +257,9 @@ export function GameRoom({ gameId }: GameRoomProps) {
         setFallbackActionPending(false);
       },
       onSuccess: async () => {
-        setError(null);
         await invalidateGame();
       },
-      onError: (err) => setError(err.message),
+      onError: (err) => showError(err.message),
     }),
   );
 
@@ -258,16 +267,15 @@ export function GameRoom({ gameId }: GameRoomProps) {
     async (action: GameAction) => {
       if (connected) {
         try {
-          setError(null);
           await emitAction(action);
         } catch (err) {
-          setError(err instanceof Error ? err.message : "Action failed");
+          showError(err instanceof Error ? err.message : "Action failed");
         }
         return;
       }
       performAction.mutate({ gameId, action });
     },
-    [connected, emitAction, gameId, performAction],
+    [connected, emitAction, gameId, performAction, showError],
   );
 
   const isActionPending = connected
@@ -699,7 +707,6 @@ export function GameRoom({ gameId }: GameRoomProps) {
           </AnimatePresence>
         ) : null}
 
-        {error ? <p className="text-sm text-red-300">{error}</p> : null}
 
         {/* Legacy robbery toast (full-width banner style) */}
         <AnimatePresence>

@@ -125,7 +125,7 @@ function handleRollDice(state: GameState, actorId: string): ActionResult {
   const inJail = isInJail(state, actorId);
 
   if (inJail) {
-    if (state.phase !== "jail_decision") {
+    if (state.phase !== "jail_decision" && state.phase !== "roll") {
       return failure("You must resolve jail first");
     }
 
@@ -173,7 +173,10 @@ function handleRollDice(state: GameState, actorId: string): ActionResult {
 }
 
 function handlePayJailFine(state: GameState, actorId: string): ActionResult {
-  if (state.phase !== "jail_decision" || !isInJail(state, actorId)) {
+  if (
+    (state.phase !== "jail_decision" && state.phase !== "roll") ||
+    !isInJail(state, actorId)
+  ) {
     return failure("You are not in jail");
   }
 
@@ -194,7 +197,10 @@ function handleUseJailCard(
   actorId: string,
   deck: "chance" | "community",
 ): ActionResult {
-  if (state.phase !== "jail_decision" || !isInJail(state, actorId)) {
+  if (
+    (state.phase !== "jail_decision" && state.phase !== "roll") ||
+    !isInJail(state, actorId)
+  ) {
     return failure("You are not in jail");
   }
 
@@ -509,7 +515,15 @@ function handlePassRaceBet(state: GameState, actorId: string): ActionResult {
 }
 
 function handleAdvanceGoRace(state: GameState, actorId: string): ActionResult {
+  if (state.phase === "go_race") {
+    return success(state);
+  }
+
   if (state.phase !== "go_race_betting") {
+    if (!state.goRace) {
+      return success(state);
+    }
+
     return failure("GO race betting is not active");
   }
 
@@ -523,6 +537,10 @@ function handleAdvanceGoRace(state: GameState, actorId: string): ActionResult {
 
 function handleFinishGoRace(state: GameState, actorId: string): ActionResult {
   if (state.phase !== "go_race") {
+    if (!state.goRace) {
+      return success(state);
+    }
+
     return failure("GO race is not running");
   }
 

@@ -281,7 +281,7 @@ export function returnJailCardToDeck(
   const cards = state.jailCards[playerId];
 
   if (!cards || cards[deck] < 1) {
-    throw new Error("You do not have that jail card");
+    throw new Error("You do not have that audit card");
   }
 
   const inventory = state.jailCardInventory[playerId] ?? {

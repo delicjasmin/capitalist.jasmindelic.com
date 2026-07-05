@@ -3,9 +3,9 @@ import { declareBankruptcy } from "./bankruptcy";
 import { canMortgage, canSellHouse } from "./buildings";
 import { transferDebtPayment } from "./free-parking";
 import { resolveGameEnd, isGameFinished } from "./game-end";
-import { releaseFromJail } from "./jail";
+import { isInJail, releaseFromJail } from "./jail";
 import { transferCash } from "./rent";
-import { cloneState } from "./state";
+import { cloneState, getCurrentPlayer } from "./state";
 
 export function getDebtActor(state: GameState): string | null {
   return state.pendingDebtQueue[0]?.debtorId ?? null;
@@ -220,6 +220,11 @@ export function maybeGrantExtraRoll(
   ];
 
   if (blockingPhases.includes(state.phase)) {
+    return state;
+  }
+
+  const currentPlayer = getCurrentPlayer(state);
+  if (isInJail(state, currentPlayer.playerId)) {
     return state;
   }
 

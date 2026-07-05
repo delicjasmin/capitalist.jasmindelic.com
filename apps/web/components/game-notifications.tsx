@@ -1,10 +1,22 @@
 "use client";
 
 import { AnimatePresence, motion } from "framer-motion";
-import { AlertTriangle, ArrowRightLeft, CheckCircle2, Skull } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowRightLeft,
+  CheckCircle2,
+  Skull,
+  XCircle,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-export type NotificationType = "success" | "trade_offer" | "robbery" | "warning";
+
+export type NotificationType =
+  | "success"
+  | "trade_offer"
+  | "robbery"
+  | "warning"
+  | "error";
 
 export interface Notification {
   id: string;
@@ -46,6 +58,12 @@ const TYPE_STYLES: Record<
     border: "#fb923c",
     icon: <AlertTriangle className="h-5 w-5 text-orange-400" />,
     titleColor: "#fdba74",
+  },
+  error: {
+    bg: "rgba(127,29,29,0.95)",
+    border: "#f87171",
+    icon: <XCircle className="h-5 w-5 text-red-400" />,
+    titleColor: "#fca5a5",
   },
 };
 

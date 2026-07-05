@@ -1,6 +1,7 @@
 import type { GameState, PendingDebt, PendingRent, TradeOffer, TurnPhase } from "@repo/types";
 import { EMPTY_JAIL_CARD_COUNTS } from "@repo/types";
 import { releaseBankruptPlayerAssets } from "./bankruptcy";
+import { isInJail } from "./jail";
 import { cloneState } from "./state";
 
 export function getActivePlayers(state: GameState) {
@@ -97,6 +98,15 @@ export function normalizeGameState(state: GameState): GameState {
       }
     : null;
 
+  const normalizedPhase = normalizePhase(state.phase as TurnPhase | "rent_decision");
+  const currentPlayer = state.players[state.currentTurnIndex];
+  const phase =
+    currentPlayer &&
+    isInJail(state, currentPlayer.playerId) &&
+    normalizedPhase === "roll"
+      ? "jail_decision"
+      : normalizedPhase;
+
   return {
     ...state,
     ownership: state.ownership ?? {},
@@ -120,6 +130,6 @@ export function normalizeGameState(state: GameState): GameState {
     lastEvent: state.lastEvent ?? null,
     consecutiveDoubles: state.consecutiveDoubles ?? 0,
     winnerId: state.winnerId ?? null,
-    phase: normalizePhase(state.phase as TurnPhase | "rent_decision"),
+    phase,
   };
 }

@@ -12,6 +12,7 @@
     "@repo/auth": "workspace:*",
     "@repo/database": "workspace:*",
     "@repo/game-server": "workspace:*",
+    "@repo/engine": "workspace:*",
     "@repo/shared": "workspace:*",
     "@repo/trpc": "workspace:*",
     "@repo/types": "workspace:*",

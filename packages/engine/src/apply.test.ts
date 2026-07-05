@@ -7,6 +7,7 @@ import {
 } from "@repo/shared";
 import type { GameState } from "@repo/types";
 import { applyAction, createInitialState } from "./apply";
+import { normalizeGameState } from "./game-end";
 import { getAuctionOrder } from "./auction";
 import { resolveStaleGoRace, pickRaceWinner } from "./go-race";
 import { computeRent } from "./rent";
@@ -540,6 +541,39 @@ describe("applyAction", () => {
     expect(pass.state.ownership["mediterranean-avenue"]).toBeUndefined();
   });
 
+  it("does not grant an extra roll after landing on go_to_jail with doubles", () => {
+    let state = createInitialState(["p1", "p2"]);
+    state = {
+      ...state,
+      phase: "roll",
+      players: players(state).map((player, index) =>
+        index === 0 ? { ...player, position: 24 } : player,
+      ),
+    };
+
+    vi.spyOn(movement, "rollDice").mockReturnValue([3, 3]);
+
+    const roll = applyAction(state, { type: "roll_dice" }, "p1");
+    expect(roll.ok).toBe(true);
+    if (!roll.ok) return;
+
+    expect(roll.state.jail["p1"]).toBeDefined();
+    expect(roll.state.phase).toBe("turn_end");
+  });
+
+  it("repairs roll phase when the current player is jailed", () => {
+    const state = normalizeGameState({
+      ...createInitialState(["p1", "p2"]),
+      phase: "roll",
+      jail: { p1: { turns: 0 } },
+      players: players(createInitialState(["p1", "p2"])).map((player, index) =>
+        index === 0 ? { ...player, position: 10 } : player,
+      ),
+    });
+
+    expect(state.phase).toBe("jail_decision");
+  });
+
   it("uses debt_decision for jail fine when short on cash", () => {
     let state = createInitialState(["p1", "p2"]);
     state = {
@@ -702,6 +736,12 @@ describe("applyAction", () => {
     );
     expect(finish.state.lastEvent?.type).toBe("go_race_finished");
     expect(finish.state.eventSeq).toBe(2);
+
+    const again = applyAction(finish.state, { type: "finish_go_race" }, "p2");
+    expect(again.ok).toBe(true);
+    if (!again.ok) return;
+
+    expect(again.state).toEqual(finish.state);
   });
 
   it("derives a different winner for each new race instance", () => {
