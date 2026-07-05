@@ -322,7 +322,34 @@ describe("applyAction", () => {
     if (!roll.ok) return;
 
     expect(roll.state.pendingCard?.deck).toBe("community");
+    expect(roll.state.pendingCard?.playerId).toBe("p1");
     expect(roll.state.phase).toBe("card_decision");
+  });
+
+  it("draws a wildcard when landing on one and only the drawer can acknowledge", () => {
+    vi.spyOn(movement, "rollDice").mockReturnValue([7, 0]);
+
+    let state = createInitialState(["p1", "p2"]);
+    state = {
+      ...state,
+      players: players(state).map((player, index) =>
+        index === 0 ? { ...player, position: 0 } : player,
+      ),
+    };
+
+    const roll = applyAction(state, { type: "roll_dice" }, "p1");
+    expect(roll.ok).toBe(true);
+    if (!roll.ok) return;
+
+    expect(roll.state.pendingCard?.deck).toBe("chance");
+    expect(roll.state.pendingCard?.playerId).toBe("p1");
+    expect(roll.state.phase).toBe("card_decision");
+
+    const blocked = applyAction(roll.state, { type: "acknowledge_card" }, "p2");
+    expect(blocked.ok).toBe(false);
+
+    const ack = applyAction(roll.state, { type: "acknowledge_card" }, "p1");
+    expect(ack.ok).toBe(true);
   });
 
   it("sends player to jail on three consecutive doubles", () => {
@@ -512,6 +539,7 @@ describe("applyAction", () => {
         deck: "community",
         cardId: "cc-7",
         text: "Grand Opera opening",
+        playerId: "p1",
       },
       resumePhase: "card_decision",
       pendingDebtQueue: [

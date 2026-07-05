@@ -328,9 +328,12 @@ function handleAcknowledgeCard(state: GameState, actorId: string): ActionResult 
     return failure("No card to acknowledge");
   }
 
-  const actorError = assertCurrentActor(state, actorId);
-  if (actorError) {
-    return actorError;
+  const cardActorId =
+    state.pendingCard.playerId ??
+    state.players[state.currentTurnIndex]?.playerId;
+
+  if (!cardActorId || cardActorId !== actorId) {
+    return failure("Not your card to resolve");
   }
 
   let next = acknowledgeCard(state);

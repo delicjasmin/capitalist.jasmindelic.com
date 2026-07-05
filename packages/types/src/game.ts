@@ -86,6 +86,8 @@ export interface ResolvedCard {
   deck: "chance" | "community";
   cardId: string;
   text: string;
+  /** Player who drew the card; omitted in older saved games. */
+  playerId?: string;
 }
 
 export interface JailState {

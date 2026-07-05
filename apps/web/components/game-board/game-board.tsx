@@ -1,5 +1,6 @@
 import { BOARD_SPACES } from "@repo/shared";
 import type { GameState } from "@repo/types";
+import { TurnEventDisplay } from "../turn-event-display";
 import { BoardTile } from "./board-tile";
 import { getPlayerColor, getSpaceGridPosition } from "./board-layout";
 import { DiceDisplay } from "./dice-display";
@@ -13,6 +14,7 @@ interface GameBoardProps {
   lastDiceRoll: [number, number] | null;
   diceRolling?: boolean;
   currentTurnName?: string | null;
+  sessionUserId?: string;
 }
 
 function CapitalistWordmark() {
@@ -48,6 +50,7 @@ export function GameBoard({
   lastDiceRoll,
   diceRolling,
   currentTurnName,
+  sessionUserId,
 }: GameBoardProps) {
   const ownerColors = new Map<string, string>();
 
@@ -104,6 +107,15 @@ export function GameBoard({
 
         {/* Board center */}
         <div className="bg-dot-grid border-ink bg-paper-dim col-start-2 col-end-11 row-start-2 row-end-11 flex flex-col items-center justify-center gap-3 rounded-xl border-2 p-3 text-center sm:gap-4 sm:p-4">
+          <div className="hidden w-full justify-center sm:flex">
+            <TurnEventDisplay
+              state={state}
+              playerNames={playerNames}
+              sessionUserId={sessionUserId}
+              variant="board"
+            />
+          </div>
+
           <CapitalistWordmark />
 
           <p

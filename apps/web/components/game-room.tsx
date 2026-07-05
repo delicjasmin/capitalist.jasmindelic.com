@@ -17,6 +17,7 @@ import { getPlayerColor } from "./game-board/board-layout";
 import { GameBoard } from "./game-board/game-board";
 import { PlayerPawn } from "./game-board/player-pawn";
 import { GameNotifications, useNotifications } from "./game-notifications";
+import { TurnEventDisplay } from "./turn-event-display";
 import { GoRaceOverlay } from "./go-race-overlay";
 
 interface GameRoomProps {
@@ -145,7 +146,17 @@ export function GameRoom({ gameId }: GameRoomProps) {
 
   // Track trade offers to fire notification
   const prevTradeRef = useRef<string | null>(null);
-  const prevPhaseRef = useRef<string | null>(null);
+  const prevOwnershipRef = useRef<Record<string, string>>({});
+  const ownershipSyncedRef = useRef(false);
+
+  useEffect(() => {
+    if (!gameState || ownershipSyncedRef.current) {
+      return;
+    }
+
+    ownershipSyncedRef.current = true;
+    prevOwnershipRef.current = { ...gameState.ownership };
+  }, [gameState]);
 
   useEffect(() => {
     if (gameState?.phase === "go_race_betting" && gameState.goRace) {
@@ -180,28 +191,36 @@ export function GameRoom({ gameId }: GameRoomProps) {
     prevTradeRef.current = toId;
   }, [gameState?.pendingTrade, session?.user?.id, pushNotification]);
 
-  // Success notification on property purchase / auction win
+  // Success notification when this player acquires a property (buy, auction, or trade)
   useEffect(() => {
-    const cur = gameState?.phase ?? null;
-    const prev = prevPhaseRef.current;
-    if (
-      (prev === "buy_decision" && cur === "turn_end") ||
-      (prev === "auction" && cur === "turn_end")
-    ) {
+    if (!gameState || !session?.user?.id) {
+      return;
+    }
+
+    const userId = session.user.id;
+    const prevOwnership = prevOwnershipRef.current;
+    const acquiredSpace = Object.entries(gameState.ownership).find(
+      ([spaceId, ownerId]) =>
+        ownerId === userId && prevOwnership[spaceId] !== userId,
+    );
+
+    if (acquiredSpace) {
       pushNotification({
         type: "success",
         title: "Property acquired!",
         durationMs: 3000,
       });
     }
-    prevPhaseRef.current = cur;
-  }, [gameState?.phase, pushNotification]);
 
-  // Robbery notification
+    prevOwnershipRef.current = { ...gameState.ownership };
+  }, [gameState, session?.user?.id, pushNotification]);
+
+  // Personal robbery notification — generic banner still shows for everyone
   useEffect(() => {
     if (
       activeEvent?.type !== "free_parking_robbery" ||
       !activeEvent.amount ||
+      activeEvent.playerId !== session?.user?.id ||
       activeEvent.seq <= robberyNotifiedSeqRef.current
     ) {
       return;
@@ -214,7 +233,7 @@ export function GameRoom({ gameId }: GameRoomProps) {
       message: `A thief stole $${activeEvent.amount} — gone for good.`,
       durationMs: 5000,
     });
-  }, [activeEvent, pushNotification]);
+  }, [activeEvent, pushNotification, session?.user?.id]);
 
   const socketEnabled =
     gameStatus === "WAITING" || gameStatus === "IN_PROGRESS";
@@ -384,11 +403,19 @@ export function GameRoom({ gameId }: GameRoomProps) {
               <p className="text-xs tracking-wider text-emerald-300/70 uppercase">
                 Turn {state.turnNumber}
               </p>
-              <p className="text-sm font-medium text-emerald-50">
-                {phaseLabels[state.phase]}
-              </p>
+              <div className="hidden sm:block">
+                <p className="text-sm font-medium text-emerald-50">
+                  {phaseLabels[state.phase]}
+                </p>
+              </div>
+              <TurnEventDisplay
+                state={state}
+                playerNames={playerNameById}
+                sessionUserId={session.user.id}
+                variant="compact"
+              />
               {state.lastDiceRoll ? (
-                <p className="text-xs text-emerald-200/60">
+                <p className="mt-1 text-xs text-emerald-200/60">
                   Last roll: {state.lastDiceRoll[0]} + {state.lastDiceRoll[1]}
                 </p>
               ) : null}
@@ -544,6 +571,7 @@ export function GameRoom({ gameId }: GameRoomProps) {
                       ? playerNameById.get(currentTurnPlayerId)
                       : null
                   }
+                  sessionUserId={session.user.id}
                 />
               </LayoutGroup>
               {state.phase === "go_race_betting" ||

@@ -8,6 +8,7 @@ import {
 import type { GameAction, GameState, JailCardInventory } from "@repo/types";
 import { EMPTY_JAIL_CARD_COUNTS } from "@repo/types";
 import { canRaiseCashForDebt } from "@repo/engine/debt";
+import { canResolvePendingCard, describeTurnEvent } from "@/lib/turn-event";
 import { useState } from "react";
 import { DiceIcon } from "./game-board/board-icons";
 import { PropertyManagementPanel } from "./property-management";
@@ -80,7 +81,12 @@ export function GameActionsPanel({
     state.auction?.activeBidderId === sessionUserId;
   const isDebtTurn =
     state.phase === "debt_decision" && pendingDebt?.debtorId === sessionUserId;
-  const canAct = isMyTurn || isAuctionTurn || isDebtTurn;
+  const isCardTurn = canResolvePendingCard(state, sessionUserId);
+  const canAct =
+    isCardTurn ||
+    (isMyTurn && state.phase !== "card_decision") ||
+    isAuctionTurn ||
+    isDebtTurn;
   const myProperties = Object.entries(state.ownership)
     .filter(([, ownerId]) => ownerId === sessionUserId)
     .map(([spaceId]) => spaceId)
@@ -260,17 +266,18 @@ export function GameActionsPanel({
     );
   }
 
-  if (!canAct && state.phase !== "card_decision" && !pendingTrade) {
-    const waitingId =
-      state.phase === "debt_decision"
-        ? pendingDebt?.debtorId
-        : state.phase === "auction"
-          ? state.auction?.activeBidderId
-          : state.players[state.currentTurnIndex]?.playerId;
+  if (!canAct && !pendingTrade) {
+    const event = describeTurnEvent(state, playerNames, sessionUserId);
 
     return (
       <p className="rounded-2xl border border-emerald-400/10 bg-emerald-950/30 px-4 py-3 text-sm text-emerald-200/70">
-        Waiting for {playerNames.get(waitingId ?? "") ?? "another player"}...
+        {event.headline}
+        {event.detail ? (
+          <>
+            <br />
+            <span className="text-emerald-200/50">{event.detail}</span>
+          </>
+        ) : null}
       </p>
     );
   }
@@ -279,13 +286,17 @@ export function GameActionsPanel({
     <div className="space-y-4">
       <div className="rounded-2xl border border-emerald-400/20 bg-emerald-950/50 p-5">
         <h2 className="text-lg font-semibold text-white">
-          {isDebtTurn && !isMyTurn ? "Resolve your debt" : "Your turn"}
+          {isDebtTurn && !isMyTurn
+            ? "Resolve your debt"
+            : isCardTurn
+              ? "Resolve your card"
+              : "Your turn"}
         </h2>
         <p className="mt-1 text-sm text-emerald-200/70">
-          {phaseLabels[state.phase]}
+          {isCardTurn ? phaseLabels.card_decision : phaseLabels[state.phase]}
         </p>
 
-        {state.pendingCard ? (
+        {state.pendingCard && isCardTurn ? (
           <div className="mt-4 rounded-lg border border-sky-400/30 bg-sky-950/30 p-3">
             <p className="text-xs font-semibold tracking-wider text-sky-200/80 uppercase">
               {state.pendingCard.deck === "chance"
@@ -448,7 +459,7 @@ export function GameActionsPanel({
             </>
           ) : null}
 
-          {state.phase === "card_decision" ? (
+          {isCardTurn ? (
             <ActionButton
               label="Continue"
               disabled={isActionPending}

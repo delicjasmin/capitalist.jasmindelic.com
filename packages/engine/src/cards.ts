@@ -356,6 +356,7 @@ export function drawAndApplyCard(
     deck,
     cardId: card.id,
     text: card.text,
+    playerId,
   };
 
   if (next.phase !== "debt_decision") {

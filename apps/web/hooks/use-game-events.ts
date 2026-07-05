@@ -32,9 +32,10 @@ export function useGameEvents(
   const prevPendingSpaceRef = useRef<string | null>(null);
   const prevFreeParkingPotRef = useRef<number | null>(null);
   const prevPendingTradeRef = useRef<string | null>(null); // toPlayerId of trade
+  const prevOwnershipRef = useRef<Record<string, string>>({});
+  const ownershipSyncedRef = useRef(false);
   const prevWinnerRef = useRef<string | null>(null);
   const prevBankruptRef = useRef<boolean>(false);
-  const prevPhaseRef = useRef<string | null>(null);
 
   const eventSeq = state?.eventSeq ?? 0;
   const lastEvent = state?.lastEvent ?? null;
@@ -47,6 +48,8 @@ export function useGameEvents(
 
     syncedInitialSeqRef.current = true;
     seenEventSeqRef.current = state.eventSeq;
+    ownershipSyncedRef.current = true;
+    prevOwnershipRef.current = { ...state.ownership };
   }, [state]);
 
   // React to new server events by seq — ignore lastEvent object reference churn.
@@ -111,19 +114,24 @@ export function useGameEvents(
     prevPendingTradeRef.current = toId;
   }, [state?.pendingTrade, sessionUserId]);
 
-  // Success sound — property purchased (phase transitions from buy_decision → turn_end or auction → turn_end)
+  // Success sound — this player acquired a property
   useEffect(() => {
-    const cur = state?.phase ?? null;
-    const prev = prevPhaseRef.current;
-    if (
-      prev === "buy_decision" && cur === "turn_end" ||
-      prev === "auction" && cur === "turn_end" ||
-      prev === "card_decision" && cur === "turn_end"
-    ) {
+    if (!sessionUserId || !state) {
+      return;
+    }
+
+    const prevOwnership = prevOwnershipRef.current;
+    const acquired = Object.entries(state.ownership).some(
+      ([spaceId, ownerId]) =>
+        ownerId === sessionUserId && prevOwnership[spaceId] !== sessionUserId,
+    );
+
+    if (acquired) {
       playSuccessSound();
     }
-    prevPhaseRef.current = cur;
-  }, [state?.phase]);
+
+    prevOwnershipRef.current = { ...state.ownership };
+  }, [state, sessionUserId]);
 
   // Win/Lose sound
   useEffect(() => {
