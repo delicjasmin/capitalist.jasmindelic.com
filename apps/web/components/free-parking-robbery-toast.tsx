@@ -28,7 +28,7 @@ export function FreeParkingRobberyToast({
         style={{ boxShadow: "0 4px 32px rgba(153,27,27,0.5)" }}
       >
         <p className="text-xs font-semibold tracking-[0.2em] text-red-200/80 uppercase">
-          Free Parking
+          The Vault
         </p>
         <p className="mt-2 text-lg font-bold text-white">
           💀 A thief stole{" "}

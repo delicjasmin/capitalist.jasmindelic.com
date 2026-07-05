@@ -1,5 +1,6 @@
 import { GameLobby } from "../components/game-lobby";
 import { GoogleSignIn } from "../components/google-sign-in";
+import Link from "next/link";
 
 export default function Home() {
   return (
@@ -17,8 +18,8 @@ export default function Home() {
         </h1>
 
         <p className="mt-6 max-w-lg text-lg leading-relaxed text-emerald-100/90">
-          Buy properties, collect rent, and bankrupt your rivals. The classic
-          property-trading game, reimagined for the web.
+          Buy properties, collect rent, and bankrupt your rivals. An original
+          property-trading board game for the web.
         </p>
 
         <div className="mt-10 flex flex-wrap items-center justify-center gap-3">
@@ -39,7 +40,19 @@ export default function Home() {
       </main>
 
       <footer className="relative z-10 shrink-0 px-6 pb-6 pt-4 text-center text-xs text-emerald-300/50">
-        Not affiliated with Hasbro or Monopoly.
+        <p>
+          <Link href="/rules" className="hover:text-emerald-200">
+            Rules
+          </Link>
+          <span className="mx-2">·</span>
+          <Link href="/terms" className="hover:text-emerald-200">
+            Terms
+          </Link>
+        </p>
+        <p className="mt-2">
+          Not affiliated with Hasbro or any trademarked property-trading board
+          game.
+        </p>
       </footer>
     </div>
   );

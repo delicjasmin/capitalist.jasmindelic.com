@@ -195,10 +195,6 @@ export function processDebtQueueHead(state: GameState): GameState {
     return resumeAfterDebt(next);
   }
 
-  if (!canRaiseCashForDebt(state, debt.debtorId)) {
-    return resolveBankruptcyForUnpayableDebt(state);
-  }
-
   const next = cloneState(state);
   next.phase = "debt_decision";
   return next;

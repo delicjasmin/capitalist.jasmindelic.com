@@ -655,7 +655,36 @@ describe("applyAction", () => {
     });
   });
 
-  it("robs 10% of cash on Free Parking when the robbery roll hits", () => {
+  it("bankrupts on jail fine debt when player has no assets to sell", () => {
+    let state = createInitialState(["p1", "p2"]);
+    state = {
+      ...state,
+      phase: "debt_decision",
+      jail: { p1: { turns: 0 } },
+      pendingDebtQueue: [
+        {
+          debtorId: "p1",
+          creditorId: null,
+          amount: JAIL_FINE,
+          reason: "jail",
+        },
+      ],
+      resumePhase: "roll",
+      players: players(state).map((player, index) =>
+        index === 0 ? { ...player, position: 10, cash: 10 } : player,
+      ),
+    };
+
+    const pay = applyAction(state, { type: "pay_debt" }, "p1");
+    expect(pay.ok).toBe(true);
+    if (!pay.ok) return;
+
+    expect(pay.state.players[0]?.bankrupt).toBe(true);
+    expect(pay.state.winnerId).toBe("p2");
+    expect(pay.state.phase).toBe("finished");
+  });
+
+  it("robs 10% of cash on The Vault when the robbery roll hits", () => {
     vi.spyOn(Math, "random").mockReturnValue(0);
     vi.spyOn(movement, "rollDice").mockReturnValue([1, 0]);
 
@@ -683,7 +712,7 @@ describe("applyAction", () => {
     expect(roll.state.phase).toBe("turn_end");
   });
 
-  it("collects the Free Parking pot when the robbery roll misses", () => {
+  it("collects The Vault pot when the robbery roll misses", () => {
     vi.spyOn(Math, "random").mockReturnValue(0.9);
     vi.spyOn(movement, "rollDice").mockReturnValue([1, 0]);
 

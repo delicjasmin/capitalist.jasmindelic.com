@@ -9,7 +9,7 @@ import type { GameAction, GameState, JailCardInventory } from "@repo/types";
 import { EMPTY_JAIL_CARD_COUNTS } from "@repo/types";
 import { canRaiseCashForDebt } from "@repo/engine/debt";
 import { canResolvePendingCard, describeTurnEvent } from "@/lib/turn-event";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { DiceIcon } from "./game-board/board-icons";
 import { PropertyManagementPanel } from "./property-management";
 
@@ -67,6 +67,34 @@ export function GameActionsPanel({
   const [offerJailCardKeys, setOfferJailCardKeys] = useState<string[]>([]);
   const [requestJailCardKeys, setRequestJailCardKeys] = useState<string[]>([]);
   const [bidAmount, setBidAmount] = useState(1);
+  const prevPendingTrade = useRef(state.pendingTrade);
+
+  function resetTradeForm() {
+    setOfferProperties([]);
+    setRequestProperties([]);
+    setOfferCash(0);
+    setRequestCash(0);
+    setOfferJailCardKeys([]);
+    setRequestJailCardKeys([]);
+  }
+
+  useEffect(() => {
+    setOfferProperties((prev) =>
+      prev.filter((id) => state.ownership[id] === sessionUserId),
+    );
+    setRequestProperties((prev) =>
+      tradeTarget
+        ? prev.filter((id) => state.ownership[id] === tradeTarget)
+        : [],
+    );
+  }, [state.ownership, sessionUserId, tradeTarget]);
+
+  useEffect(() => {
+    if (prevPendingTrade.current && !state.pendingTrade) {
+      resetTradeForm();
+    }
+    prevPendingTrade.current = state.pendingTrade;
+  }, [state.pendingTrade]);
 
   const myPlayer = state.players.find((p) => p.playerId === sessionUserId);
   const inJail = sessionUserId in state.jail;
@@ -670,8 +698,12 @@ export function GameActionsPanel({
                           toPlayerId: tradeTarget,
                           offerCash,
                           requestCash,
-                          offerProperties,
-                          requestProperties,
+                          offerProperties: offerProperties.filter(
+                            (id) => state.ownership[id] === sessionUserId,
+                          ),
+                          requestProperties: requestProperties.filter(
+                            (id) => state.ownership[id] === tradeTarget,
+                          ),
                           offerJailCards: jailCardsToCountsFromInventory(
                             offerJailCardKeys,
                             myTradableInventory,
@@ -684,8 +716,7 @@ export function GameActionsPanel({
                           ),
                         });
                         setTradeOpen(false);
-                        setOfferJailCardKeys([]);
-                        setRequestJailCardKeys([]);
+                        resetTradeForm();
                       }}
                     />
                   </div>

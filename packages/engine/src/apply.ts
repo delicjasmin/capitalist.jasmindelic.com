@@ -131,7 +131,7 @@ function handleRollDice(state: GameState, actorId: string): ActionResult {
     }
 
     if (mustPayJailFine(state, actorId)) {
-      return failure("Pay the $50 fine or use a Get Out of Jail Free card");
+      return failure("Pay the $50 fine or use an Audit release card");
     }
   } else if (state.phase !== "roll") {
     return failure("Dice can only be rolled at the start of a turn");

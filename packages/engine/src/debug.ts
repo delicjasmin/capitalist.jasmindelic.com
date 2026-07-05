@@ -1,6 +1,8 @@
 import { BOARD_SIZE } from "@repo/shared";
 
 export function isDebugActionsEnabled(): boolean {
+  // Production builds must set NODE_ENV=production. Debug actions stay off
+  // unless ALLOW_GAME_DEBUG is explicitly "true" (never set that in production).
   return (
     process.env.ALLOW_GAME_DEBUG === "true" ||
     process.env.NODE_ENV !== "production"

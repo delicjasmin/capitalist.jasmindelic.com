@@ -110,7 +110,8 @@ function validateTradeAssets(
 
   for (const spaceId of properties) {
     if (!ownsProperty(state, playerId, spaceId)) {
-      return `You do not own ${spaceId}`;
+      const space = getSpaceById(spaceId);
+      return `You do not own ${space?.name ?? spaceId}`;
     }
 
     if ((state.buildings[spaceId] ?? 0) > 0) {

@@ -24,10 +24,7 @@ import {
   Zap,
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import {
-  GROUP_COLORS,
-  GROUP_TEXT_COLORS,
-} from "./game-board/board-layout";
+import { GROUP_COLORS, GROUP_TEXT_COLORS } from "./game-board/board-layout";
 
 interface PropertyManagementPanelProps {
   state: GameState;
@@ -170,7 +167,9 @@ function CollapsibleSection({
         ) : null}
       </div>
       {expanded ? (
-        <div className="border-t border-emerald-400/10 px-3 pb-3">{children}</div>
+        <div className="border-t border-emerald-400/10 px-3 pb-3">
+          {children}
+        </div>
       ) : null}
     </section>
   );
@@ -264,7 +263,8 @@ function PropertyCard({
                 $
                 {hasMonopoly
                   ? meta.rents[0] * 2
-                  : meta.rents[state.buildings[spaceId] ?? 0] ?? meta.rents[0]}
+                  : (meta.rents[state.buildings[spaceId] ?? 0] ??
+                    meta.rents[0])}
               </span>
             </div>
           ) : null}
@@ -307,178 +307,178 @@ function PropertyCard({
           </div>
         </div>
       ) : (
-      <div className="flex flex-1 flex-col px-3 py-2 text-[0.65rem] leading-snug text-emerald-950">
-        {isColorProperty ? (
-          <>
-            <p className="text-center text-[0.6rem] font-semibold tracking-wider text-emerald-800/70 uppercase">
-              Title deed
-            </p>
-            <div className="mt-1 space-y-0.5 border-t border-emerald-900/10 pt-1">
-              {meta.rents.map((rent, index) => {
-                const displayRent =
-                  index === 0 && hasMonopoly ? rent * 2 : rent;
-                const label =
-                  index === 0 && hasMonopoly
-                    ? "Monopoly rent"
-                    : RENT_LABELS[index];
+        <div className="flex flex-1 flex-col px-3 py-2 text-[0.65rem] leading-snug text-emerald-950">
+          {isColorProperty ? (
+            <>
+              <p className="text-center text-[0.6rem] font-semibold tracking-wider text-emerald-800/70 uppercase">
+                Title deed
+              </p>
+              <div className="mt-1 space-y-0.5 border-t border-emerald-900/10 pt-1">
+                {meta.rents.map((rent, index) => {
+                  const displayRent =
+                    index === 0 && hasMonopoly ? rent * 2 : rent;
+                  const label =
+                    index === 0 && hasMonopoly
+                      ? "Set bonus rent"
+                      : RENT_LABELS[index];
 
-                return (
-                  <div
-                    key={RENT_LABELS[index]}
-                    className="flex justify-between gap-2"
-                  >
-                    <span className="text-emerald-800/80">{label}</span>
-                    <span className="font-semibold tabular-nums">
-                      ${displayRent}
+                  return (
+                    <div
+                      key={RENT_LABELS[index]}
+                      className="flex justify-between gap-2"
+                    >
+                      <span className="text-emerald-800/80">{label}</span>
+                      <span className="font-semibold tabular-nums">
+                        ${displayRent}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="mt-2 space-y-0.5 border-t border-emerald-900/10 pt-1">
+                <div className="flex justify-between gap-2">
+                  <span className="text-emerald-800/80">House cost</span>
+                  <span className="font-semibold tabular-nums">
+                    ${meta.houseCost} each
+                  </span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-emerald-800/80">Hotel cost</span>
+                  <span className="font-semibold tabular-nums">
+                    ${meta.houseCost} + 4 houses
+                  </span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-emerald-800/80">Purchase price</span>
+                  <span className="font-semibold tabular-nums">
+                    ${space.price ?? 0}
+                  </span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-emerald-800/80">Mortgage value</span>
+                  <span className="font-semibold tabular-nums">
+                    ${mortgageValue(space.price ?? 0)}
+                  </span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-emerald-800/80">Unmortgage cost</span>
+                  <span className="font-semibold tabular-nums">
+                    ${unmortgageCost(space.price ?? 0)}
+                  </span>
+                </div>
+              </div>
+              <div className="mt-2 flex items-center justify-between border-t border-emerald-900/10 pt-1.5">
+                <span className="text-emerald-800/80">Buildings</span>
+                <BuildingIndicator level={level} />
+              </div>
+            </>
+          ) : space.kind === "railroad" ? (
+            <>
+              <p className="text-center text-[0.6rem] font-semibold tracking-wider text-emerald-800/70 uppercase">
+                Freight deed
+              </p>
+              <div className="mt-1 space-y-0.5">
+                {[1, 2, 3, 4].map((count) => (
+                  <div key={count} className="flex justify-between gap-2">
+                    <span className="text-emerald-800/80">
+                      Rent {count} owned
+                    </span>
+                    <span
+                      className={`font-semibold tabular-nums ${
+                        ownedRailroads === count ? "text-emerald-700" : ""
+                      }`}
+                    >
+                      ${railroadRent(count)}
                     </span>
                   </div>
-                );
-              })}
-            </div>
-            <div className="mt-2 space-y-0.5 border-t border-emerald-900/10 pt-1">
-              <div className="flex justify-between gap-2">
-                <span className="text-emerald-800/80">House cost</span>
-                <span className="font-semibold tabular-nums">
-                  ${meta.houseCost} each
-                </span>
+                ))}
               </div>
-              <div className="flex justify-between gap-2">
-                <span className="text-emerald-800/80">Hotel cost</span>
-                <span className="font-semibold tabular-nums">
-                  ${meta.houseCost} + 4 houses
-                </span>
-              </div>
-              <div className="flex justify-between gap-2">
-                <span className="text-emerald-800/80">Purchase price</span>
-                <span className="font-semibold tabular-nums">
-                  ${space.price ?? 0}
-                </span>
-              </div>
-              <div className="flex justify-between gap-2">
-                <span className="text-emerald-800/80">Mortgage value</span>
-                <span className="font-semibold tabular-nums">
-                  ${mortgageValue(space.price ?? 0)}
-                </span>
-              </div>
-              <div className="flex justify-between gap-2">
-                <span className="text-emerald-800/80">Unmortgage cost</span>
-                <span className="font-semibold tabular-nums">
-                  ${unmortgageCost(space.price ?? 0)}
-                </span>
-              </div>
-            </div>
-            <div className="mt-2 flex items-center justify-between border-t border-emerald-900/10 pt-1.5">
-              <span className="text-emerald-800/80">Buildings</span>
-              <BuildingIndicator level={level} />
-            </div>
-          </>
-        ) : space.kind === "railroad" ? (
-          <>
-            <p className="text-center text-[0.6rem] font-semibold tracking-wider text-emerald-800/70 uppercase">
-              Freight deed
-            </p>
-            <div className="mt-1 space-y-0.5">
-              {[1, 2, 3, 4].map((count) => (
-                <div key={count} className="flex justify-between gap-2">
-                  <span className="text-emerald-800/80">
-                    Rent {count} owned
-                  </span>
-                  <span
-                    className={`font-semibold tabular-nums ${
-                      ownedRailroads === count ? "text-emerald-700" : ""
-                    }`}
-                  >
-                    ${railroadRent(count)}
+              <div className="mt-2 space-y-0.5 border-t border-emerald-900/10 pt-1">
+                <div className="flex justify-between gap-2">
+                  <span className="text-emerald-800/80">Purchase price</span>
+                  <span className="font-semibold tabular-nums">
+                    ${space.price ?? 0}
                   </span>
                 </div>
-              ))}
-            </div>
-            <div className="mt-2 space-y-0.5 border-t border-emerald-900/10 pt-1">
-              <div className="flex justify-between gap-2">
-                <span className="text-emerald-800/80">Purchase price</span>
-                <span className="font-semibold tabular-nums">
-                  ${space.price ?? 0}
-                </span>
-              </div>
-              <div className="flex justify-between gap-2">
-                <span className="text-emerald-800/80">Mortgage value</span>
-                <span className="font-semibold tabular-nums">
-                  ${mortgageValue(space.price ?? 0)}
-                </span>
-              </div>
-            </div>
-          </>
-        ) : space.kind === "utility" ? (
-          <>
-            <p className="text-center text-[0.6rem] font-semibold tracking-wider text-emerald-800/70 uppercase">
-              Utility deed
-            </p>
-            <div className="mt-1 space-y-0.5">
-              {[1, 2].map((count) => (
-                <div key={count} className="flex justify-between gap-2">
-                  <span className="text-emerald-800/80">
-                    Rent {count} owned
-                  </span>
-                  <span
-                    className={`font-semibold ${
-                      ownedUtilities === count ? "text-emerald-700" : ""
-                    }`}
-                  >
-                    {utilityRentDescription(count)}
+                <div className="flex justify-between gap-2">
+                  <span className="text-emerald-800/80">Mortgage value</span>
+                  <span className="font-semibold tabular-nums">
+                    ${mortgageValue(space.price ?? 0)}
                   </span>
                 </div>
-              ))}
-            </div>
-            <div className="mt-2 space-y-0.5 border-t border-emerald-900/10 pt-1">
-              <div className="flex justify-between gap-2">
-                <span className="text-emerald-800/80">Purchase price</span>
-                <span className="font-semibold tabular-nums">
-                  ${space.price ?? 0}
-                </span>
               </div>
-              <div className="flex justify-between gap-2">
-                <span className="text-emerald-800/80">Mortgage value</span>
-                <span className="font-semibold tabular-nums">
-                  ${mortgageValue(space.price ?? 0)}
-                </span>
+            </>
+          ) : space.kind === "utility" ? (
+            <>
+              <p className="text-center text-[0.6rem] font-semibold tracking-wider text-emerald-800/70 uppercase">
+                Utility deed
+              </p>
+              <div className="mt-1 space-y-0.5">
+                {[1, 2].map((count) => (
+                  <div key={count} className="flex justify-between gap-2">
+                    <span className="text-emerald-800/80">
+                      Rent {count} owned
+                    </span>
+                    <span
+                      className={`font-semibold ${
+                        ownedUtilities === count ? "text-emerald-700" : ""
+                      }`}
+                    >
+                      {utilityRentDescription(count)}
+                    </span>
+                  </div>
+                ))}
               </div>
-            </div>
-          </>
-        ) : null}
-
-        {isMortgaged ? (
-          <p className="mt-2 rounded bg-amber-500/15 px-2 py-1 text-center text-[0.65rem] font-semibold text-amber-800">
-            MORTGAGED
-          </p>
-        ) : null}
-
-        <div className="mt-auto flex flex-wrap gap-1 pt-2">
-          {canMortgageProp ? (
-            <button
-              type="button"
-              disabled={isActionPending}
-              onClick={() =>
-                dispatchAction({ type: "mortgage_property", spaceId })
-              }
-              className="rounded-md bg-amber-600/90 px-2 py-1 text-[0.65rem] font-semibold text-white transition hover:bg-amber-500 disabled:opacity-50"
-            >
-              Mortgage (+${mortgageValue(space.price ?? 0)})
-            </button>
+              <div className="mt-2 space-y-0.5 border-t border-emerald-900/10 pt-1">
+                <div className="flex justify-between gap-2">
+                  <span className="text-emerald-800/80">Purchase price</span>
+                  <span className="font-semibold tabular-nums">
+                    ${space.price ?? 0}
+                  </span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-emerald-800/80">Mortgage value</span>
+                  <span className="font-semibold tabular-nums">
+                    ${mortgageValue(space.price ?? 0)}
+                  </span>
+                </div>
+              </div>
+            </>
           ) : null}
-          {canUnmortgageProp ? (
-            <button
-              type="button"
-              disabled={isActionPending}
-              onClick={() =>
-                dispatchAction({ type: "unmortgage_property", spaceId })
-              }
-              className="rounded-md bg-emerald-700 px-2 py-1 text-[0.65rem] font-semibold text-white transition hover:bg-emerald-600 disabled:opacity-50"
-            >
-              Unmortgage (${unmortgageCost(space.price ?? 0)})
-            </button>
+
+          {isMortgaged ? (
+            <p className="mt-2 rounded bg-amber-500/15 px-2 py-1 text-center text-[0.65rem] font-semibold text-amber-800">
+              MORTGAGED
+            </p>
           ) : null}
+
+          <div className="mt-auto flex flex-wrap gap-1 pt-2">
+            {canMortgageProp ? (
+              <button
+                type="button"
+                disabled={isActionPending}
+                onClick={() =>
+                  dispatchAction({ type: "mortgage_property", spaceId })
+                }
+                className="rounded-md bg-amber-600/90 px-2 py-1 text-[0.65rem] font-semibold text-white transition hover:bg-amber-500 disabled:opacity-50"
+              >
+                Mortgage (+${mortgageValue(space.price ?? 0)})
+              </button>
+            ) : null}
+            {canUnmortgageProp ? (
+              <button
+                type="button"
+                disabled={isActionPending}
+                onClick={() =>
+                  dispatchAction({ type: "unmortgage_property", spaceId })
+                }
+                className="rounded-md bg-emerald-700 px-2 py-1 text-[0.65rem] font-semibold text-white transition hover:bg-emerald-600 disabled:opacity-50"
+              >
+                Unmortgage (${unmortgageCost(space.price ?? 0)})
+              </button>
+            ) : null}
+          </div>
         </div>
-      </div>
       )}
     </div>
   );
@@ -522,12 +522,28 @@ function ColorGroupSection({
   const levelsUneven =
     hasMonopoly &&
     spaceIds.some(
-      (id) => (state.buildings[id] ?? 0) !== (state.buildings[spaceIds[0]!] ?? 0),
+      (id) =>
+        (state.buildings[id] ?? 0) !== (state.buildings[spaceIds[0]!] ?? 0),
     );
 
   const groupActions =
     hasMonopoly && (canBuild || canSell) ? (
       <>
+        {canSell ? (
+          <button
+            type="button"
+            disabled={isActionPending}
+            onClick={() =>
+              dispatchAction({
+                type: "sell_house",
+                spaceId: representativeId!,
+              })
+            }
+            className="inline-flex items-center gap-1 rounded-lg border border-emerald-400/30 bg-emerald-900/40 px-2.5 py-1 text-[0.65rem] font-semibold text-emerald-100 transition hover:bg-emerald-900/60 disabled:opacity-50"
+          >
+            Sell · +${sellRefund}
+          </button>
+        ) : null}
         {allowBuilding && canBuild ? (
           <button
             type="button"
@@ -542,21 +558,6 @@ function ColorGroupSection({
           >
             <Building2 className="h-3 w-3" />
             Build · ${buildCost}
-          </button>
-        ) : null}
-        {canSell ? (
-          <button
-            type="button"
-            disabled={isActionPending}
-            onClick={() =>
-              dispatchAction({
-                type: "sell_house",
-                spaceId: representativeId!,
-              })
-            }
-            className="inline-flex items-center gap-1 rounded-lg border border-emerald-400/30 bg-emerald-900/40 px-2.5 py-1 text-[0.65rem] font-semibold text-emerald-100 transition hover:bg-emerald-900/60 disabled:opacity-50"
-          >
-            Sell · +${sellRefund}
           </button>
         ) : null}
       </>
@@ -583,7 +584,7 @@ function ColorGroupSection({
           </span>
           {hasMonopoly ? (
             <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-[0.65rem] font-semibold text-emerald-300">
-              Monopoly
+              Street owned
             </span>
           ) : null}
           {groupLevel !== null && groupLevel > 0 ? (
@@ -647,8 +648,9 @@ function SpecialGroupSection({
   icon: React.ReactNode;
 }) {
   const ownedCount = countOwnedInGroup(state, sessionUserId, group);
-  const totalInGroup = BOARD_SPACES.filter((space) => space.group === group)
-    .length;
+  const totalInGroup = BOARD_SPACES.filter(
+    (space) => space.group === group,
+  ).length;
 
   const propertyNames = spaceIds
     .map((id) => BOARD_SPACES.find((s) => s.id === id)?.name ?? id)
