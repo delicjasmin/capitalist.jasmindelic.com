@@ -17,7 +17,7 @@ import { getPlayerColor } from "./game-board/board-layout";
 import { GameBoard } from "./game-board/game-board";
 import { PlayerPawn } from "./game-board/player-pawn";
 import { GameNotifications, useNotifications } from "./game-notifications";
-import { TurnEventDisplay } from "./turn-event-display";
+import { GameRoomHeader } from "./game-room-header";
 import { GoRaceOverlay } from "./go-race-overlay";
 
 interface GameRoomProps {
@@ -373,55 +373,18 @@ export function GameRoom({ gameId }: GameRoomProps) {
         onDismiss={dismissNotification}
       />
 
-      <div className="mx-auto flex w-full max-w-384 flex-1 flex-col gap-6 px-4 py-8 sm:px-6 sm:py-10">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <Link
-              href="/"
-              className="text-sm text-emerald-300/70 underline-offset-4 hover:text-emerald-200 hover:underline"
-            >
-              Back to home
-            </Link>
-            <h1 className="mt-2 text-2xl font-bold text-white">
-              Game {game.code}
-            </h1>
-            <p className="text-sm text-emerald-200/70">
-              {game.status === "FINISHED" ? "Finished" : game.status}
-            </p>
-            {socketEnabled ? (
-              <p className="text-xs text-emerald-300/60">
-                {roomJoined
-                  ? "Live sync connected"
-                  : connected
-                    ? "Joining game room..."
-                    : "Connecting..."}
-              </p>
-            ) : null}
-          </div>
-          {state && game.status !== "FINISHED" ? (
-            <div className="rounded-xl border border-emerald-400/20 bg-emerald-950/50 px-4 py-3 text-right">
-              <p className="text-xs tracking-wider text-emerald-300/70 uppercase">
-                Turn {state.turnNumber}
-              </p>
-              <div className="hidden sm:block">
-                <p className="text-sm font-medium text-emerald-50">
-                  {phaseLabels[state.phase]}
-                </p>
-              </div>
-              <TurnEventDisplay
-                state={state}
-                playerNames={playerNameById}
-                sessionUserId={session.user.id}
-                variant="compact"
-              />
-              {state.lastDiceRoll ? (
-                <p className="mt-1 text-xs text-emerald-200/60">
-                  Last roll: {state.lastDiceRoll[0]} + {state.lastDiceRoll[1]}
-                </p>
-              ) : null}
-            </div>
-          ) : null}
-        </div>
+      <div className="mx-auto flex w-full max-w-384 flex-1 flex-col gap-6 px-4 py-6 sm:px-6 sm:py-8">
+        <GameRoomHeader
+          gameCode={game.code}
+          status={game.status}
+          state={state}
+          playerNames={playerNameById}
+          sessionUserId={session.user.id}
+          phaseLabels={phaseLabels}
+          socketEnabled={socketEnabled}
+          connected={connected}
+          roomJoined={roomJoined}
+        />
 
         {/* Waiting Room */}
         {game.status === "WAITING" ? (

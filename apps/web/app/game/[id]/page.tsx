@@ -8,7 +8,7 @@ export default async function GamePage({
   const { id } = await params;
 
   return (
-    <div className="relative flex min-h-full flex-col overflow-hidden bg-emerald-900">
+    <div className="relative flex min-h-dvh flex-col overflow-hidden bg-emerald-900">
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top,rgba(255,255,255,0.08),transparent_55%)]" />
       <GameRoom gameId={id} />
     </div>
