@@ -1,18 +1,25 @@
+import { motion } from "framer-motion";
+import type { ReactNode } from "react";
 import type { SpaceDefinition } from "@repo/types";
 import {
+  AuditIcon,
+  BailoutIcon,
   BoltIcon,
-  ChanceIcon,
-  ChestIcon,
-  GoIcon,
   GoToJailIcon,
-  HouseIcon,
-  JailIcon,
-  ParkingIcon,
+  PaydayIcon,
   TaxIcon,
   TrainIcon,
+  VaultIcon,
   WaterIcon,
+  WildcardIcon,
 } from "./board-icons";
-import { GROUP_COLORS, type TileOrientation } from "./board-layout";
+import {
+  getBannerIconRotation,
+  getTileContentLayout,
+  GROUP_COLORS,
+  isHorizontalTile,
+  type TileOrientation,
+} from "./board-layout";
 import { PlayerPawn } from "./player-pawn";
 
 interface Occupant {
@@ -31,53 +38,463 @@ interface BoardTileProps {
   occupants: Occupant[];
   highlighted: boolean;
   pending: boolean;
+  freeParkingPot?: number;
 }
 
-function SpaceIcon({ space }: { space: SpaceDefinition }) {
-  const iconClass = "h-4 w-4 shrink-0 opacity-80";
+function ColorBanner({
+  color,
+  orientation,
+  edge,
+  icon,
+  buildings,
+}: {
+  color: string;
+  orientation: TileOrientation;
+  edge: "inner" | "outer";
+  icon?: ReactNode;
+  buildings?: ReactNode;
+}) {
+  const isHorizontal = isHorizontalTile(orientation);
+  const hasBuildings = Boolean(buildings);
 
-  if (space.id.startsWith("chance") || space.kind === "chance") {
-    return <ChanceIcon className={`${iconClass} text-orange-300`} />;
+  let sizeClass: string;
+  let borderClass: string;
+
+  if (isHorizontal) {
+    sizeClass =
+      edge === "inner"
+        ? "h-[26%] min-h-[6px] w-full shrink-0"
+        : hasBuildings
+          ? "h-[22%] min-h-[10px] w-full shrink-0"
+          : "h-[16%] min-h-[4px] w-full shrink-0";
+
+    if (orientation === "bottom") {
+      borderClass = edge === "inner" ? "border-b border-ink/30" : "border-t border-ink/40";
+    } else {
+      borderClass = edge === "inner" ? "border-t border-ink/30" : "border-b border-ink/40";
+    }
+  } else {
+    sizeClass =
+      edge === "inner"
+        ? "h-full w-[26%] min-w-[6px] shrink-0"
+        : hasBuildings
+          ? "h-full w-[22%] min-w-[10px] shrink-0"
+          : "h-full w-[16%] min-w-[4px] shrink-0";
+
+    if (orientation === "left") {
+      borderClass = edge === "inner" ? "border-l border-ink/30" : "border-r border-ink/40";
+    } else {
+      borderClass = edge === "inner" ? "border-r border-ink/30" : "border-l border-ink/40";
+    }
   }
 
-  if (
-    space.id.startsWith("community-chest") ||
-    space.kind === "community_chest"
-  ) {
-    return <ChestIcon className={`${iconClass} text-sky-300`} />;
+  return (
+    <div
+      className={`flex items-center justify-center overflow-hidden ${sizeClass} ${borderClass}`}
+      style={{
+        backgroundColor: color,
+        backgroundImage:
+          "linear-gradient(135deg, rgba(255,255,255,0.18) 0%, transparent 60%)",
+      }}
+    >
+      {buildings ? (
+        <div className="flex h-[85%] max-h-5 w-full items-center justify-center px-0.5">
+          {buildings}
+        </div>
+      ) : null}
+      {icon ? (
+        <div
+          className="flex h-[80%] max-h-5 w-full items-center justify-center px-0.5 [&_svg]:h-full [&_svg]:w-auto"
+          style={{ transform: `rotate(${getBannerIconRotation(orientation)}deg)` }}
+        >
+          {icon}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function BuildingDots({ level, compact = false }: { level: number; compact?: boolean }) {
+  if (level === 0) return null;
+
+  const houseSize = compact
+    ? "clamp(6px, 1.2vw, 10px)"
+    : "clamp(8px, 1.65vw, 14px)";
+
+  if (level === 5) {
+    return (
+      <span
+        className="rounded-sm border border-ink/70 px-0.5 py-px font-black leading-none text-white"
+        style={{
+          backgroundColor: "#DC2626",
+          fontSize: compact
+            ? "clamp(0.34rem, 0.95vw, 0.46rem)"
+            : "clamp(0.42rem, 1.15vw, 0.58rem)",
+        }}
+      >
+        HQ
+      </span>
+    );
   }
 
+  return (
+    <div className="flex items-center justify-center gap-px">
+      {Array.from({ length: level }).map((_, i) => (
+        <svg
+          key={i}
+          viewBox="0 0 14 16"
+          aria-hidden
+          style={{ width: houseSize, height: houseSize }}
+        >
+          <path
+            d="M7 1.5 L13 6.5 V14.5 H1 V6.5 Z"
+            fill="#17A673"
+            stroke="#1c1a24"
+            strokeWidth="1.2"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M5.5 14.5 V9.5 H8.5 V14.5"
+            fill="#0f766e"
+            stroke="#1c1a24"
+            strokeWidth="0.8"
+          />
+          <rect x="3.5" y="8" width="2" height="2" fill="#ecfdf5" stroke="#1c1a24" strokeWidth="0.5" />
+        </svg>
+      ))}
+    </div>
+  );
+}
+
+function PaydayCorner() {
+  return (
+    <div className="flex h-full w-full flex-col items-center justify-center gap-0.5 border-b-4 border-gold/50 bg-[#FFFCF3] p-1">
+      <PaydayIcon className="h-7 w-7 sm:h-9 sm:w-9" />
+      <span
+        className="board-tile-text text-center font-display font-black text-ink"
+        style={{ fontSize: "clamp(0.5rem, 1.5vw, 0.75rem)", letterSpacing: "0.04em" }}
+      >
+        PAYDAY
+      </span>
+      <span
+        className="board-tile-text text-center font-semibold text-ink-soft"
+        style={{ fontSize: "clamp(0.34rem, 0.95vw, 0.48rem)" }}
+      >
+        Collect $200
+      </span>
+    </div>
+  );
+}
+
+function AuditCorner() {
+  return (
+    <div className="relative flex h-full w-full flex-col items-center justify-center gap-1 overflow-hidden border-r-4 border-sky/40 bg-[#FFFCF3] p-1">
+      <AuditIcon className="h-7 w-7 sm:h-9 sm:w-9" />
+      <span
+        className="board-tile-text text-center font-display font-black leading-tight text-ink"
+        style={{ fontSize: "clamp(0.38rem, 1.05vw, 0.58rem)" }}
+      >
+        The Audit
+        <br />
+        Office
+      </span>
+      <span
+        className="absolute bottom-1 left-1 font-semibold text-ink-soft"
+        style={{ fontSize: "clamp(0.24rem, 0.65vw, 0.36rem)" }}
+      >
+        Just reviewing
+      </span>
+    </div>
+  );
+}
+
+function VaultCorner({ jackpot }: { jackpot: number }) {
+  return (
+    <div className="flex h-full w-full flex-col items-center justify-center gap-0.5 border-t-4 border-violet/40 bg-[#FFFCF3] p-1">
+      <VaultIcon className="h-7 w-7 sm:h-9 sm:w-9" />
+      <span
+        className="board-tile-text text-center font-display font-black text-ink"
+        style={{ fontSize: "clamp(0.38rem, 1.05vw, 0.58rem)" }}
+      >
+        The Vault
+      </span>
+      <span
+        className="board-tile-text font-display font-black text-violet"
+        style={{ fontSize: "clamp(0.55rem, 1.6vw, 0.85rem)" }}
+      >
+        ${jackpot.toLocaleString()}
+      </span>
+    </div>
+  );
+}
+
+function GoToJailCorner() {
+  return (
+    <div className="flex h-full w-full flex-col items-center justify-center gap-0.5 border-l-4 border-crimson/40 bg-[#FFFCF3] p-1">
+      <GoToJailIcon className="h-8 w-8 sm:h-10 sm:w-10" />
+      <span
+        className="board-tile-text text-center font-display font-black leading-tight text-crimson"
+        style={{ fontSize: "clamp(0.34rem, 0.95vw, 0.52rem)", letterSpacing: "0.02em" }}
+      >
+        Go to
+        <br />
+        Audit!
+      </span>
+    </div>
+  );
+}
+
+function BannerSpaceIcon({ space }: { space: SpaceDefinition }) {
   switch (space.kind) {
-    case "go":
-      return <GoIcon className={`${iconClass} text-emerald-300`} />;
-    case "jail":
-      return <JailIcon className={`${iconClass} text-slate-300`} />;
-    case "free_parking":
-      return <ParkingIcon className={`${iconClass} text-emerald-300`} />;
-    case "go_to_jail":
-      return <GoToJailIcon className={`${iconClass} text-red-300`} />;
-    case "tax":
-      return <TaxIcon className={`${iconClass} text-amber-300`} />;
+    case "chance":
+      return <WildcardIcon className="brightness-110 drop-shadow-sm" />;
+    case "community_chest":
+      return <BailoutIcon />;
     case "railroad":
-      return <TrainIcon className={`${iconClass} text-slate-200`} />;
+      return <TrainIcon className="text-white" />;
     case "utility":
       return space.name.includes("Water") ? (
-        <WaterIcon className={`${iconClass} text-sky-300`} />
+        <WaterIcon className="text-white" />
       ) : (
-        <BoltIcon className={`${iconClass} text-yellow-200`} />
+        <BoltIcon className="text-ink" />
       );
-    case "property":
-      return <HouseIcon className={`${iconClass} text-white/70`} />;
+    case "tax":
+      return <TaxIcon />;
     default:
       return null;
   }
+}
+
+function hasBannerIcon(space: SpaceDefinition): boolean {
+  return (
+    space.kind === "chance" ||
+    space.kind === "community_chest" ||
+    space.kind === "railroad" ||
+    space.kind === "utility" ||
+    space.kind === "tax"
+  );
 }
 
 function stripColor(space: SpaceDefinition): string | null {
   if (space.group && space.group in GROUP_COLORS) {
     return GROUP_COLORS[space.group];
   }
+  if (space.kind === "chance") {
+    return "#F97316";
+  }
+  if (space.kind === "community_chest") {
+    return "#EC4899";
+  }
+  if (space.kind === "tax") {
+    return "#E5E7EB";
+  }
   return null;
+}
+
+function formatTileName(name: string): string {
+  return name
+    .replace(" Company", "")
+    .replace(" Co.", "")
+    .replace(" Utility", "")
+    .replace(" Accounting", "")
+    .replace(" Group", "")
+    .replace(" Insurance", "")
+    .replace(" Shipping", "")
+    .replace(" Lines", "")
+    .replace(" Plant", "")
+    .toUpperCase();
+}
+
+function pawnPlacementClass(orientation: TileOrientation): string {
+  switch (orientation) {
+    case "bottom":
+      return "justify-start items-center pt-[12%]";
+    case "top":
+      return "justify-end items-center pb-[12%]";
+    case "left":
+      return "justify-end items-center pr-[12%]";
+    case "right":
+      return "justify-start items-center pl-[12%]";
+    default:
+      return "justify-center items-center";
+  }
+}
+
+function PawnStack({
+  occupants,
+  orientation = "corner",
+}: {
+  occupants: Occupant[];
+  orientation?: TileOrientation;
+}) {
+  return (
+    <div
+      className={`pointer-events-none absolute inset-0 z-20 flex ${pawnPlacementClass(orientation)}`}
+    >
+      <div className="flex flex-wrap items-end justify-center gap-px">
+        {occupants.map((occupant, index) => (
+          <motion.div
+            key={occupant.playerId}
+            layoutId={`pawn-${occupant.playerId}`}
+            transition={{ type: "spring", stiffness: 260, damping: 24 }}
+            style={{
+              marginLeft: index > 0 ? -4 : 0,
+              zIndex: index + 1,
+            }}
+          >
+            <PlayerPawn color={occupant.color} label={occupant.name} size="md" />
+          </motion.div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function TileBody({
+  space,
+  orientation,
+  groupColor,
+  ownerColor,
+  buildingLevel,
+  children,
+}: {
+  space: SpaceDefinition;
+  orientation: TileOrientation;
+  groupColor: string | null;
+  ownerColor: string | null;
+  buildingLevel: number;
+  children: ReactNode;
+}) {
+  const bannerIcon = hasBannerIcon(space) ? (
+    <BannerSpaceIcon space={space} />
+  ) : null;
+
+  const ownerBuildings =
+    ownerColor && buildingLevel > 0 ? (
+      <BuildingDots level={buildingLevel} compact />
+    ) : null;
+
+  const groupStrip = groupColor ? (
+    <ColorBanner
+      color={groupColor}
+      orientation={orientation}
+      edge="inner"
+      icon={bannerIcon}
+    />
+  ) : null;
+  const ownerStrip = ownerColor ? (
+    <ColorBanner
+      color={ownerColor}
+      orientation={orientation}
+      edge="outer"
+      buildings={ownerBuildings}
+    />
+  ) : null;
+
+  const content = (
+    <div className="relative flex min-h-0 min-w-0 flex-1 items-center justify-center overflow-hidden p-0.5">
+      {children}
+    </div>
+  );
+
+  if (orientation === "bottom") {
+    return (
+      <div className="flex h-full w-full flex-col">
+        {groupStrip}
+        {content}
+        {ownerStrip}
+      </div>
+    );
+  }
+
+  if (orientation === "top") {
+    return (
+      <div className="flex h-full w-full flex-col">
+        {ownerStrip}
+        {content}
+        {groupStrip}
+      </div>
+    );
+  }
+
+  if (orientation === "left") {
+    return (
+      <div className="flex h-full w-full flex-row">
+        {ownerStrip}
+        {content}
+        {groupStrip}
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex h-full w-full flex-row">
+      {groupStrip}
+      {content}
+      {ownerStrip}
+    </div>
+  );
+}
+
+function TileContent({
+  space,
+  orientation,
+  mortgaged,
+}: {
+  space: SpaceDefinition;
+  orientation: TileOrientation;
+  mortgaged: boolean;
+}) {
+  const layout = getTileContentLayout(orientation);
+  const flexDirection = layout.isColumn ? "flex-col" : "flex-row";
+
+  const nameStyle = {
+    fontSize: "clamp(0.48rem, 1.5vw, 0.72rem)",
+    color: "#1c1a24",
+    textShadow: "0 0 1px rgba(255,255,255,0.85)",
+    display: "-webkit-box" as const,
+    WebkitLineClamp: 3,
+    WebkitBoxOrient: "vertical" as const,
+    overflow: "hidden" as const,
+    wordBreak: "break-word" as const,
+  };
+
+  return (
+    <div className="relative h-full w-full">
+      {/* Printed text layer — sits on the board under pawns */}
+      <div
+        className={`absolute inset-0 z-0 flex ${flexDirection} ${layout.textClass} px-0.5 text-center`}
+        style={{ transform: `rotate(${layout.textRotation}deg)` }}
+      >
+        <div className="flex max-w-full flex-col items-center gap-0.5">
+          <span className="board-tile-text max-w-full font-black leading-[1.05]" style={nameStyle}>
+            {formatTileName(space.name)}
+          </span>
+
+          {space.price ? (
+            <span
+              className="board-tile-text font-bold"
+              style={{
+                fontSize: "clamp(0.42rem, 1.2vw, 0.58rem)",
+                color: "#1c1a24",
+              }}
+            >
+              ${space.price}
+            </span>
+          ) : null}
+
+          {mortgaged ? (
+            <span
+              className="board-tile-text font-black italic"
+              style={{ fontSize: "clamp(0.38rem, 1.05vw, 0.52rem)" }}
+            >
+              MORT.
+            </span>
+          ) : null}
+        </div>
+      </div>
+    </div>
+  );
 }
 
 export function BoardTile({
@@ -89,119 +506,73 @@ export function BoardTile({
   occupants,
   highlighted,
   pending,
+  freeParkingPot = 0,
 }: BoardTileProps) {
   const isCorner = orientation === "corner";
-  const color = stripColor(space);
-  const shortName = space.name.replace(" Avenue", " Av.").replace(" Place", " Pl.");
 
-  const tileClasses = [
-    "relative flex overflow-hidden border border-emerald-950/40 bg-[#F8F4E8] text-slate-900 shadow-sm transition",
-    highlighted ? "ring-2 ring-amber-400 ring-offset-1 ring-offset-emerald-900" : "",
-    pending ? "ring-2 ring-sky-400 ring-offset-1 ring-offset-emerald-900 animate-pulse" : "",
-    mortgaged ? "opacity-70" : "",
-    isCorner ? "flex-col items-center justify-center gap-0.5 p-1" : "",
-    orientation === "bottom" ? "flex-col items-stretch justify-end min-h-0" : "",
-    orientation === "top" ? "flex-col items-stretch justify-start min-h-0" : "",
-    orientation === "left" ? "flex-row items-stretch justify-end min-w-0" : "",
-    orientation === "right" ? "flex-row items-stretch justify-start min-w-0" : "",
-  ]
-    .filter(Boolean)
-    .join(" ");
+  const ringClasses = highlighted
+    ? "ring-4 ring-gold ring-offset-1 ring-offset-paper"
+    : pending
+      ? "ring-4 ring-violet ring-offset-1 ring-offset-paper animate-pulse"
+      : "";
 
-  const nameClasses = [
-    "leading-tight font-semibold text-slate-800",
-    isCorner ? "text-[0.55rem] sm:text-[0.65rem] text-center px-0.5" : "",
-    orientation === "bottom" || orientation === "top"
-      ? "text-[0.45rem] sm:text-[0.5rem] text-center px-0.5 py-0.5 line-clamp-2"
-      : "",
-    orientation === "left"
-      ? "text-[0.45rem] sm:text-[0.5rem] px-0.5 py-1 [writing-mode:vertical-rl] rotate-180 line-clamp-3 max-h-full"
-      : "",
-    orientation === "right"
-      ? "text-[0.45rem] sm:text-[0.5rem] px-0.5 py-1 [writing-mode:vertical-rl] line-clamp-3 max-h-full"
-      : "",
-  ]
-    .filter(Boolean)
-    .join(" ");
+  if (isCorner) {
+    const cornerContent = () => {
+      switch (space.kind) {
+        case "go":
+          return <PaydayCorner />;
+        case "jail":
+          return <AuditCorner />;
+        case "free_parking":
+          return <VaultCorner jackpot={freeParkingPot} />;
+        case "go_to_jail":
+          return <GoToJailCorner />;
+        default:
+          return (
+            <div className="flex h-full w-full items-center justify-center bg-paper">
+              <span className="text-[0.55rem] font-bold">{space.name}</span>
+            </div>
+          );
+      }
+    };
 
-  const colorBar =
-    color && !isCorner ? (
+    return (
       <div
-        className={`shrink-0 ${
-          orientation === "bottom" || orientation === "top"
-            ? "h-1.5 w-full"
-            : "h-full w-1.5"
-        }`}
-        style={{ backgroundColor: color }}
-      />
-    ) : null;
-
-  const priceLabel =
-    space.price && !isCorner ? (
-      <span className="text-[0.4rem] font-medium text-slate-500 sm:text-[0.45rem]">
-        ${space.price}
-      </span>
-    ) : null;
-
-  return (
-    <div className={tileClasses} title={space.name}>
-      {ownerColor ? (
-        <div
-          className="absolute inset-x-0 bottom-0 h-1 opacity-90"
-          style={{ backgroundColor: ownerColor }}
-        />
-      ) : null}
-
-      {orientation === "bottom" || orientation === "left" ? colorBar : null}
-
-      <div
-        className={`flex min-h-0 flex-1 flex-col ${
-          isCorner ? "items-center justify-center" : "justify-between"
-        }`}
+        className={`relative h-full w-full overflow-hidden border-2 border-ink shadow-hard-sm transition ${ringClasses}`}
+        title={space.name}
       >
-        {!isCorner ? (
-          <div className="flex items-center justify-center py-0.5">
-            <SpaceIcon space={space} />
-          </div>
-        ) : (
-          <SpaceIcon space={space} />
-        )}
-
-        <span className={nameClasses}>{isCorner ? space.name : shortName}</span>
-
-        {!isCorner && (orientation === "bottom" || orientation === "top") ? (
-          priceLabel
-        ) : null}
-
-        {buildingLevel > 0 && !isCorner ? (
-          <span className="text-[0.45rem] font-bold text-red-700">
-            {buildingLevel === 5 ? "HOTEL" : "●".repeat(buildingLevel)}
-          </span>
-        ) : null}
-
-        {mortgaged ? (
-          <span className="text-[0.4rem] font-semibold text-slate-500">M</span>
+        {cornerContent()}
+        {occupants.length > 0 ? (
+          <PawnStack occupants={occupants} orientation="corner" />
         ) : null}
       </div>
+    );
+  }
 
-      {orientation === "top" || orientation === "right" ? colorBar : null}
+  const groupColor = stripColor(space);
+
+  return (
+    <div
+      className={`relative h-full w-full overflow-hidden border-2 border-ink transition ${mortgaged ? "opacity-60 grayscale-25" : ""} ${ringClasses}`}
+      style={{ backgroundColor: "#FFFCF3" }}
+      title={space.name}
+    >
+      <TileBody
+        space={space}
+        orientation={orientation}
+        groupColor={groupColor}
+        ownerColor={ownerColor}
+        buildingLevel={buildingLevel}
+      >
+        <TileContent
+          space={space}
+          orientation={orientation}
+          mortgaged={mortgaged}
+        />
+      </TileBody>
 
       {occupants.length > 0 ? (
-        <div
-          className={`absolute flex flex-wrap gap-0.5 ${
-            isCorner
-              ? "bottom-1 left-1/2 -translate-x-1/2"
-              : "bottom-0.5 left-1/2 -translate-x-1/2"
-          }`}
-        >
-          {occupants.map((occupant) => (
-            <PlayerPawn
-              key={occupant.playerId}
-              color={occupant.color}
-              label={occupant.name}
-            />
-          ))}
-        </div>
+        <PawnStack occupants={occupants} orientation={orientation} />
       ) : null}
     </div>
   );

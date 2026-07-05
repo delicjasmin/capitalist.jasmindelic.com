@@ -6,6 +6,7 @@ import { useTRPC } from "@/trpc/client";
 import { authClient } from "@repo/auth/client";
 import type { GameAction, RaceColor, TurnPhase } from "@repo/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { AnimatePresence, LayoutGroup, motion } from "framer-motion";
 import Image from "next/image";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -15,6 +16,7 @@ import { GameActionsPanel } from "./game-actions-panel";
 import { getPlayerColor } from "./game-board/board-layout";
 import { GameBoard } from "./game-board/game-board";
 import { PlayerPawn } from "./game-board/player-pawn";
+import { GameNotifications, useNotifications } from "./game-notifications";
 import { GoRaceOverlay } from "./go-race-overlay";
 
 interface GameRoomProps {
@@ -34,6 +36,65 @@ const phaseLabels: Record<TurnPhase, string> = {
   finished: "Game over",
 };
 
+/** Confetti particle for win screen */
+function ConfettiParticle({
+  x,
+  color,
+  delay,
+}: {
+  x: number;
+  color: string;
+  delay: number;
+}) {
+  return (
+    <motion.div
+      className="pointer-events-none absolute top-0 rounded-sm"
+      style={{ left: `${x}%`, width: 8, height: 14, backgroundColor: color }}
+      initial={{ y: -20, opacity: 1, rotate: 0 }}
+      animate={{
+        y: 600,
+        opacity: [1, 1, 0],
+        rotate: [0, 180, 360, 540],
+        x: [(Math.random() - 0.5) * 60],
+      }}
+      transition={{
+        duration: 2.5 + Math.random() * 1.5,
+        delay,
+        ease: "easeIn",
+        repeat: Infinity,
+        repeatDelay: Math.random() * 2,
+      }}
+    />
+  );
+}
+
+const CONFETTI_COLORS = [
+  "#f59e0b",
+  "#10b981",
+  "#3b82f6",
+  "#ec4899",
+  "#8b5cf6",
+  "#ef4444",
+  "#14b8a6",
+  "#f97316",
+];
+
+function Confetti() {
+  const particles = Array.from({ length: 32 }, (_, i) => ({
+    x: (i / 32) * 100,
+    color: CONFETTI_COLORS[i % CONFETTI_COLORS.length]!,
+    delay: (i / 32) * 2,
+  }));
+
+  return (
+    <div className="pointer-events-none absolute inset-0 overflow-hidden">
+      {particles.map((p, i) => (
+        <ConfettiParticle key={i} {...p} />
+      ))}
+    </div>
+  );
+}
+
 export function GameRoom({ gameId }: GameRoomProps) {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
@@ -41,35 +102,43 @@ export function GameRoom({ gameId }: GameRoomProps) {
   const [error, setError] = useState<string | null>(null);
   const [fallbackActionPending, setFallbackActionPending] = useState(false);
   const socketConnectedRef = useRef(false);
+  const {
+    notifications,
+    push: pushNotification,
+    dismiss: dismissNotification,
+  } = useNotifications();
 
   const gameQuery = useQuery({
     ...trpc.game.get.queryOptions({ gameId }),
     enabled: !!session?.user,
     refetchInterval: (query) => {
       const status = query.state.data?.status;
-
-      if (status === "FINISHED") {
-        return false;
-      }
-
-      if (socketConnectedRef.current) {
-        return false;
-      }
-
+      if (status === "FINISHED") return false;
+      if (socketConnectedRef.current) return false;
       return status ? 3000 : false;
     },
   });
 
   const gameStatus = gameQuery.data?.status;
   const gameState = gameQuery.data?.state ?? null;
-  const { activeEvent } = useGameEvents(gameState);
+  const { activeEvent } = useGameEvents(gameState, session?.user?.id);
+
   const [lastRaceWinner, setLastRaceWinner] = useState<RaceColor | null>(null);
-  const [lastFinishedEventSeq, setLastFinishedEventSeq] = useState(0);
+  const lastFinishedEventSeqRef = useRef(0);
+  const robberyNotifiedSeqRef = useRef(0);
+
+  const handleRaceResultDismissed = useCallback(() => {
+    setLastRaceWinner(null);
+  }, []);
+
+  // Track trade offers to fire notification
+  const prevTradeRef = useRef<string | null>(null);
+  const prevPhaseRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (gameState?.phase === "go_race_betting" && gameState.goRace) {
       setLastRaceWinner(null);
-      setLastFinishedEventSeq(0);
+      lastFinishedEventSeqRef.current = 0;
     }
   }, [gameState?.goRace?.bettingDeadlineMs, gameState?.phase]);
 
@@ -77,12 +146,63 @@ export function GameRoom({ gameId }: GameRoomProps) {
     if (
       activeEvent?.type === "go_race_finished" &&
       activeEvent.winnerColor &&
-      activeEvent.seq > lastFinishedEventSeq
+      activeEvent.seq > lastFinishedEventSeqRef.current
     ) {
+      lastFinishedEventSeqRef.current = activeEvent.seq;
       setLastRaceWinner(activeEvent.winnerColor);
-      setLastFinishedEventSeq(activeEvent.seq);
     }
-  }, [activeEvent, lastFinishedEventSeq]);
+  }, [activeEvent]);
+
+  // Trade-offer notification
+  useEffect(() => {
+    if (!gameState?.pendingTrade || !session?.user?.id) return;
+    const toId = gameState.pendingTrade.toPlayerId;
+    if (toId === session.user.id && toId !== prevTradeRef.current) {
+      pushNotification({
+        type: "trade_offer",
+        title: "Trade Offer Received",
+        message: "Someone wants to make a deal!",
+        durationMs: 6000,
+      });
+    }
+    prevTradeRef.current = toId;
+  }, [gameState?.pendingTrade, session?.user?.id, pushNotification]);
+
+  // Success notification on property purchase / auction win
+  useEffect(() => {
+    const cur = gameState?.phase ?? null;
+    const prev = prevPhaseRef.current;
+    if (
+      (prev === "buy_decision" && cur === "turn_end") ||
+      (prev === "auction" && cur === "turn_end")
+    ) {
+      pushNotification({
+        type: "success",
+        title: "Property acquired!",
+        durationMs: 3000,
+      });
+    }
+    prevPhaseRef.current = cur;
+  }, [gameState?.phase, pushNotification]);
+
+  // Robbery notification
+  useEffect(() => {
+    if (
+      activeEvent?.type !== "free_parking_robbery" ||
+      !activeEvent.amount ||
+      activeEvent.seq <= robberyNotifiedSeqRef.current
+    ) {
+      return;
+    }
+
+    robberyNotifiedSeqRef.current = activeEvent.seq;
+    pushNotification({
+      type: "robbery",
+      title: "You were robbed!",
+      message: `A thief stole $${activeEvent.amount} — gone for good.`,
+      durationMs: 5000,
+    });
+  }, [activeEvent, pushNotification]);
 
   const socketEnabled =
     gameStatus === "WAITING" || gameStatus === "IN_PROGRESS";
@@ -145,14 +265,14 @@ export function GameRoom({ gameId }: GameRoomProps) {
         }
         return;
       }
-
       performAction.mutate({ gameId, action });
     },
     [connected, emitAction, gameId, performAction],
   );
 
-  const isActionPending =
-    connected ? actionPending : performAction.isPending || fallbackActionPending;
+  const isActionPending = connected
+    ? actionPending
+    : performAction.isPending || fallbackActionPending;
 
   if (!session?.user) {
     return (
@@ -219,261 +339,382 @@ export function GameRoom({ gameId }: GameRoomProps) {
   const isWinner = state?.winnerId === session.user.id;
 
   return (
-    <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 px-4 py-8 sm:px-6 sm:py-10">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <Link
-            href="/"
-            className="text-sm text-emerald-300/70 underline-offset-4 hover:text-emerald-200 hover:underline"
-          >
-            Back to home
-          </Link>
-          <h1 className="mt-2 text-2xl font-bold text-white">
-            Game {game.code}
-          </h1>
-          <p className="text-sm text-emerald-200/70">
-            {game.status === "FINISHED" ? "Finished" : game.status}
-          </p>
-          {socketEnabled ? (
-            <p className="text-xs text-emerald-300/60">
-              {connected ? "Live sync connected" : "Connecting to live sync..."}
+    <>
+      {/* Notifications overlay */}
+      <GameNotifications
+        notifications={notifications}
+        onDismiss={dismissNotification}
+      />
+
+      <div className="mx-auto flex w-full max-w-384 flex-1 flex-col gap-6 px-4 py-8 sm:px-6 sm:py-10">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <Link
+              href="/"
+              className="text-sm text-emerald-300/70 underline-offset-4 hover:text-emerald-200 hover:underline"
+            >
+              Back to home
+            </Link>
+            <h1 className="mt-2 text-2xl font-bold text-white">
+              Game {game.code}
+            </h1>
+            <p className="text-sm text-emerald-200/70">
+              {game.status === "FINISHED" ? "Finished" : game.status}
             </p>
-          ) : null}
-        </div>
-        {state && game.status !== "FINISHED" ? (
-          <div className="rounded-xl border border-emerald-400/20 bg-emerald-950/50 px-4 py-3 text-right">
-            <p className="text-xs tracking-wider text-emerald-300/70 uppercase">
-              Turn {state.turnNumber}
-            </p>
-            <p className="text-sm font-medium text-emerald-50">
-              {phaseLabels[state.phase]}
-            </p>
-            {state.lastDiceRoll ? (
-              <p className="text-xs text-emerald-200/60">
-                Last roll: {state.lastDiceRoll[0]} + {state.lastDiceRoll[1]}
+            {socketEnabled ? (
+              <p className="text-xs text-emerald-300/60">
+                {connected ? "Live sync connected" : "Connecting..."}
               </p>
             ) : null}
           </div>
-        ) : null}
-      </div>
-
-      {game.status === "WAITING" ? (
-        <section className="rounded-2xl border border-emerald-400/20 bg-emerald-950/50 p-6">
-          <h2 className="text-lg font-semibold text-white">Waiting room</h2>
-          <ul className="mt-4 space-y-2">
-            {game.players.map((player) => (
-              <li
-                key={player.id}
-                className="flex items-center justify-between rounded-lg bg-emerald-900/30 px-3 py-2"
-              >
-                <div className="flex items-center gap-2">
-                  {player.user.image ? (
-                    <Image
-                      src={player.user.image}
-                      alt=""
-                      width={24}
-                      height={24}
-                      className="rounded-full"
-                    />
-                  ) : (
-                    <div className="h-6 w-6 rounded-full bg-emerald-800" />
-                  )}
-                  <span className="text-sm text-emerald-50">
-                    {player.user.name}
-                    {player.userId === game.hostId ? " (host)" : ""}
-                  </span>
-                </div>
-                <span className="text-xs text-emerald-200/70">
-                  {player.isReady ? "Ready" : "Not ready"}
-                </span>
-              </li>
-            ))}
-          </ul>
-
-          {currentLobbyPlayer ? (
-            <div className="mt-4 flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() =>
-                  setReady.mutate({
-                    gameId,
-                    isReady: !currentLobbyPlayer.isReady,
-                  })
-                }
-                disabled={setReady.isPending}
-                className="rounded-lg border border-emerald-400/30 px-4 py-2 text-sm font-medium text-emerald-100 transition hover:bg-emerald-900/60 disabled:opacity-60"
-              >
-                {currentLobbyPlayer.isReady ? "Mark not ready" : "Mark ready"}
-              </button>
-              {game.isHost ? (
-                <button
-                  type="button"
-                  onClick={() => startGame.mutate({ gameId })}
-                  disabled={!canStart || startGame.isPending}
-                  className="rounded-lg bg-white px-4 py-2 text-sm font-semibold text-emerald-950 transition hover:bg-emerald-50 disabled:opacity-60"
-                >
-                  {startGame.isPending ? "Starting..." : "Start game"}
-                </button>
+          {state && game.status !== "FINISHED" ? (
+            <div className="rounded-xl border border-emerald-400/20 bg-emerald-950/50 px-4 py-3 text-right">
+              <p className="text-xs tracking-wider text-emerald-300/70 uppercase">
+                Turn {state.turnNumber}
+              </p>
+              <p className="text-sm font-medium text-emerald-50">
+                {phaseLabels[state.phase]}
+              </p>
+              {state.lastDiceRoll ? (
+                <p className="text-xs text-emerald-200/60">
+                  Last roll: {state.lastDiceRoll[0]} + {state.lastDiceRoll[1]}
+                </p>
               ) : null}
             </div>
           ) : null}
-        </section>
-      ) : null}
+        </div>
 
-      {game.status === "IN_PROGRESS" && state ? (
-        <div className="flex flex-col gap-6 xl:grid xl:grid-cols-[minmax(0,18rem)_minmax(0,1fr)] xl:items-start">
-          <section className="order-2 space-y-4 xl:order-1 xl:sticky xl:top-6">
-            <div className="rounded-2xl border border-emerald-400/20 bg-emerald-950/50 p-5">
-              <h2 className="text-lg font-semibold text-white">Players</h2>
-              <ul className="mt-3 space-y-2">
-                {state.players.map((player) => {
-                  const name = playerNameById.get(player.playerId) ?? "Unknown";
-                  const isCurrent = player.playerId === currentTurnPlayerId;
-                  const color = getPlayerColor(player.seat);
+        {/* Waiting Room */}
+        {game.status === "WAITING" ? (
+          <section className="rounded-2xl border border-emerald-400/20 bg-emerald-950/50 p-6">
+            <h2 className="text-lg font-semibold text-white">Waiting room</h2>
+            <ul className="mt-4 space-y-2">
+              {game.players.map((player) => (
+                <li
+                  key={player.id}
+                  className="flex items-center justify-between rounded-lg bg-emerald-900/30 px-3 py-2"
+                >
+                  <div className="flex items-center gap-2">
+                    {player.user.image ? (
+                      <Image
+                        src={player.user.image}
+                        alt=""
+                        width={24}
+                        height={24}
+                        className="rounded-full"
+                      />
+                    ) : (
+                      <div className="h-6 w-6 rounded-full bg-emerald-800" />
+                    )}
+                    <span className="text-sm text-emerald-50">
+                      {player.user.name}
+                      {player.userId === game.hostId ? " (host)" : ""}
+                    </span>
+                  </div>
+                  <span className="text-xs text-emerald-200/70">
+                    {player.isReady ? "Ready" : "Not ready"}
+                  </span>
+                </li>
+              ))}
+            </ul>
 
-                  return (
-                    <li
-                      key={player.playerId}
-                      className={`rounded-lg px-3 py-2 ${
-                        isCurrent
-                          ? "bg-emerald-800/60 ring-1 ring-emerald-300/40"
-                          : "bg-emerald-900/30"
-                      } ${player.bankrupt ? "opacity-50" : ""}`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex min-w-0 items-center gap-2">
-                          <PlayerPawn color={color} label={name} size="md" />
-                          <span className="truncate text-sm font-medium text-emerald-50">
-                            {name}
-                            {isCurrent ? " · turn" : ""}
+            {currentLobbyPlayer ? (
+              <div className="mt-4 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setReady.mutate({
+                      gameId,
+                      isReady: !currentLobbyPlayer.isReady,
+                    })
+                  }
+                  disabled={setReady.isPending}
+                  className="rounded-lg border border-emerald-400/30 px-4 py-2 text-sm font-medium text-emerald-100 transition hover:bg-emerald-900/60 disabled:opacity-60"
+                >
+                  {currentLobbyPlayer.isReady ? "Mark not ready" : "Mark ready"}
+                </button>
+                {game.isHost ? (
+                  <button
+                    type="button"
+                    onClick={() => startGame.mutate({ gameId })}
+                    disabled={!canStart || startGame.isPending}
+                    className="rounded-lg bg-white px-4 py-2 text-sm font-semibold text-emerald-950 transition hover:bg-emerald-50 disabled:opacity-60"
+                  >
+                    {startGame.isPending ? "Starting..." : "Start game"}
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
+          </section>
+        ) : null}
+
+        {/* In Progress */}
+        {game.status === "IN_PROGRESS" && state ? (
+          <div className="flex flex-col gap-6 xl:grid xl:grid-cols-[minmax(0,18rem)_minmax(0,1fr)] xl:items-start xl:gap-8">
+            <section className="order-2 space-y-4 xl:sticky xl:top-6 xl:order-1">
+              <div className="rounded-2xl border border-emerald-400/20 bg-emerald-950/50 p-5">
+                <h2 className="text-lg font-semibold text-white">Players</h2>
+                <ul className="mt-3 space-y-2">
+                  {state.players.map((player) => {
+                    const name =
+                      playerNameById.get(player.playerId) ?? "Unknown";
+                    const isCurrent = player.playerId === currentTurnPlayerId;
+                    const color = getPlayerColor(player.seat);
+
+                    return (
+                      <motion.li
+                        key={player.playerId}
+                        layout
+                        animate={
+                          isCurrent
+                            ? {
+                                boxShadow: `0 0 0 1px ${color}60, 0 0 12px ${color}30`,
+                              }
+                            : { boxShadow: "none" }
+                        }
+                        className={`rounded-lg px-3 py-2 ${
+                          isCurrent ? "bg-emerald-800/60" : "bg-emerald-900/30"
+                        } ${player.bankrupt ? "opacity-50" : ""}`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex min-w-0 items-center gap-2">
+                            <PlayerPawn color={color} label={name} size="md" />
+                            <span className="truncate text-sm font-medium text-emerald-50">
+                              {name}
+                              {isCurrent ? " · turn" : ""}
+                            </span>
+                          </div>
+                          <span className="shrink-0 text-xs font-medium text-emerald-200/80">
+                            ${player.cash}
                           </span>
                         </div>
-                        <span className="shrink-0 text-xs font-medium text-emerald-200/80">
-                          ${player.cash}
-                        </span>
-                      </div>
-                      {player.bankrupt ? (
-                        <p className="mt-1 text-xs text-red-300/80">Bankrupt</p>
-                      ) : null}
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
+                        {player.bankrupt ? (
+                          <p className="mt-1 text-xs text-red-300/80">
+                            Bankrupt
+                          </p>
+                        ) : null}
+                      </motion.li>
+                    );
+                  })}
+                </ul>
+              </div>
 
-            <GameActionsPanel
-              state={state}
-              sessionUserId={session.user.id}
-              playerNames={playerNameById}
-              isMyTurn={isMyTurn}
-              isActionPending={isActionPending}
-              dispatchAction={dispatchAction}
-            />
-
-            <DevLandingPicker
-              state={state}
-              isMyTurn={isMyTurn}
-              isActionPending={isActionPending}
-              dispatchAction={dispatchAction}
-            />
-          </section>
-
-          <section className="relative order-1 xl:order-2">
-            <GameBoard
-              state={state}
-              playerNames={playerNameById}
-              playerSeats={playerSeatById}
-              currentTurnPlayerId={currentTurnPlayerId}
-              pendingSpaceId={state.pendingSpaceId}
-              lastDiceRoll={state.lastDiceRoll}
-              diceRolling={isActionPending && state.phase === "roll"}
-              currentTurnName={
-                currentTurnPlayerId
-                  ? playerNameById.get(currentTurnPlayerId)
-                  : null
-              }
-            />
-            {(state.phase === "go_race_betting" || state.phase === "go_race") ||
-            lastRaceWinner ? (
-              <GoRaceOverlay
+              <GameActionsPanel
                 state={state}
                 sessionUserId={session.user.id}
                 playerNames={playerNameById}
+                isMyTurn={isMyTurn}
                 isActionPending={isActionPending}
                 dispatchAction={dispatchAction}
-                lastFinishedWinner={lastRaceWinner}
               />
-            ) : null}
-          </section>
-        </div>
-      ) : null}
 
-      {game.status === "FINISHED" && state ? (
-        <section className="rounded-2xl border border-amber-400/30 bg-emerald-950/60 p-8 text-center">
-          <p className="text-sm font-semibold tracking-[0.2em] text-amber-200/80 uppercase">
-            Game over
-          </p>
-          <h2 className="mt-3 text-3xl font-bold text-white">
-            {winnerName ? `${winnerName} wins!` : "Game finished"}
-          </h2>
-          {isWinner ? (
-            <p className="mt-2 text-emerald-200/80">
-              Congratulations — you are the last player standing.
-            </p>
-          ) : winnerName ? (
-            <p className="mt-2 text-emerald-200/80">
-              Better luck next time.
-            </p>
-          ) : null}
+              <DevLandingPicker
+                state={state}
+                isMyTurn={isMyTurn}
+                isActionPending={isActionPending}
+                dispatchAction={dispatchAction}
+              />
+            </section>
 
-          <ul className="mx-auto mt-8 max-w-md space-y-2 text-left">
-            {state.players.map((player) => {
-              const name = playerNameById.get(player.playerId) ?? "Unknown";
-              const isGameWinner = player.playerId === state.winnerId;
+            <section className="relative order-1 xl:order-2">
+              {/* LayoutGroup enables cross-tile pawn animations */}
+              <LayoutGroup>
+                <GameBoard
+                  state={state}
+                  playerNames={playerNameById}
+                  playerSeats={playerSeatById}
+                  currentTurnPlayerId={currentTurnPlayerId}
+                  pendingSpaceId={state.pendingSpaceId}
+                  lastDiceRoll={state.lastDiceRoll}
+                  diceRolling={isActionPending && state.phase === "roll"}
+                  currentTurnName={
+                    currentTurnPlayerId
+                      ? playerNameById.get(currentTurnPlayerId)
+                      : null
+                  }
+                />
+              </LayoutGroup>
+              {state.phase === "go_race_betting" ||
+              state.phase === "go_race" ||
+              lastRaceWinner ? (
+                <GoRaceOverlay
+                  state={state}
+                  sessionUserId={session.user.id}
+                  playerNames={playerNameById}
+                  isActionPending={isActionPending}
+                  dispatchAction={dispatchAction}
+                  lastFinishedWinner={lastRaceWinner}
+                  onResultDismissed={handleRaceResultDismissed}
+                />
+              ) : null}
+            </section>
+          </div>
+        ) : null}
 
-              return (
-                <li
-                  key={player.playerId}
-                  className={`flex items-center justify-between rounded-lg px-4 py-3 ${
-                    isGameWinner
-                      ? "bg-amber-500/15 ring-1 ring-amber-300/30"
-                      : "bg-emerald-900/30"
-                  }`}
+        {/* Finished screen */}
+        {game.status === "FINISHED" && state ? (
+          <AnimatePresence>
+            <motion.section
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ type: "spring", stiffness: 200, damping: 24 }}
+              className="relative overflow-hidden rounded-2xl border p-8 text-center"
+              style={{
+                borderColor: isWinner ? "#d4af3780" : "#6b7280",
+                background: isWinner
+                  ? "linear-gradient(135deg, rgba(20,83,45,0.8) 0%, rgba(15,60,35,0.9) 100%)"
+                  : "linear-gradient(135deg, rgba(30,30,30,0.85) 0%, rgba(10,10,20,0.9) 100%)",
+              }}
+            >
+              {isWinner && <Confetti />}
+
+              <div className="relative z-10">
+                {isWinner ? (
+                  <>
+                    <motion.div
+                      initial={{ scale: 0, rotate: -20 }}
+                      animate={{ scale: 1, rotate: 0 }}
+                      transition={{
+                        type: "spring",
+                        stiffness: 300,
+                        damping: 18,
+                        delay: 0.1,
+                      }}
+                      className="mb-4 text-6xl"
+                    >
+                      🏆
+                    </motion.div>
+                    <motion.p
+                      initial={{ opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ delay: 0.25 }}
+                      className="text-xs font-semibold tracking-[0.3em] text-amber-300/80 uppercase"
+                    >
+                      Victory
+                    </motion.p>
+                    <motion.h2
+                      initial={{ opacity: 0, y: 16 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ delay: 0.35, type: "spring" }}
+                      className="mt-3 text-4xl font-black text-white"
+                      style={{ textShadow: "0 0 30px rgba(212,175,55,0.6)" }}
+                    >
+                      You win!
+                    </motion.h2>
+                    <motion.p
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      transition={{ delay: 0.5 }}
+                      className="mt-2 text-emerald-200/80"
+                    >
+                      Congratulations — you are the last player standing.
+                    </motion.p>
+                  </>
+                ) : (
+                  <>
+                    <motion.div
+                      initial={{ scale: 0 }}
+                      animate={{ scale: [0, 1.2, 1] }}
+                      transition={{ delay: 0.1, duration: 0.5 }}
+                      className="mb-4 text-5xl"
+                    >
+                      💀
+                    </motion.div>
+                    <p className="text-xs font-semibold tracking-[0.3em] text-slate-400 uppercase">
+                      Game over
+                    </p>
+                    <h2 className="mt-3 text-3xl font-bold text-white">
+                      {winnerName ? `${winnerName} wins!` : "Game finished"}
+                    </h2>
+                    <p className="mt-2 text-slate-300/70">
+                      Better luck next time.
+                    </p>
+                  </>
+                )}
+
+                <ul className="mx-auto mt-8 max-w-md space-y-2 text-left">
+                  {state.players
+                    .slice()
+                    .sort((a, b) => {
+                      if (a.playerId === state.winnerId) return -1;
+                      if (b.playerId === state.winnerId) return 1;
+                      return b.cash - a.cash;
+                    })
+                    .map((player, rank) => {
+                      const name =
+                        playerNameById.get(player.playerId) ?? "Unknown";
+                      const isGameWinner = player.playerId === state.winnerId;
+                      const color = getPlayerColor(player.seat);
+
+                      return (
+                        <motion.li
+                          key={player.playerId}
+                          initial={{ opacity: 0, x: -20 }}
+                          animate={{ opacity: 1, x: 0 }}
+                          transition={{ delay: 0.4 + rank * 0.08 }}
+                          className="flex items-center gap-3 rounded-lg px-4 py-3"
+                          style={{
+                            background: isGameWinner
+                              ? "rgba(212,175,55,0.12)"
+                              : "rgba(255,255,255,0.05)",
+                            border: isGameWinner
+                              ? "1px solid rgba(212,175,55,0.3)"
+                              : "1px solid rgba(255,255,255,0.06)",
+                          }}
+                        >
+                          <span
+                            className="text-sm font-bold text-white/40"
+                            style={{ minWidth: 16 }}
+                          >
+                            #{rank + 1}
+                          </span>
+                          <PlayerPawn color={color} size="md" label={name} />
+                          <span className="flex-1 text-sm font-medium text-white">
+                            {name}
+                            {isGameWinner ? " 🏆" : ""}
+                            {player.bankrupt ? " · Bankrupt" : ""}
+                          </span>
+                          <span className="text-xs font-semibold text-white/60">
+                            ${player.cash.toLocaleString()}
+                          </span>
+                        </motion.li>
+                      );
+                    })}
+                </ul>
+
+                <motion.div
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  transition={{ delay: 0.8 }}
                 >
-                  <span className="text-sm font-medium text-emerald-50">
-                    {name}
-                    {isGameWinner ? " · Winner" : ""}
-                    {player.bankrupt ? " · Bankrupt" : ""}
-                  </span>
-                  <span className="text-xs text-emerald-200/70">
-                    ${player.cash}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
+                  <Link
+                    href="/"
+                    className="mt-8 inline-block rounded-lg bg-white px-6 py-2.5 text-sm font-semibold text-emerald-950 transition hover:bg-emerald-50"
+                  >
+                    Back to home
+                  </Link>
+                </motion.div>
+              </div>
+            </motion.section>
+          </AnimatePresence>
+        ) : null}
 
-          <Link
-            href="/"
-            className="mt-8 inline-block rounded-lg bg-white px-5 py-2.5 text-sm font-semibold text-emerald-950 transition hover:bg-emerald-50"
-          >
-            Back to home
-          </Link>
-        </section>
-      ) : null}
+        {error ? <p className="text-sm text-red-300">{error}</p> : null}
 
-      {error ? <p className="text-sm text-red-300">{error}</p> : null}
-
-      {activeEvent?.type === "free_parking_robbery" &&
-      activeEvent.playerId &&
-      playerNameById.size > 0 ? (
-        <FreeParkingRobberyToast
-          event={activeEvent}
-          playerName={
-            playerNameById.get(activeEvent.playerId) ?? "A player"
-          }
-        />
-      ) : null}
-    </div>
+        {/* Legacy robbery toast (full-width banner style) */}
+        <AnimatePresence>
+          {activeEvent?.type === "free_parking_robbery" &&
+          activeEvent.playerId &&
+          playerNameById.size > 0 ? (
+            <FreeParkingRobberyToast
+              event={activeEvent}
+              playerName={
+                playerNameById.get(activeEvent.playerId) ?? "A player"
+              }
+            />
+          ) : null}
+        </AnimatePresence>
+      </div>
+    </>
   );
 }

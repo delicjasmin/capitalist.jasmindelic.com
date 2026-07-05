@@ -15,6 +15,30 @@ interface GameBoardProps {
   currentTurnName?: string | null;
 }
 
+function CapitalistWordmark() {
+  return (
+    <div className="flex flex-col items-center gap-0.5">
+      <div
+        className="flex h-8 w-8 items-center justify-center rounded-full border-2 border-ink bg-gold sm:h-11 sm:w-11"
+        style={{ boxShadow: "2px 2px 0 rgba(28,26,36,0.9)" }}
+      >
+        <span
+          className="font-display font-black text-ink"
+          style={{ fontSize: "clamp(0.8rem, 2.2vw, 1.3rem)" }}
+        >
+          $
+        </span>
+      </div>
+      <p
+        className="font-display font-black tracking-[0.12em] text-ink uppercase"
+        style={{ fontSize: "clamp(0.6rem, 1.6vw, 1rem)" }}
+      >
+        Capitalist
+      </p>
+    </div>
+  );
+}
+
 export function GameBoard({
   state,
   playerNames,
@@ -33,9 +57,9 @@ export function GameBoard({
   }
 
   return (
-    <div className="mx-auto w-full max-w-3xl">
+    <div className="mx-auto w-full max-w-6xl">
       <div
-        className="grid aspect-square w-full grid-cols-11 grid-rows-11 gap-px rounded-xl border-4 border-emerald-950/80 bg-emerald-950/80 p-px shadow-2xl shadow-black/40"
+        className="grid aspect-square w-full grid-cols-11 grid-rows-11 gap-px rounded-2xl border-4 border-ink bg-ink p-1 shadow-hard"
         role="img"
         aria-label="Game board"
       >
@@ -72,45 +96,55 @@ export function GameBoard({
                   (o) => o.playerId === currentTurnPlayerId,
                 )}
                 pending={pendingSpaceId === space.id}
+                freeParkingPot={state.freeParkingPot}
               />
             </div>
           );
         })}
 
-        <div className="col-start-2 col-end-11 row-start-2 row-end-11 flex flex-col items-center justify-center gap-4 rounded-lg bg-linear-to-br from-emerald-800 via-emerald-900 to-emerald-950 p-4 text-center">
-          <div>
-            <p className="text-xs font-semibold tracking-[0.35em] text-emerald-300/70 uppercase">
-              Capitalist
-            </p>
-            <h2 className="mt-1 text-lg font-bold text-white sm:text-xl">
-              Turn {state.turnNumber}
-            </h2>
-            {currentTurnName ? (
-              <p className="mt-1 text-sm text-emerald-100/80">
-                {currentTurnName}&apos;s turn
-              </p>
-            ) : null}
-          </div>
+        {/* Board center */}
+        <div
+          className="bg-dot-grid col-start-2 col-end-11 row-start-2 row-end-11 flex flex-col items-center justify-center gap-3 rounded-xl border-2 border-ink bg-paper-dim p-3 text-center sm:gap-4 sm:p-4"
+        >
+          <CapitalistWordmark />
 
-          <div className="rounded-xl border border-emerald-400/20 bg-emerald-950/50 px-5 py-4">
-            <p className="mb-2 text-xs tracking-wider text-emerald-300/60 uppercase">
-              Last roll
+          <p
+            className="font-medium text-ink-soft"
+            style={{ fontSize: "clamp(0.4rem, 1vw, 0.6rem)" }}
+          >
+            Turn {state.turnNumber}
+            {currentTurnName ? ` · ${currentTurnName}` : ""}
+          </p>
+
+          {/* Dice area */}
+          <div className="w-full max-w-[160px] rounded-xl border-2 border-ink bg-white px-3 py-2 shadow-hard-sm sm:px-4 sm:py-3">
+            <p
+              className="mb-1.5 font-semibold tracking-widest text-ink-soft uppercase"
+              style={{ fontSize: "clamp(0.3rem, 0.75vw, 0.45rem)" }}
+            >
+              Dice
             </p>
             <DiceDisplay roll={lastDiceRoll} rolling={diceRolling} />
           </div>
 
-          {state.freeParkingPot > 0 ? (
-            <div className="rounded-xl border border-amber-400/30 bg-amber-950/40 px-5 py-3">
-              <p className="text-xs tracking-wider text-amber-200/70 uppercase">
-                Free Parking jackpot
-              </p>
-              <p className="mt-1 text-2xl font-bold text-amber-100">
-                ${state.freeParkingPot}
-              </p>
-            </div>
-          ) : null}
+          {/* Vault jackpot — always visible */}
+          <div className="w-full max-w-[160px] rounded-xl border-2 border-ink bg-violet/15 px-3 py-2 shadow-hard-sm">
+            <p
+              className="font-semibold tracking-widest text-violet uppercase"
+              style={{ fontSize: "clamp(0.28rem, 0.7vw, 0.42rem)" }}
+            >
+              The Vault
+            </p>
+            <p
+              className="font-display font-black text-ink"
+              style={{ fontSize: "clamp(0.9rem, 2.5vw, 1.6rem)" }}
+            >
+              ${state.freeParkingPot.toLocaleString()}
+            </p>
+          </div>
 
-          <div className="flex flex-wrap justify-center gap-3">
+          {/* Player chips */}
+          <div className="flex flex-wrap justify-center gap-1.5">
             {state.players.map((player) => {
               const name = playerNames.get(player.playerId) ?? "?";
               const color = getPlayerColor(player.seat);
@@ -119,20 +153,31 @@ export function GameBoard({
               return (
                 <div
                   key={player.playerId}
-                  className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs ${
-                    isCurrent
-                      ? "bg-white/15 ring-1 ring-white/30"
-                      : "bg-black/20"
-                  } ${player.bankrupt ? "line-through opacity-40" : ""}`}
+                  className={`flex items-center gap-1 rounded-full border-2 px-2 py-0.5 transition-all ${
+                    player.bankrupt ? "line-through opacity-30" : ""
+                  }`}
+                  style={{
+                    background: isCurrent ? "#ffffff" : "rgba(255,255,255,0.6)",
+                    borderColor: isCurrent ? color : "rgba(28,26,36,0.25)",
+                    boxShadow: isCurrent ? `2px 2px 0 ${color}` : "none",
+                  }}
                 >
                   <span
-                    className="h-2.5 w-2.5 rounded-full ring-1 ring-white/40"
+                    className="h-2 w-2 rounded-full ring-1 ring-ink/30"
                     style={{ backgroundColor: color }}
                   />
-                  <span className="max-w-20 truncate text-emerald-50">
+                  <span
+                    className="max-w-20 truncate text-ink"
+                    style={{ fontSize: "clamp(0.38rem, 0.9vw, 0.6rem)" }}
+                  >
                     {name}
                   </span>
-                  <span className="text-emerald-200/60">${player.cash}</span>
+                  <span
+                    className="font-semibold text-ink-soft"
+                    style={{ fontSize: "clamp(0.35rem, 0.85vw, 0.55rem)" }}
+                  >
+                    ${player.cash}
+                  </span>
                 </div>
               );
             })}

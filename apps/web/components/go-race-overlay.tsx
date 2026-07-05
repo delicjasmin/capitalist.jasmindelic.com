@@ -13,6 +13,7 @@ interface GoRaceOverlayProps {
   isActionPending: boolean;
   dispatchAction: (action: GameAction) => Promise<void>;
   lastFinishedWinner?: RaceColor | null;
+  onResultDismissed?: () => void;
 }
 
 const RACE_ORDER: RaceColor[] = ["red", "blue", "green"];
@@ -48,6 +49,7 @@ export function GoRaceOverlay({
   isActionPending,
   dispatchAction,
   lastFinishedWinner,
+  onResultDismissed,
 }: GoRaceOverlayProps) {
   const goRace = state.goRace;
   const myPlayer = state.players.find((player) => player.playerId === sessionUserId);
@@ -67,6 +69,7 @@ export function GoRaceOverlay({
   const hasResponded = myBetStatus !== undefined;
   const isBetting = state.phase === "go_race_betting" && goRace?.stage === "betting";
   const isRacing = state.phase === "go_race" && goRace?.stage === "racing";
+  const isActiveRace = isBetting || isRacing;
 
   useEffect(() => {
     advanceSentRef.current = false;
@@ -169,14 +172,19 @@ export function GoRaceOverlay({
   }, [goRace?.bettingDeadlineMs]);
 
   useEffect(() => {
-    if (lastFinishedWinner) {
-      setShowResult(true);
-      const timer = window.setTimeout(() => setShowResult(false), 3500);
-      return () => window.clearTimeout(timer);
+    if (!lastFinishedWinner) {
+      setShowResult(false);
+      return;
     }
 
-    setShowResult(false);
-  }, [lastFinishedWinner]);
+    setShowResult(true);
+    const timer = window.setTimeout(() => {
+      setShowResult(false);
+      onResultDismissed?.();
+    }, 3500);
+
+    return () => window.clearTimeout(timer);
+  }, [lastFinishedWinner, onResultDismissed]);
 
   const bettingSecondsLeft = useMemo(() => {
     if (!goRace) {
@@ -196,10 +204,6 @@ export function GoRaceOverlay({
       (nowMs - goRace.raceStartedAtMs) / GO_RACE_DURATION_MS,
     );
   }, [goRace?.raceStartedAtMs, nowMs]);
-
-  if (!goRace && !showResult) {
-    return null;
-  }
 
   if (showResult && lastFinishedWinner && !goRace) {
     const winner = CAR_COLORS[lastFinishedWinner];
@@ -221,7 +225,7 @@ export function GoRaceOverlay({
     );
   }
 
-  if (!goRace) {
+  if (!isActiveRace || !goRace) {
     return null;
   }
 

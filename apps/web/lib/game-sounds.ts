@@ -4,6 +4,7 @@ const MUTE_STORAGE_KEY = "game-muted";
 
 const EVENT_SOUND_PATHS: Partial<Record<GameEventType, string>> = {
   free_parking_robbery: "/sounds/thief.mp3",
+  go_race_finished: "/sounds/cash.mp3",
 };
 
 export function isGameMuted(): boolean {
@@ -39,4 +40,39 @@ export function playGameEventSound(type: GameEventType): void {
   if (path) {
     playGameSound(path);
   }
+}
+
+let diceRollIndex = 0;
+
+export function playDiceRollSound(): void {
+  diceRollIndex = (diceRollIndex % 5) + 1;
+  playGameSound(`/sounds/dice-roll${diceRollIndex}.mp3`);
+}
+
+export function playMoveSound(): void {
+  playGameSound("/sounds/move.mp3");
+}
+
+export function playMoveEndSound(): void {
+  playGameSound("/sounds/move-end.mp3");
+}
+
+export function playCashSound(): void {
+  playGameSound("/sounds/cash.mp3");
+}
+
+export function playTradeOfferSound(): void {
+  playGameSound("/sounds/trade-offer.mp3");
+}
+
+export function playSuccessSound(): void {
+  playGameSound("/sounds/success.mp3");
+}
+
+export function playWinSound(): void {
+  playGameSound("/sounds/win.mp3");
+}
+
+export function playLoseSound(): void {
+  playGameSound("/sounds/lose.mp3");
 }

@@ -1,26 +1,103 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  /* Brand palette — "bright poster tycoon" */
+  --color-paper: #faf5e9;
+  --color-paper-dim: #f2ead8;
+  --color-ink: #1c1a24;
+  --color-ink-soft: #4a4658;
+  --color-gold: #f5b700;
+  --color-gold-dark: #d99a00;
+  --color-emerald: #17a673;
+  --color-crimson: #ef4444;
+  --color-sky: #0ea5e9;
+  --color-violet: #8b5cf6;
+
+  --background: var(--color-paper);
+  --foreground: var(--color-ink);
+
+  --shadow-hard: 4px 4px 0 rgba(28, 26, 36, 1);
+  --shadow-hard-sm: 2px 2px 0 rgba(28, 26, 36, 1);
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  --color-paper: var(--color-paper);
+  --color-paper-dim: var(--color-paper-dim);
+  --color-ink: var(--color-ink);
+  --color-ink-soft: var(--color-ink-soft);
+  --color-gold: var(--color-gold);
+  --color-gold-dark: var(--color-gold-dark);
+  --color-emerald: var(--color-emerald);
+  --color-crimson: var(--color-crimson);
+  --color-sky: var(--color-sky);
+  --color-violet: var(--color-violet);
+  --font-sans: var(--font-body);
+  --font-display: var(--font-display);
+  --font-mono: var(--font-body);
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-body), Arial, Helvetica, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: rgba(28, 26, 36, 0.04);
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(28, 26, 36, 0.18);
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(28, 26, 36, 0.32);
+}
+
+.board-tile-text {
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  color: var(--color-ink);
+  font-weight: 800;
+}
+
+.font-display {
+  font-family: var(--font-display), var(--font-body), sans-serif;
+}
+
+/* Hard, offset "poster" shadow used across cards/buttons */
+.shadow-hard {
+  box-shadow: var(--shadow-hard);
+}
+.shadow-hard-sm {
+  box-shadow: var(--shadow-hard-sm);
+}
+
+/* Subtle dot-grid "ledger paper" texture for backgrounds */
+.bg-dot-grid {
+  background-image: radial-gradient(
+    rgba(28, 26, 36, 0.14) 1px,
+    transparent 1px
+  );
+  background-size: 18px 18px;
+}
+
+/* Tactile press-down interaction for poster-style buttons */
+.press-effect {
+  transition:
+    transform 0.12s ease,
+    box-shadow 0.12s ease;
+}
+.press-effect:active {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 rgba(28, 26, 36, 1) !important;
 }

@@ -15,11 +15,17 @@ export const GO_RACE_BETTING_MS = 15_000;
 export const GO_RACE_DURATION_MS = 5_000;
 export const RACE_COLORS = ["red", "blue", "green"] as const;
 
+/**
+ * Board content is wholly original: fictional companies/districts on a
+ * business-tycoon theme. Ids/indices/prices/rents/groups intentionally
+ * mirror the classic property-trading structure (same tier sizes and
+ * economy), but every player-facing name below is invented for this game.
+ */
 export const BOARD_SPACES: SpaceDefinition[] = [
   {
     id: "go",
     index: 0,
-    name: "GO",
+    name: "PAYDAY",
     kind: "go",
     price: null,
     baseRent: null,
@@ -29,7 +35,7 @@ export const BOARD_SPACES: SpaceDefinition[] = [
   {
     id: "mediterranean-avenue",
     index: 1,
-    name: "Mediterranean Avenue",
+    name: "Scrap Yard",
     kind: "property",
     price: 60,
     baseRent: 2,
@@ -39,7 +45,7 @@ export const BOARD_SPACES: SpaceDefinition[] = [
   {
     id: "community-chest-1",
     index: 2,
-    name: "Community Chest",
+    name: "Bailout Fund",
     kind: "community_chest",
     price: null,
     baseRent: null,
@@ -49,7 +55,7 @@ export const BOARD_SPACES: SpaceDefinition[] = [
   {
     id: "baltic-avenue",
     index: 3,
-    name: "Baltic Avenue",
+    name: "Rustbelt Foundry",
     kind: "property",
     price: 60,
     baseRent: 4,
@@ -69,7 +75,7 @@ export const BOARD_SPACES: SpaceDefinition[] = [
   {
     id: "reading-railroad",
     index: 5,
-    name: "Reading Railroad",
+    name: "Ironclad Freight Co.",
     kind: "railroad",
     price: 200,
     baseRent: 25,
@@ -79,7 +85,7 @@ export const BOARD_SPACES: SpaceDefinition[] = [
   {
     id: "oriental-avenue",
     index: 6,
-    name: "Oriental Avenue",
+    name: "Corner Bodega",
     kind: "property",
     price: 100,
     baseRent: 6,
@@ -89,7 +95,7 @@ export const BOARD_SPACES: SpaceDefinition[] = [
   {
     id: "chance-1",
     index: 7,
-    name: "Chance",
+    name: "Wildcard",
     kind: "chance",
     price: null,
     baseRent: null,
@@ -99,7 +105,7 @@ export const BOARD_SPACES: SpaceDefinition[] = [
   {
     id: "vermont-avenue",
     index: 8,
-    name: "Vermont Avenue",
+    name: "Laundromat Row",
     kind: "property",
     price: 100,
     baseRent: 6,
@@ -109,7 +115,7 @@ export const BOARD_SPACES: SpaceDefinition[] = [
   {
     id: "connecticut-avenue",
     index: 9,
-    name: "Connecticut Avenue",
+    name: "Pawn Shop Plaza",
     kind: "property",
     price: 120,
     baseRent: 8,
@@ -119,7 +125,7 @@ export const BOARD_SPACES: SpaceDefinition[] = [
   {
     id: "jail",
     index: 10,
-    name: "Jail / Just Visiting",
+    name: "The Audit Office",
     kind: "jail",
     price: null,
     baseRent: null,
@@ -129,7 +135,7 @@ export const BOARD_SPACES: SpaceDefinition[] = [
   {
     id: "st-charles-place",
     index: 11,
-    name: "St. Charles Place",
+    name: "Indie Print Shop",
     kind: "property",
     price: 140,
     baseRent: 10,
@@ -139,7 +145,7 @@ export const BOARD_SPACES: SpaceDefinition[] = [
   {
     id: "electric-company",
     index: 12,
-    name: "Electric Company",
+    name: "Power Grid Utility",
     kind: "utility",
     price: 150,
     baseRent: null,
@@ -149,7 +155,7 @@ export const BOARD_SPACES: SpaceDefinition[] = [
   {
     id: "states-avenue",
     index: 13,
-    name: "States Avenue",
+    name: "Vinyl & Vintage",
     kind: "property",
     price: 140,
     baseRent: 10,
@@ -159,7 +165,7 @@ export const BOARD_SPACES: SpaceDefinition[] = [
   {
     id: "virginia-avenue",
     index: 14,
-    name: "Virginia Avenue",
+    name: "Open Mic Café",
     kind: "property",
     price: 160,
     baseRent: 12,
@@ -169,7 +175,7 @@ export const BOARD_SPACES: SpaceDefinition[] = [
   {
     id: "pennsylvania-railroad",
     index: 15,
-    name: "Pennsylvania Railroad",
+    name: "Continental Cargo Lines",
     kind: "railroad",
     price: 200,
     baseRent: 25,
@@ -179,7 +185,7 @@ export const BOARD_SPACES: SpaceDefinition[] = [
   {
     id: "st-james-place",
     index: 16,
-    name: "St. James Place",
+    name: "Big Box Outlet",
     kind: "property",
     price: 180,
     baseRent: 14,
@@ -189,7 +195,7 @@ export const BOARD_SPACES: SpaceDefinition[] = [
   {
     id: "community-chest-2",
     index: 17,
-    name: "Community Chest",
+    name: "Bailout Fund",
     kind: "community_chest",
     price: null,
     baseRent: null,
@@ -199,7 +205,7 @@ export const BOARD_SPACES: SpaceDefinition[] = [
   {
     id: "tennessee-avenue",
     index: 18,
-    name: "Tennessee Avenue",
+    name: "Mall of Commerce",
     kind: "property",
     price: 180,
     baseRent: 14,
@@ -209,7 +215,7 @@ export const BOARD_SPACES: SpaceDefinition[] = [
   {
     id: "new-york-avenue",
     index: 19,
-    name: "New York Avenue",
+    name: "Discount Depot",
     kind: "property",
     price: 200,
     baseRent: 16,
@@ -219,7 +225,7 @@ export const BOARD_SPACES: SpaceDefinition[] = [
   {
     id: "free-parking",
     index: 20,
-    name: "Free Parking",
+    name: "The Vault",
     kind: "free_parking",
     price: null,
     baseRent: null,
@@ -229,7 +235,7 @@ export const BOARD_SPACES: SpaceDefinition[] = [
   {
     id: "kentucky-avenue",
     index: 21,
-    name: "Kentucky Avenue",
+    name: "Ledger & Co. Accounting",
     kind: "property",
     price: 220,
     baseRent: 18,
@@ -239,7 +245,7 @@ export const BOARD_SPACES: SpaceDefinition[] = [
   {
     id: "chance-2",
     index: 22,
-    name: "Chance",
+    name: "Wildcard",
     kind: "chance",
     price: null,
     baseRent: null,
@@ -249,7 +255,7 @@ export const BOARD_SPACES: SpaceDefinition[] = [
   {
     id: "indiana-avenue",
     index: 23,
-    name: "Indiana Avenue",
+    name: "Sterling Law Group",
     kind: "property",
     price: 220,
     baseRent: 18,
@@ -259,7 +265,7 @@ export const BOARD_SPACES: SpaceDefinition[] = [
   {
     id: "illinois-avenue",
     index: 24,
-    name: "Illinois Avenue",
+    name: "Ironclad Insurance",
     kind: "property",
     price: 240,
     baseRent: 20,
@@ -269,7 +275,7 @@ export const BOARD_SPACES: SpaceDefinition[] = [
   {
     id: "b-and-o-railroad",
     index: 25,
-    name: "B&O Railroad",
+    name: "Harborline Shipping",
     kind: "railroad",
     price: 200,
     baseRent: 25,
@@ -279,7 +285,7 @@ export const BOARD_SPACES: SpaceDefinition[] = [
   {
     id: "atlantic-avenue",
     index: 26,
-    name: "Atlantic Avenue",
+    name: "Derrick Oil Co.",
     kind: "property",
     price: 260,
     baseRent: 22,
@@ -289,7 +295,7 @@ export const BOARD_SPACES: SpaceDefinition[] = [
   {
     id: "ventnor-avenue",
     index: 27,
-    name: "Ventnor Avenue",
+    name: "Coalstack Energy",
     kind: "property",
     price: 260,
     baseRent: 22,
@@ -299,7 +305,7 @@ export const BOARD_SPACES: SpaceDefinition[] = [
   {
     id: "water-works",
     index: 28,
-    name: "Water Works",
+    name: "AquaFlow Water Co.",
     kind: "utility",
     price: 150,
     baseRent: null,
@@ -309,7 +315,7 @@ export const BOARD_SPACES: SpaceDefinition[] = [
   {
     id: "marvin-gardens",
     index: 29,
-    name: "Marvin Gardens",
+    name: "Solaris Power Plant",
     kind: "property",
     price: 280,
     baseRent: 24,
@@ -319,7 +325,7 @@ export const BOARD_SPACES: SpaceDefinition[] = [
   {
     id: "go-to-jail",
     index: 30,
-    name: "Go To Jail",
+    name: "Audited!",
     kind: "go_to_jail",
     price: null,
     baseRent: null,
@@ -329,7 +335,7 @@ export const BOARD_SPACES: SpaceDefinition[] = [
   {
     id: "pacific-avenue",
     index: 31,
-    name: "Pacific Avenue",
+    name: "ByteWorks Labs",
     kind: "property",
     price: 300,
     baseRent: 26,
@@ -339,7 +345,7 @@ export const BOARD_SPACES: SpaceDefinition[] = [
   {
     id: "north-carolina-avenue",
     index: 32,
-    name: "North Carolina Avenue",
+    name: "Quantum Dynamics",
     kind: "property",
     price: 300,
     baseRent: 26,
@@ -349,7 +355,7 @@ export const BOARD_SPACES: SpaceDefinition[] = [
   {
     id: "community-chest-3",
     index: 33,
-    name: "Community Chest",
+    name: "Bailout Fund",
     kind: "community_chest",
     price: null,
     baseRent: null,
@@ -359,7 +365,7 @@ export const BOARD_SPACES: SpaceDefinition[] = [
   {
     id: "pennsylvania-avenue",
     index: 34,
-    name: "Pennsylvania Avenue",
+    name: "NeuralNet Tower",
     kind: "property",
     price: 320,
     baseRent: 28,
@@ -369,7 +375,7 @@ export const BOARD_SPACES: SpaceDefinition[] = [
   {
     id: "short-line",
     index: 35,
-    name: "Short Line",
+    name: "Skyway Express",
     kind: "railroad",
     price: 200,
     baseRent: 25,
@@ -379,7 +385,7 @@ export const BOARD_SPACES: SpaceDefinition[] = [
   {
     id: "chance-3",
     index: 36,
-    name: "Chance",
+    name: "Wildcard",
     kind: "chance",
     price: null,
     baseRent: null,
@@ -389,7 +395,7 @@ export const BOARD_SPACES: SpaceDefinition[] = [
   {
     id: "park-place",
     index: 37,
-    name: "Park Place",
+    name: "Zenith Tower",
     kind: "property",
     price: 350,
     baseRent: 35,
@@ -399,7 +405,7 @@ export const BOARD_SPACES: SpaceDefinition[] = [
   {
     id: "luxury-tax",
     index: 38,
-    name: "Luxury Tax",
+    name: "Yacht Tax",
     kind: "tax",
     price: null,
     baseRent: null,
@@ -409,7 +415,7 @@ export const BOARD_SPACES: SpaceDefinition[] = [
   {
     id: "boardwalk",
     index: 39,
-    name: "Boardwalk",
+    name: "The Summit",
     kind: "property",
     price: 400,
     baseRent: 50,
