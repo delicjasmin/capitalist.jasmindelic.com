@@ -218,11 +218,11 @@ export function GameRoom({ gameId }: GameRoomProps) {
 
   const socketEnabled =
     gameStatus === "WAITING" || gameStatus === "IN_PROGRESS";
-  const { connected, actionPending, emitAction } = useGameSocket(
+  const { connected, roomJoined, actionPending, emitAction } = useGameSocket(
     gameId,
     socketEnabled,
   );
-  socketConnectedRef.current = connected;
+  socketConnectedRef.current = roomJoined;
 
   const invalidateGame = async () => {
     await queryClient.invalidateQueries({
@@ -265,7 +265,7 @@ export function GameRoom({ gameId }: GameRoomProps) {
 
   const dispatchAction = useCallback(
     async (action: GameAction) => {
-      if (connected) {
+      if (roomJoined) {
         try {
           await emitAction(action);
         } catch (err) {
@@ -275,10 +275,10 @@ export function GameRoom({ gameId }: GameRoomProps) {
       }
       performAction.mutate({ gameId, action });
     },
-    [connected, emitAction, gameId, performAction, showError],
+    [roomJoined, emitAction, gameId, performAction, showError],
   );
 
-  const isActionPending = connected
+  const isActionPending = roomJoined
     ? actionPending
     : performAction.isPending || fallbackActionPending;
 
@@ -371,7 +371,11 @@ export function GameRoom({ gameId }: GameRoomProps) {
             </p>
             {socketEnabled ? (
               <p className="text-xs text-emerald-300/60">
-                {connected ? "Live sync connected" : "Connecting..."}
+                {roomJoined
+                  ? "Live sync connected"
+                  : connected
+                    ? "Joining game room..."
+                    : "Connecting..."}
               </p>
             ) : null}
           </div>

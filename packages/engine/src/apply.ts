@@ -17,7 +17,13 @@ import {
   sellHouse,
   unmortgageProperty,
 } from "./buildings";
-import { payPendingDebt, tryChargeDebt } from "./debt";
+import {
+  finalizeTurnPhase,
+  getDebtActor,
+  maybeBankruptAfterDebtAssetChange,
+  payPendingDebt,
+  tryChargeDebt,
+} from "./debt";
 import { assertDebugSpaceIndex, isDebugActionsEnabled } from "./debug";
 import { isGameFinished, resolveGameEnd } from "./game-end";
 import {
@@ -29,12 +35,7 @@ import {
 } from "./jail";
 import * as movement from "./movement";
 import { chargePlayer } from "./rent";
-import {
-  canBuyPendingSpace,
-  finalizeTurnPhase,
-  getDebtActor,
-  resolveLanding,
-} from "./resolve";
+import { canBuyPendingSpace, resolveLanding } from "./resolve";
 import {
   acceptTrade,
   cancelTrade,
@@ -411,7 +412,12 @@ function handleSellHouse(
   }
 
   try {
-    return success(sellHouse(state, actorId, spaceId));
+    return success(
+      maybeBankruptAfterDebtAssetChange(
+        sellHouse(state, actorId, spaceId),
+        actorId,
+      ),
+    );
   } catch (error) {
     return failure(error instanceof Error ? error.message : "Sell failed");
   }
@@ -436,7 +442,12 @@ function handleMortgage(
   }
 
   try {
-    return success(mortgageProperty(state, actorId, spaceId));
+    return success(
+      maybeBankruptAfterDebtAssetChange(
+        mortgageProperty(state, actorId, spaceId),
+        actorId,
+      ),
+    );
   } catch (error) {
     return failure(error instanceof Error ? error.message : "Mortgage failed");
   }

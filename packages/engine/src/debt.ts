@@ -60,6 +60,85 @@ function canRaiseCashForDebt(state: GameState, playerId: string): boolean {
   return false;
 }
 
+export { canRaiseCashForDebt };
+
+function resolveBankruptcyForUnpayableDebt(state: GameState): GameState {
+  const debt = state.pendingDebtQueue[0];
+
+  if (!debt) {
+    return state;
+  }
+
+  let next = declareBankruptcy(state, debt.debtorId, debt.creditorId);
+  next = drainQueueHead(next);
+  next = resolveGameEnd(next);
+
+  if (isGameFinished(next)) {
+    return next;
+  }
+
+  if (next.pendingDebtQueue.length > 0) {
+    next.phase = "debt_decision";
+    return processDebtQueueHead(next);
+  }
+
+  const resume = next.resumePhase;
+  next.resumePhase = null;
+  next.phase = resume ?? "turn_end";
+  return finalizeTurnPhase(next);
+}
+
+export function resolveUnpayableDebtState(state: GameState): GameState {
+  if (state.phase !== "debt_decision" || state.pendingDebtQueue.length === 0) {
+    return state;
+  }
+
+  const debt = state.pendingDebtQueue[0];
+
+  if (!debt) {
+    return state;
+  }
+
+  const player = state.players.find((entry) => entry.playerId === debt.debtorId);
+
+  if (!player || player.bankrupt || player.cash >= debt.amount) {
+    return state;
+  }
+
+  if (canRaiseCashForDebt(state, debt.debtorId)) {
+    return state;
+  }
+
+  return resolveBankruptcyForUnpayableDebt(state);
+}
+
+export function maybeBankruptAfterDebtAssetChange(
+  state: GameState,
+  actorId: string,
+): GameState {
+  if (state.phase !== "debt_decision") {
+    return state;
+  }
+
+  const debt = state.pendingDebtQueue[0];
+
+  if (!debt || debt.debtorId !== actorId) {
+    return state;
+  }
+
+  const player = state.players.find((entry) => entry.playerId === actorId);
+
+  if (!player || player.bankrupt || player.cash >= debt.amount) {
+    return state;
+  }
+
+  if (canRaiseCashForDebt(state, actorId)) {
+    return state;
+  }
+
+  return resolveBankruptcyForUnpayableDebt(state);
+}
+
 function settleDebtPayment(
   state: GameState,
   debt: PendingDebt,
@@ -116,6 +195,10 @@ export function processDebtQueueHead(state: GameState): GameState {
     return resumeAfterDebt(next);
   }
 
+  if (!canRaiseCashForDebt(state, debt.debtorId)) {
+    return resolveBankruptcyForUnpayableDebt(state);
+  }
+
   const next = cloneState(state);
   next.phase = "debt_decision";
   return next;
@@ -143,23 +226,7 @@ export function payPendingDebt(state: GameState, actorId: string): GameState {
       throw new Error("Insufficient cash — sell assets first");
     }
 
-    let next = declareBankruptcy(state, actorId, debt.creditorId);
-    next = drainQueueHead(next);
-    next = resolveGameEnd(next);
-
-    if (isGameFinished(next)) {
-      return next;
-    }
-
-    if (next.pendingDebtQueue.length > 0) {
-      next.phase = "debt_decision";
-      return processDebtQueueHead(next);
-    }
-
-    const resume = next.resumePhase;
-    next.resumePhase = null;
-    next.phase = resume ?? "turn_end";
-    return finalizeTurnPhase(next);
+    return resolveBankruptcyForUnpayableDebt(state);
   }
 
   let next = settleDebtPayment(state, debt, debt.amount);

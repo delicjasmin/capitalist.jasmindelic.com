@@ -1,4 +1,5 @@
 export { applyAction, createInitialState, getCurrentPlayer } from "./apply";
+export { canRaiseCashForDebt, getDebtActor, hasPendingDebt, resolveUnpayableDebtState } from "./debt";
 export {
   buildHouse,
   canBuildHouse,

@@ -122,6 +122,36 @@ describe("applyAction", () => {
     expect(roll.state.pendingDebtQueue[0]?.amount).toBe(2);
   });
 
+  it("auto-bankrupts when debt is unpayable and no assets remain", () => {
+    let state = createInitialState(["p1", "p2"]);
+    state = {
+      ...state,
+      ownership: { "mediterranean-avenue": "p1" },
+      mortgaged: { "mediterranean-avenue": true },
+      pendingDebtQueue: [
+        {
+          debtorId: "p1",
+          creditorId: "p2",
+          amount: 1000,
+          reason: "rent",
+          spaceId: "mediterranean-avenue",
+        },
+      ],
+      phase: "debt_decision",
+      players: players(state).map((player, index) =>
+        index === 0 ? { ...player, cash: 476 } : player,
+      ),
+    };
+
+    const pay = applyAction(state, { type: "pay_debt" }, "p1");
+    expect(pay.ok).toBe(true);
+    if (!pay.ok) return;
+
+    expect(pay.state.players[0]?.bankrupt).toBe(true);
+    expect(pay.state.winnerId).toBe("p2");
+    expect(pay.state.phase).toBe("finished");
+  });
+
   it("bankrupts player who cannot pay rent and transfers assets to creditor", () => {
     let state = createInitialState(["p1", "p2"]);
     state = {

@@ -12,6 +12,7 @@ import {
   getNextAvailableSeat,
   performGameAction,
   reconcileStaleGoRace,
+  reconcileUnpayableDebt,
   serializeLobby,
   type GameWithPlayers,
 } from "@repo/game-server";
@@ -154,6 +155,7 @@ export const gameRouter = createTRPCRouter({
       : await loadGame(ctx.prisma, { code: input.code! });
 
     game = await reconcileStaleGoRace(ctx.prisma, game);
+    game = await reconcileUnpayableDebt(ctx.prisma, game);
 
     return serializeLobby(game, ctx.user.id);
   }),

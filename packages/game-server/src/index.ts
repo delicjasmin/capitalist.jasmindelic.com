@@ -14,6 +14,7 @@ export {
   loadGameById,
   performGameAction,
   reconcileStaleGoRace,
+  reconcileUnpayableDebt,
   serializePublicGame,
   type GameServiceErrorCode,
   type PublicGameUpdate,

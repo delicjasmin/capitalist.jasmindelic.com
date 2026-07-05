@@ -23,11 +23,14 @@ interface GameActionResponse {
   game?: PublicGameUpdate;
 }
 
+const MAX_JOIN_ATTEMPTS = 5;
+
 export function useGameSocket(gameId: string, enabled: boolean) {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
   const socketRef = useRef<Socket | null>(null);
   const [connected, setConnected] = useState(false);
+  const [roomJoined, setRoomJoined] = useState(false);
   const [actionPending, setActionPending] = useState(false);
 
   const mergeGameUpdate = useCallback(
@@ -54,25 +57,42 @@ export function useGameSocket(gameId: string, enabled: boolean) {
     [gameId, queryClient, trpc.game.get],
   );
 
+  const mergeGameUpdateRef = useRef(mergeGameUpdate);
+  mergeGameUpdateRef.current = mergeGameUpdate;
+
   const joinGameRoom = useCallback(
-    (socket: Socket) => {
+    (socket: Socket, attempt = 0) => {
       socket.emit("game:join", { gameId }, (response: GameJoinResponse) => {
         if (response.ok && response.game) {
-          mergeGameUpdate(response.game);
+          setRoomJoined(true);
+          mergeGameUpdateRef.current(response.game);
           return;
         }
 
+        if (attempt < MAX_JOIN_ATTEMPTS) {
+          window.setTimeout(
+            () => joinGameRoomRef.current(socket, attempt + 1),
+            250 * (attempt + 1),
+          );
+          return;
+        }
+
+        setRoomJoined(false);
         void queryClient.invalidateQueries({
           queryKey: trpc.game.get.queryKey({ gameId }),
         });
       });
     },
-    [gameId, mergeGameUpdate, queryClient, trpc.game.get],
+    [gameId, queryClient, trpc.game.get],
   );
+
+  const joinGameRoomRef = useRef(joinGameRoom);
+  joinGameRoomRef.current = joinGameRoom;
 
   useEffect(() => {
     if (!enabled) {
       setConnected(false);
+      setRoomJoined(false);
       return;
     }
 
@@ -89,32 +109,39 @@ export function useGameSocket(gameId: string, enabled: boolean) {
 
     const handleConnect = () => {
       setConnected(true);
-      joinGameRoom(socket);
+      setRoomJoined(false);
+    };
+
+    const handleReady = () => {
+      setConnected(true);
+      joinGameRoomRef.current(socket);
     };
 
     const handleDisconnect = () => {
       setConnected(false);
+      setRoomJoined(false);
+    };
+
+    const handleGameUpdate = (update: PublicGameUpdate) => {
+      mergeGameUpdateRef.current(update);
     };
 
     socket.on("connect", handleConnect);
+    socket.on("socket:ready", handleReady);
     socket.on("disconnect", handleDisconnect);
-    socket.on("game:update", (update: PublicGameUpdate) => {
-      mergeGameUpdate(update);
-    });
-
-    if (socket.connected) {
-      handleConnect();
-    }
+    socket.on("game:update", handleGameUpdate);
 
     return () => {
       socket.off("connect", handleConnect);
+      socket.off("socket:ready", handleReady);
       socket.off("disconnect", handleDisconnect);
-      socket.off("game:update");
+      socket.off("game:update", handleGameUpdate);
       socket.disconnect();
       socketRef.current = null;
       setConnected(false);
+      setRoomJoined(false);
     };
-  }, [enabled, gameId, joinGameRoom, mergeGameUpdate]);
+  }, [enabled, gameId]);
 
   const emitAction = useCallback(
     (action: GameAction) => {
@@ -122,6 +149,10 @@ export function useGameSocket(gameId: string, enabled: boolean) {
 
       if (!socket?.connected) {
         return Promise.reject(new Error("Socket is not connected"));
+      }
+
+      if (!roomJoined) {
+        return Promise.reject(new Error("Live sync is not ready yet"));
       }
 
       setActionPending(true);
@@ -139,7 +170,7 @@ export function useGameSocket(gameId: string, enabled: boolean) {
             }
 
             if (response.game) {
-              mergeGameUpdate(response.game);
+              mergeGameUpdateRef.current(response.game);
             }
 
             resolve();
@@ -147,11 +178,12 @@ export function useGameSocket(gameId: string, enabled: boolean) {
         );
       });
     },
-    [gameId, mergeGameUpdate],
+    [gameId, roomJoined],
   );
 
   return {
     connected,
+    roomJoined,
     actionPending,
     emitAction,
   };

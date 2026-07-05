@@ -67,6 +67,7 @@ export class GameGateway
       }
 
       client.data.userId = session.user.id;
+      client.emit("socket:ready");
     } catch (error) {
       this.logger.error("Failed to authenticate socket connection", error);
       client.disconnect(true);

@@ -1,5 +1,6 @@
 import type { GameAction, GameState } from "@repo/types";
-import { normalizeGameState, resolveStaleGoRace } from "@repo/engine";
+import { normalizeGameState } from "@repo/engine/game-end";
+import { resolveStaleGoRace } from "@repo/engine/go-race";
 import { z } from "zod";
 
 const spaceIdSchema = z.string().min(1);

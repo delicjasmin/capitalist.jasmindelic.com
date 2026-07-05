@@ -4,7 +4,12 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./debt": "./src/debt.ts",
+    "./buildings": "./src/buildings.ts",
+    "./properties": "./src/properties.ts",
+    "./game-end": "./src/game-end.ts",
+    "./go-race": "./src/go-race.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

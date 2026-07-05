@@ -7,6 +7,7 @@ import {
   loadGameById,
   performGameAction,
   reconcileStaleGoRace,
+  reconcileUnpayableDebt,
   serializePublicGame,
 } from "@repo/game-server";
 import type { GameAction } from "@repo/types";
@@ -17,6 +18,7 @@ export class GameGatewayService {
     let game = await loadGameById(prisma, gameId);
     assertGameMember(game, userId);
     game = await reconcileStaleGoRace(prisma, game);
+    game = await reconcileUnpayableDebt(prisma, game);
     return serializePublicGame(game);
   }
 

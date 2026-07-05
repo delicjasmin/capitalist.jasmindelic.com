@@ -4,6 +4,7 @@ import {
   isGameFinished,
   normalizeGameState,
   resolveStaleGoRace,
+  resolveUnpayableDebtState,
 } from "@repo/engine";
 import type { GameAction, GameState } from "@repo/types";
 import { parseGameState } from "./game-action";
@@ -120,6 +121,44 @@ export async function reconcileStaleGoRace(
   });
 }
 
+function unpayableDebtResolved(before: GameState, after: GameState): boolean {
+  return (
+    before.phase !== after.phase ||
+    before.winnerId !== after.winnerId ||
+    before.pendingDebtQueue.length !== after.pendingDebtQueue.length ||
+    before.players.some(
+      (player, index) => player.bankrupt !== after.players[index]?.bankrupt,
+    )
+  );
+}
+
+export async function reconcileUnpayableDebt(
+  prisma: PrismaClient,
+  game: GameWithPlayers,
+): Promise<GameWithPlayers> {
+  if (game.status !== "IN_PROGRESS" || !game.state) {
+    return game;
+  }
+
+  const normalized = normalizeGameState(game.state as unknown as GameState);
+  const reconciled = resolveUnpayableDebtState(normalized);
+
+  if (!unpayableDebtResolved(normalized, reconciled)) {
+    return game;
+  }
+
+  const gameFinished = isGameFinished(reconciled);
+
+  return prisma.game.update({
+    where: { id: game.id },
+    data: {
+      state: reconciled as unknown as Prisma.InputJsonValue,
+      ...(gameFinished ? { status: "FINISHED" as const } : {}),
+    },
+    include: gameWithPlayersInclude,
+  });
+}
+
 export async function performGameAction(
   prisma: PrismaClient,
   gameId: string,
@@ -127,12 +166,22 @@ export async function performGameAction(
   action: GameAction,
 ): Promise<{ lobby: LobbySnapshot; broadcast: PublicGameUpdate }> {
   let game = await loadGameById(prisma, gameId);
-  assertGameInProgress(game);
   assertGameMember(game, userId);
 
   game = await reconcileStaleGoRace(prisma, game);
+  game = await reconcileUnpayableDebt(prisma, game);
 
   const currentState = parseGameState(game.state);
+
+  if (isGameFinished(currentState)) {
+    return {
+      lobby: serializeLobby(game, userId),
+      broadcast: serializePublicGame(game),
+    };
+  }
+
+  assertGameInProgress(game);
+
   const result = applyAction(currentState, action, userId);
 
   if (!result.ok) {

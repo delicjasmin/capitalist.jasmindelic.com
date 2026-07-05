@@ -7,8 +7,8 @@ import {
   canUnmortgage,
   getGroupBuildCost,
   getGroupBuildingLevel,
-  ownsMonopoly,
-} from "@repo/engine";
+} from "@repo/engine/buildings";
+import { ownsMonopoly } from "@repo/engine/properties";
 import {
   BOARD_SPACES,
   getPropertyMeta,

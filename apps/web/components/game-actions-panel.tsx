@@ -7,6 +7,7 @@ import {
 } from "@repo/shared";
 import type { GameAction, GameState, JailCardInventory } from "@repo/types";
 import { EMPTY_JAIL_CARD_COUNTS } from "@repo/types";
+import { canRaiseCashForDebt } from "@repo/engine/debt";
 import { useState } from "react";
 import { DiceIcon } from "./game-board/board-icons";
 import { PropertyManagementPanel } from "./property-management";
@@ -427,14 +428,21 @@ export function GameActionsPanel({
                 {pendingDebt.spaceId
                   ? ` for ${BOARD_SPACES.find((s) => s.id === pendingDebt.spaceId)?.name ?? "property"}`
                   : ""}
-                . Sell or mortgage assets, then pay.
+                .
+                {(myPlayer?.cash ?? 0) < pendingDebt.amount
+                  ? canRaiseCashForDebt(state, sessionUserId)
+                    ? " Sell or mortgage assets, then pay."
+                    : " You cannot raise enough cash — declare bankruptcy."
+                  : " You have enough cash to pay."}
               </p>
               <ActionButton
-                label={`Pay $${pendingDebt.amount}`}
-                disabled={
-                  isActionPending ||
-                  (myPlayer?.cash ?? 0) < pendingDebt.amount
+                label={
+                  (myPlayer?.cash ?? 0) < pendingDebt.amount &&
+                  !canRaiseCashForDebt(state, sessionUserId)
+                    ? "Declare bankruptcy"
+                    : `Pay $${pendingDebt.amount}`
                 }
+                disabled={isActionPending}
                 onClick={() => dispatchAction({ type: "pay_debt" })}
               />
             </>
