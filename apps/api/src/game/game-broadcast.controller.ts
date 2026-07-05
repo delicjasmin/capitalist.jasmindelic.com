@@ -2,6 +2,7 @@ import {
   Controller,
   Headers,
   HttpCode,
+  Inject,
   Param,
   Post,
   UnauthorizedException,
@@ -10,7 +11,10 @@ import { GameBroadcastService } from "./game-broadcast.service";
 
 @Controller("internal/games")
 export class GameBroadcastController {
-  constructor(private readonly broadcastService: GameBroadcastService) {}
+  constructor(
+    @Inject(GameBroadcastService)
+    private readonly broadcastService: GameBroadcastService,
+  ) {}
 
   @Post(":gameId/broadcast")
   @HttpCode(200)

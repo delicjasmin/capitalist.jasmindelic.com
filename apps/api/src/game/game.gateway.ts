@@ -1,4 +1,4 @@
-import { Logger } from "@nestjs/common";
+import { Inject, Logger } from "@nestjs/common";
 import {
   ConnectedSocket,
   MessageBody,
@@ -37,12 +37,15 @@ export class GameGateway
   server!: Server;
 
   constructor(
+    @Inject(GameGatewayService)
     private readonly gameGatewayService: GameGatewayService,
+    @Inject(GameBroadcastService)
     private readonly broadcastService: GameBroadcastService,
   ) {}
 
-  afterInit() {
-    this.broadcastService.setServer(this.server);
+  afterInit(server: Server) {
+    this.server = server;
+    this.broadcastService.setServer(server);
   }
 
   async handleConnection(client: AuthenticatedSocket) {
