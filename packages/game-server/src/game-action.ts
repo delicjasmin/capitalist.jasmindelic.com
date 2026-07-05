@@ -1,5 +1,5 @@
 import type { GameAction, GameState } from "@repo/types";
-import { normalizeGameState } from "@repo/engine";
+import { normalizeGameState, resolveStaleGoRace } from "@repo/engine";
 import { z } from "zod";
 
 const spaceIdSchema = z.string().min(1);
@@ -45,6 +45,18 @@ export const gameActionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("accept_trade") }),
   z.object({ type: z.literal("reject_trade") }),
   z.object({ type: z.literal("cancel_trade") }),
+  z.object({
+    type: z.literal("place_race_bet"),
+    color: z.enum(["red", "blue", "green"]),
+    amount: z.number().int().min(1),
+  }),
+  z.object({ type: z.literal("pass_race_bet") }),
+  z.object({ type: z.literal("advance_go_race") }),
+  z.object({ type: z.literal("finish_go_race") }),
+  z.object({
+    type: z.literal("debug_land_on"),
+    spaceIndex: z.number().int().min(0).max(39),
+  }),
 ]) satisfies z.ZodType<GameAction>;
 
 export function parseGameState(state: unknown): GameState {
@@ -52,5 +64,5 @@ export function parseGameState(state: unknown): GameState {
     throw new Error("Game state is missing");
   }
 
-  return normalizeGameState(state as GameState);
+  return resolveStaleGoRace(normalizeGameState(state as GameState));
 }

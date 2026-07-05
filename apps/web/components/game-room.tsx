@@ -1,17 +1,21 @@
 "use client";
 
+import { useGameEvents } from "@/hooks/use-game-events";
 import { useGameSocket } from "@/hooks/use-game-socket";
 import { useTRPC } from "@/trpc/client";
 import { authClient } from "@repo/auth/client";
-import type { GameAction, TurnPhase } from "@repo/types";
+import type { GameAction, RaceColor, TurnPhase } from "@repo/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Image from "next/image";
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { DevLandingPicker } from "./dev-landing-picker";
+import { FreeParkingRobberyToast } from "./free-parking-robbery-toast";
 import { GameActionsPanel } from "./game-actions-panel";
 import { getPlayerColor } from "./game-board/board-layout";
 import { GameBoard } from "./game-board/game-board";
 import { PlayerPawn } from "./game-board/player-pawn";
+import { GoRaceOverlay } from "./go-race-overlay";
 
 interface GameRoomProps {
   gameId: string;
@@ -24,6 +28,8 @@ const phaseLabels: Record<TurnPhase, string> = {
   auction: "Auction",
   card_decision: "Card",
   debt_decision: "Pay debt",
+  go_race_betting: "GO Grand Prix — betting",
+  go_race: "GO Grand Prix — racing",
   turn_end: "End turn",
   finished: "Game over",
 };
@@ -55,6 +61,29 @@ export function GameRoom({ gameId }: GameRoomProps) {
   });
 
   const gameStatus = gameQuery.data?.status;
+  const gameState = gameQuery.data?.state ?? null;
+  const { activeEvent } = useGameEvents(gameState);
+  const [lastRaceWinner, setLastRaceWinner] = useState<RaceColor | null>(null);
+  const [lastFinishedEventSeq, setLastFinishedEventSeq] = useState(0);
+
+  useEffect(() => {
+    if (gameState?.phase === "go_race_betting" && gameState.goRace) {
+      setLastRaceWinner(null);
+      setLastFinishedEventSeq(0);
+    }
+  }, [gameState?.goRace?.bettingDeadlineMs, gameState?.phase]);
+
+  useEffect(() => {
+    if (
+      activeEvent?.type === "go_race_finished" &&
+      activeEvent.winnerColor &&
+      activeEvent.seq > lastFinishedEventSeq
+    ) {
+      setLastRaceWinner(activeEvent.winnerColor);
+      setLastFinishedEventSeq(activeEvent.seq);
+    }
+  }, [activeEvent, lastFinishedEventSeq]);
+
   const socketEnabled =
     gameStatus === "WAITING" || gameStatus === "IN_PROGRESS";
   const { connected, actionPending, emitAction } = useGameSocket(
@@ -104,6 +133,26 @@ export function GameRoom({ gameId }: GameRoomProps) {
       onError: (err) => setError(err.message),
     }),
   );
+
+  const dispatchAction = useCallback(
+    async (action: GameAction) => {
+      if (connected) {
+        try {
+          setError(null);
+          await emitAction(action);
+        } catch (err) {
+          setError(err instanceof Error ? err.message : "Action failed");
+        }
+        return;
+      }
+
+      performAction.mutate({ gameId, action });
+    },
+    [connected, emitAction, gameId, performAction],
+  );
+
+  const isActionPending =
+    connected ? actionPending : performAction.isPending || fallbackActionPending;
 
   if (!session?.user) {
     return (
@@ -168,23 +217,6 @@ export function GameRoom({ gameId }: GameRoomProps) {
     ? playerNameById.get(state.winnerId)
     : null;
   const isWinner = state?.winnerId === session.user.id;
-
-  const dispatchAction = async (action: GameAction) => {
-    if (connected) {
-      try {
-        setError(null);
-        await emitAction(action);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Action failed");
-      }
-      return;
-    }
-
-    performAction.mutate({ gameId, action });
-  };
-
-  const isActionPending =
-    connected ? actionPending : performAction.isPending || fallbackActionPending;
 
   return (
     <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 px-4 py-8 sm:px-6 sm:py-10">
@@ -337,9 +369,16 @@ export function GameRoom({ gameId }: GameRoomProps) {
               isActionPending={isActionPending}
               dispatchAction={dispatchAction}
             />
+
+            <DevLandingPicker
+              state={state}
+              isMyTurn={isMyTurn}
+              isActionPending={isActionPending}
+              dispatchAction={dispatchAction}
+            />
           </section>
 
-          <section className="order-1 xl:order-2">
+          <section className="relative order-1 xl:order-2">
             <GameBoard
               state={state}
               playerNames={playerNameById}
@@ -354,6 +393,17 @@ export function GameRoom({ gameId }: GameRoomProps) {
                   : null
               }
             />
+            {(state.phase === "go_race_betting" || state.phase === "go_race") ||
+            lastRaceWinner ? (
+              <GoRaceOverlay
+                state={state}
+                sessionUserId={session.user.id}
+                playerNames={playerNameById}
+                isActionPending={isActionPending}
+                dispatchAction={dispatchAction}
+                lastFinishedWinner={lastRaceWinner}
+              />
+            ) : null}
           </section>
         </div>
       ) : null}
@@ -413,6 +463,17 @@ export function GameRoom({ gameId }: GameRoomProps) {
       ) : null}
 
       {error ? <p className="text-sm text-red-300">{error}</p> : null}
+
+      {activeEvent?.type === "free_parking_robbery" &&
+      activeEvent.playerId &&
+      playerNameById.size > 0 ? (
+        <FreeParkingRobberyToast
+          event={activeEvent}
+          playerName={
+            playerNameById.get(activeEvent.playerId) ?? "A player"
+          }
+        />
+      ) : null}
     </div>
   );
 }

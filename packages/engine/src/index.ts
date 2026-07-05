@@ -11,6 +11,7 @@ export {
 } from "./buildings";
 export { acknowledgeCard } from "./cards";
 export { isGameFinished, normalizeGameState, resolveGameEnd } from "./game-end";
+export { resolveStaleGoRace } from "./go-race";
 export {
   getJailTurns,
   isInJail,

@@ -21,6 +21,8 @@ const phaseLabels: Record<GameState["phase"], string> = {
   auction: "Place a bid or pass",
   card_decision: "Resolve your card",
   debt_decision: "Raise cash to pay what you owe",
+  go_race_betting: "GO Grand Prix — place your bet on the board overlay",
+  go_race: "GO Grand Prix — watch the race on the board overlay",
   turn_end: "Manage properties or end your turn",
   finished: "Game over",
 };
@@ -206,10 +208,32 @@ export function GameActionsPanel({
   }
 
   if (!myPlayer || myPlayer.bankrupt) {
+    if (state.phase === "go_race_betting" || state.phase === "go_race") {
+      return (
+        <p className="rounded-2xl border border-emerald-400/10 bg-emerald-950/30 px-4 py-3 text-sm text-emerald-200/70">
+          GO Grand Prix in progress — use the board overlay to follow the race.
+        </p>
+      );
+    }
+
     return (
       <p className="rounded-2xl border border-emerald-400/10 bg-emerald-950/30 px-4 py-3 text-sm text-emerald-200/70">
         You are bankrupt.
       </p>
+    );
+  }
+
+  if (state.phase === "go_race_betting" || state.phase === "go_race") {
+    return (
+      <div className="rounded-2xl border border-amber-400/30 bg-emerald-950/50 p-5">
+        <h2 className="text-lg font-semibold text-white">GO Grand Prix</h2>
+        <p className="mt-2 text-sm text-emerald-100/80">
+          {phaseLabels[state.phase]}
+        </p>
+        <p className="mt-2 text-xs text-emerald-200/60">
+          Bet, pass, and watch the race using the overlay on the board.
+        </p>
+      </div>
     );
   }
 

@@ -6,6 +6,7 @@ import {
   gameActionSchema,
   loadGameById,
   performGameAction,
+  reconcileStaleGoRace,
   serializePublicGame,
 } from "@repo/game-server";
 import type { GameAction } from "@repo/types";
@@ -13,8 +14,9 @@ import type { GameAction } from "@repo/types";
 @Injectable()
 export class GameGatewayService {
   async joinGame(gameId: string, userId: string) {
-    const game = await loadGameById(prisma, gameId);
+    let game = await loadGameById(prisma, gameId);
     assertGameMember(game, userId);
+    game = await reconcileStaleGoRace(prisma, game);
     return serializePublicGame(game);
   }
 

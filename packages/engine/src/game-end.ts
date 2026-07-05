@@ -24,6 +24,7 @@ export function resolveGameEnd(state: GameState): GameState {
     next.pendingTrade = null;
     next.pendingDebtQueue = [];
     next.resumePhase = null;
+    next.goRace = null;
     return next;
   }
 
@@ -114,6 +115,9 @@ export function normalizeGameState(state: GameState): GameState {
     resumePhase: state.resumePhase ?? null,
     auction,
     freeParkingPot: state.freeParkingPot ?? 0,
+    goRace: state.goRace ?? null,
+    eventSeq: state.eventSeq ?? 0,
+    lastEvent: state.lastEvent ?? null,
     consecutiveDoubles: state.consecutiveDoubles ?? 0,
     winnerId: state.winnerId ?? null,
     phase: normalizePhase(state.phase as TurnPhase | "rent_decision"),

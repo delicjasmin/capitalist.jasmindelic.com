@@ -5,13 +5,15 @@ import {
   finalizeTurnPhase,
   tryChargeDebt,
 } from "./debt";
-import { collectFreeParkingPot } from "./free-parking";
+import { collectFreeParkingPot, resolveFreeParkingLanding } from "./free-parking";
+import { beginGoRace } from "./go-race";
 import { isInJail, sendToJail } from "./jail";
 import { computeRent } from "./rent";
 import { cloneState } from "./state";
 
 interface ResolveOptions {
   rentMultiplier?: number;
+  nowMs?: number;
 }
 
 function tryPayRent(
@@ -43,12 +45,14 @@ export function resolveLanding(
 
   switch (space.kind) {
     case "go":
+      return beginGoRace(next, playerId, options.nowMs ?? Date.now());
+
     case "jail":
       next.phase = "turn_end";
       return finalizeTurnPhase(next);
 
     case "free_parking": {
-      next = collectFreeParkingPot(next, playerId);
+      next = resolveFreeParkingLanding(next, playerId);
       next.phase = "turn_end";
       return finalizeTurnPhase(next);
     }

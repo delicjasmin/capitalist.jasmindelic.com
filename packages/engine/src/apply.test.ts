@@ -1,8 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { GO_SALARY, JAIL_FINE, STARTING_CASH } from "@repo/shared";
+import {
+  GO_RACE_DURATION_MS,
+  GO_SALARY,
+  JAIL_FINE,
+  STARTING_CASH,
+} from "@repo/shared";
 import type { GameState } from "@repo/types";
 import { applyAction, createInitialState } from "./apply";
 import { getAuctionOrder } from "./auction";
+import { resolveStaleGoRace, pickRaceWinner } from "./go-race";
 import { computeRent } from "./rent";
 import * as movement from "./movement";
 
@@ -555,5 +561,214 @@ describe("applyAction", () => {
       reason: "jail",
       debtorId: "p1",
     });
+  });
+
+  it("robs 10% of cash on Free Parking when the robbery roll hits", () => {
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    vi.spyOn(movement, "rollDice").mockReturnValue([1, 0]);
+
+    let state = createInitialState(["p1", "p2"]);
+    state = {
+      ...state,
+      freeParkingPot: 25,
+      players: players(state).map((player, index) =>
+        index === 0 ? { ...player, position: 19, cash: 1000 } : player,
+      ),
+    };
+
+    const roll = applyAction(state, { type: "roll_dice" }, "p1");
+    expect(roll.ok).toBe(true);
+    if (!roll.ok) return;
+
+    expect(roll.state.players[0]?.cash).toBe(900);
+    expect(roll.state.freeParkingPot).toBe(25);
+    expect(roll.state.lastEvent).toMatchObject({
+      type: "free_parking_robbery",
+      playerId: "p1",
+      amount: 100,
+    });
+    expect(roll.state.eventSeq).toBe(1);
+    expect(roll.state.phase).toBe("turn_end");
+  });
+
+  it("collects the Free Parking pot when the robbery roll misses", () => {
+    vi.spyOn(Math, "random").mockReturnValue(0.9);
+    vi.spyOn(movement, "rollDice").mockReturnValue([1, 0]);
+
+    let state = createInitialState(["p1", "p2"]);
+    state = {
+      ...state,
+      freeParkingPot: 200,
+      players: players(state).map((player, index) =>
+        index === 0 ? { ...player, position: 19, cash: 1000 } : player,
+      ),
+    };
+
+    const roll = applyAction(state, { type: "roll_dice" }, "p1");
+    expect(roll.ok).toBe(true);
+    if (!roll.ok) return;
+
+    expect(roll.state.players[0]?.cash).toBe(1200);
+    expect(roll.state.freeParkingPot).toBe(0);
+    expect(roll.state.eventSeq).toBe(0);
+    expect(roll.state.phase).toBe("turn_end");
+  });
+
+  it("starts GO race betting when landing on GO", () => {
+    vi.spyOn(movement, "rollDice").mockReturnValue([1, 0]);
+
+    let state = createInitialState(["p1", "p2"]);
+    state = {
+      ...state,
+      players: players(state).map((player, index) =>
+        index === 0 ? { ...player, position: 39 } : player,
+      ),
+    };
+
+    const roll = applyAction(state, { type: "roll_dice" }, "p1");
+    expect(roll.ok).toBe(true);
+    if (!roll.ok) return;
+
+    expect(roll.state.phase).toBe("go_race_betting");
+    expect(roll.state.goRace?.landingPlayerId).toBe("p1");
+    expect(roll.state.goRace?.stage).toBe("betting");
+  });
+
+  it("records bets, runs the race, and pays winners 2×", () => {
+    const bettingDeadlineMs = Date.now() + 60_000;
+
+    let state = createInitialState(["p1", "p2", "p3"]);
+    state = {
+      ...state,
+      turnNumber: 3,
+      phase: "go_race_betting",
+      goRace: {
+        landingPlayerId: "p1",
+        stage: "betting",
+        bets: {},
+        winnerColor: null,
+        bettingDeadlineMs,
+        raceStartedAtMs: null,
+      },
+      players: players(state).map((player) => ({
+        ...player,
+        cash: 500,
+      })),
+    };
+
+    const expectedWinner = pickRaceWinner(state);
+
+    const bet1 = applyAction(
+      state,
+      { type: "place_race_bet", color: "red", amount: 10 },
+      "p1",
+    );
+    expect(bet1.ok).toBe(true);
+    if (!bet1.ok) return;
+
+    const bet2 = applyAction(
+      bet1.state,
+      { type: "place_race_bet", color: "blue", amount: 20 },
+      "p2",
+    );
+    expect(bet2.ok).toBe(true);
+    if (!bet2.ok) return;
+
+    const pass = applyAction(bet2.state, { type: "pass_race_bet" }, "p3");
+    expect(pass.ok).toBe(true);
+    if (!pass.ok) return;
+
+    expect(pass.state.phase).toBe("go_race");
+    expect(pass.state.goRace?.winnerColor).toBe(expectedWinner);
+    expect(pass.state.lastEvent?.type).toBe("go_race_started");
+    expect(pass.state.eventSeq).toBe(1);
+
+    const raceStartedAt = pass.state.goRace?.raceStartedAtMs ?? 0;
+    vi.spyOn(Date, "now").mockReturnValue(
+      raceStartedAt + GO_RACE_DURATION_MS,
+    );
+
+    const finish = applyAction(pass.state, { type: "finish_go_race" }, "p2");
+    expect(finish.ok).toBe(true);
+    if (!finish.ok) return;
+
+    expect(finish.state.phase).toBe("turn_end");
+    expect(finish.state.goRace).toBeNull();
+    expect(finish.state.players[0]?.cash).toBe(
+      expectedWinner === "red" ? 500 - 10 + 20 : 500 - 10,
+    );
+    expect(finish.state.players[1]?.cash).toBe(
+      expectedWinner === "blue" ? 500 - 20 + 40 : 500 - 20,
+    );
+    expect(finish.state.lastEvent?.type).toBe("go_race_finished");
+    expect(finish.state.eventSeq).toBe(2);
+  });
+
+  it("derives a different winner for each new race instance", () => {
+    const makeState = (turnNumber: number, bettingDeadlineMs: number) => ({
+      ...createInitialState(["p1", "p2"]),
+      turnNumber,
+      goRace: {
+        landingPlayerId: "p1",
+        stage: "betting" as const,
+        bets: {},
+        winnerColor: null,
+        bettingDeadlineMs,
+        raceStartedAtMs: null,
+      },
+    });
+
+    const first = pickRaceWinner(makeState(1, 1_000));
+    const second = pickRaceWinner(makeState(2, 2_000));
+    const third = pickRaceWinner(makeState(3, 3_000));
+
+    expect(new Set([first, second, third]).size).toBeGreaterThan(1);
+  });
+
+  it("auto-resolves stale GO race phases on reconcile", () => {
+    const now = 1_000_000;
+    vi.spyOn(Date, "now").mockReturnValue(now);
+
+    let state = createInitialState(["p1", "p2"]);
+    state = {
+      ...state,
+      phase: "go_race",
+      goRace: {
+        landingPlayerId: "p1",
+        stage: "racing",
+        bets: { p1: { color: "red", amount: 10 } },
+        winnerColor: "red",
+        bettingDeadlineMs: now - 20_000,
+        raceStartedAtMs: now - GO_RACE_DURATION_MS,
+      },
+      players: players(state).map((player, index) =>
+        index === 0 ? { ...player, cash: 490 } : player,
+      ),
+    };
+
+    const resolved = resolveStaleGoRace(state, now);
+
+    expect(resolved.phase).toBe("turn_end");
+    expect(resolved.goRace).toBeNull();
+    expect(resolved.players[0]?.cash).toBe(510);
+  });
+
+  it("debug_land_on teleports the current player and resolves landing", () => {
+    let state = createInitialState(["p1", "p2"]);
+    state = {
+      ...state,
+      phase: "roll",
+      players: players(state).map((player, index) =>
+        index === 0 ? { ...player, position: 10 } : player,
+      ),
+    };
+
+    const land = applyAction(state, { type: "debug_land_on", spaceIndex: 0 }, "p1");
+    expect(land.ok).toBe(true);
+    if (!land.ok) return;
+
+    expect(land.state.players[0]?.position).toBe(0);
+    expect(land.state.phase).toBe("go_race_betting");
+    expect(land.state.goRace?.landingPlayerId).toBe("p1");
   });
 });

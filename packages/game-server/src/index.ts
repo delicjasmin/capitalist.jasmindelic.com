@@ -13,6 +13,7 @@ export {
   GameServiceError,
   loadGameById,
   performGameAction,
+  reconcileStaleGoRace,
   serializePublicGame,
   type GameServiceErrorCode,
   type PublicGameUpdate,

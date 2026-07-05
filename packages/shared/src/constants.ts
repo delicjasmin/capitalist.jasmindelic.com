@@ -9,6 +9,12 @@ export const MIN_PLAYERS = 2;
 export const MAX_PLAYERS = 6;
 export const GAME_CODE_LENGTH = 6;
 
+export const FREE_PARKING_ROBBERY_CHANCE = 0.5;
+export const FREE_PARKING_ROBBERY_RATE = 0.1;
+export const GO_RACE_BETTING_MS = 15_000;
+export const GO_RACE_DURATION_MS = 5_000;
+export const RACE_COLORS = ["red", "blue", "green"] as const;
+
 export const BOARD_SPACES: SpaceDefinition[] = [
   {
     id: "go",

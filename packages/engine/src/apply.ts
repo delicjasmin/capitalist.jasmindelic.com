@@ -1,5 +1,5 @@
 import { getSpace, isPurchasable, JAIL_FINE } from "@repo/shared";
-import { EMPTY_JAIL_CARD_COUNTS, type ActionResult, type GameAction, type GameState } from "@repo/types";
+import { EMPTY_JAIL_CARD_COUNTS, type ActionResult, type GameAction, type GameState, type RaceColor } from "@repo/types";
 import {
   auctionBid,
   auctionPass,
@@ -18,6 +18,7 @@ import {
   unmortgageProperty,
 } from "./buildings";
 import { payPendingDebt, tryChargeDebt } from "./debt";
+import { assertDebugSpaceIndex, isDebugActionsEnabled } from "./debug";
 import { isGameFinished, resolveGameEnd } from "./game-end";
 import {
   incrementJailTurns,
@@ -44,7 +45,14 @@ import {
   cloneState,
   getCurrentPlayer,
   getNextTurnIndex,
+  setPlayerPosition,
 } from "./state";
+import {
+  finishGoRace,
+  maybeAutoStartRace,
+  passRaceBet,
+  placeRaceBet,
+} from "./go-race";
 
 function failure(reason: string): ActionResult {
   return { ok: false, reason };
@@ -451,6 +459,118 @@ function handleUnmortgage(
   }
 }
 
+function assertActivePlayer(state: GameState, actorId: string): ActionResult | null {
+  const player = state.players.find((entry) => entry.playerId === actorId);
+
+  if (!player || player.bankrupt) {
+    return failure("Bankrupt players cannot act");
+  }
+
+  return null;
+}
+
+function handlePlaceRaceBet(
+  state: GameState,
+  actorId: string,
+  color: RaceColor,
+  amount: number,
+): ActionResult {
+  if (state.phase !== "go_race_betting") {
+    return failure("GO race betting is not active");
+  }
+
+  const actorError = assertActivePlayer(state, actorId);
+  if (actorError) {
+    return actorError;
+  }
+
+  try {
+    return success(placeRaceBet(state, actorId, color, amount));
+  } catch (error) {
+    return failure(error instanceof Error ? error.message : "Bet failed");
+  }
+}
+
+function handlePassRaceBet(state: GameState, actorId: string): ActionResult {
+  if (state.phase !== "go_race_betting") {
+    return failure("GO race betting is not active");
+  }
+
+  const actorError = assertActivePlayer(state, actorId);
+  if (actorError) {
+    return actorError;
+  }
+
+  try {
+    return success(passRaceBet(state, actorId));
+  } catch (error) {
+    return failure(error instanceof Error ? error.message : "Pass failed");
+  }
+}
+
+function handleAdvanceGoRace(state: GameState, actorId: string): ActionResult {
+  if (state.phase !== "go_race_betting") {
+    return failure("GO race betting is not active");
+  }
+
+  const actorError = assertActivePlayer(state, actorId);
+  if (actorError) {
+    return actorError;
+  }
+
+  return success(maybeAutoStartRace(state));
+}
+
+function handleFinishGoRace(state: GameState, actorId: string): ActionResult {
+  if (state.phase !== "go_race") {
+    return failure("GO race is not running");
+  }
+
+  const actorError = assertActivePlayer(state, actorId);
+  if (actorError) {
+    return actorError;
+  }
+
+  try {
+    return success(finishGoRace(state));
+  } catch (error) {
+    return failure(error instanceof Error ? error.message : "Race finish failed");
+  }
+}
+
+function handleDebugLandOn(
+  state: GameState,
+  actorId: string,
+  spaceIndex: number,
+): ActionResult {
+  if (!isDebugActionsEnabled()) {
+    return failure("Debug actions are disabled");
+  }
+
+  if (state.phase !== "roll" && state.phase !== "turn_end") {
+    return failure("Debug landing is only allowed during your turn");
+  }
+
+  const actorError = assertCurrentActor(state, actorId);
+  if (actorError) {
+    return actorError;
+  }
+
+  try {
+    assertDebugSpaceIndex(spaceIndex);
+  } catch (error) {
+    return failure(error instanceof Error ? error.message : "Invalid space");
+  }
+
+  let next = setPlayerPosition(state, actorId, spaceIndex);
+  next = cloneState(next);
+  next.consecutiveDoubles = 0;
+  next.lastDiceRoll = null;
+  next = resolveLanding(next, actorId);
+
+  return success(next);
+}
+
 export function applyAction(
   state: GameState,
   action: GameAction,
@@ -472,6 +592,11 @@ export function applyAction(
     "acknowledge_card",
     "pay_debt",
     "pay_rent",
+    "place_race_bet",
+    "pass_race_bet",
+    "advance_go_race",
+    "finish_go_race",
+    "debug_land_on",
   ]);
 
   const assetActions = new Set([
@@ -560,6 +685,16 @@ export function applyAction(
       } catch (error) {
         return failure(error instanceof Error ? error.message : "Trade failed");
       }
+    case "place_race_bet":
+      return handlePlaceRaceBet(state, actorId, action.color, action.amount);
+    case "pass_race_bet":
+      return handlePassRaceBet(state, actorId);
+    case "advance_go_race":
+      return handleAdvanceGoRace(state, actorId);
+    case "finish_go_race":
+      return handleFinishGoRace(state, actorId);
+    case "debug_land_on":
+      return handleDebugLandOn(state, actorId, action.spaceIndex);
     default:
       return failure("Unknown action");
   }

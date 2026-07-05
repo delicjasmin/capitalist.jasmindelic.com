@@ -11,6 +11,7 @@ import {
   generateUniqueGameCode,
   getNextAvailableSeat,
   performGameAction,
+  reconcileStaleGoRace,
   serializeLobby,
   type GameWithPlayers,
 } from "@repo/game-server";
@@ -148,9 +149,11 @@ export const gameRouter = createTRPCRouter({
     }),
 
   get: protectedProcedure.input(gameLookupSchema).query(async ({ ctx, input }) => {
-    const game = input.gameId
+    let game = input.gameId
       ? await loadGame(ctx.prisma, { id: input.gameId })
       : await loadGame(ctx.prisma, { code: input.code! });
+
+    game = await reconcileStaleGoRace(ctx.prisma, game);
 
     return serializeLobby(game, ctx.user.id);
   }),

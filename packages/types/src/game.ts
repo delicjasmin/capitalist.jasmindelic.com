@@ -51,6 +51,8 @@ export type TurnPhase =
   | "auction"
   | "card_decision"
   | "debt_decision"
+  | "go_race_betting"
+  | "go_race"
   | "turn_end"
   | "finished";
 
@@ -107,6 +109,35 @@ export interface AuctionState {
   initiatorId: string;
 }
 
+export type RaceColor = "red" | "blue" | "green";
+
+export type GameEventType =
+  | "free_parking_robbery"
+  | "go_race_started"
+  | "go_race_finished";
+
+export interface GameEvent {
+  seq: number;
+  type: GameEventType;
+  playerId?: string;
+  amount?: number;
+  winnerColor?: RaceColor;
+}
+
+export interface GoRaceBet {
+  color: RaceColor;
+  amount: number;
+}
+
+export interface GoRaceState {
+  landingPlayerId: string;
+  stage: "betting" | "racing" | "result";
+  bets: Record<string, GoRaceBet | "passed">;
+  winnerColor: RaceColor | null;
+  bettingDeadlineMs: number;
+  raceStartedAtMs: number | null;
+}
+
 export interface GameState {
   players: PlayerState[];
   ownership: Record<string, string>;
@@ -126,6 +157,9 @@ export interface GameState {
   resumePhase: TurnPhase | null;
   auction: AuctionState | null;
   freeParkingPot: number;
+  goRace: GoRaceState | null;
+  eventSeq: number;
+  lastEvent: GameEvent | null;
   consecutiveDoubles: number;
   currentTurnIndex: number;
   phase: TurnPhase;
@@ -164,7 +198,12 @@ export type GameAction =
     }
   | { type: "accept_trade" }
   | { type: "reject_trade" }
-  | { type: "cancel_trade" };
+  | { type: "cancel_trade" }
+  | { type: "place_race_bet"; color: RaceColor; amount: number }
+  | { type: "pass_race_bet" }
+  | { type: "advance_go_race" }
+  | { type: "finish_go_race" }
+  | { type: "debug_land_on"; spaceIndex: number };
 
 export type ActionResult =
   | { ok: true; state: GameState }

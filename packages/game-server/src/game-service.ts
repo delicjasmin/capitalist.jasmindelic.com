@@ -1,6 +1,11 @@
 import type { Prisma, PrismaClient } from "@repo/database";
-import { applyAction, isGameFinished } from "@repo/engine";
-import type { GameAction } from "@repo/types";
+import {
+  applyAction,
+  isGameFinished,
+  normalizeGameState,
+  resolveStaleGoRace,
+} from "@repo/engine";
+import type { GameAction, GameState } from "@repo/types";
 import { parseGameState } from "./game-action";
 import {
   gameWithPlayersInclude,
@@ -81,15 +86,51 @@ export function serializePublicGame(game: GameWithPlayers): PublicGameUpdate {
   };
 }
 
+function goRaceProgressed(before: GameState, after: GameState): boolean {
+  return (
+    before.phase !== after.phase ||
+    before.eventSeq !== after.eventSeq ||
+    before.goRace?.stage !== after.goRace?.stage ||
+    before.goRace?.raceStartedAtMs !== after.goRace?.raceStartedAtMs ||
+    (before.goRace !== null) !== (after.goRace !== null)
+  );
+}
+
+export async function reconcileStaleGoRace(
+  prisma: PrismaClient,
+  game: GameWithPlayers,
+): Promise<GameWithPlayers> {
+  if (game.status !== "IN_PROGRESS" || !game.state) {
+    return game;
+  }
+
+  const normalized = normalizeGameState(game.state as unknown as GameState);
+  const reconciled = resolveStaleGoRace(normalized);
+
+  if (!goRaceProgressed(normalized, reconciled)) {
+    return game;
+  }
+
+  return prisma.game.update({
+    where: { id: game.id },
+    data: {
+      state: reconciled as unknown as Prisma.InputJsonValue,
+    },
+    include: gameWithPlayersInclude,
+  });
+}
+
 export async function performGameAction(
   prisma: PrismaClient,
   gameId: string,
   userId: string,
   action: GameAction,
 ): Promise<{ lobby: LobbySnapshot; broadcast: PublicGameUpdate }> {
-  const game = await loadGameById(prisma, gameId);
+  let game = await loadGameById(prisma, gameId);
   assertGameInProgress(game);
   assertGameMember(game, userId);
+
+  game = await reconcileStaleGoRace(prisma, game);
 
   const currentState = parseGameState(game.state);
   const result = applyAction(currentState, action, userId);

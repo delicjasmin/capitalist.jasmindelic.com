@@ -45,6 +45,9 @@ export function createInitialState(playerIds: string[]): GameState {
     resumePhase: null,
     auction: null,
     freeParkingPot: 0,
+    goRace: null,
+    eventSeq: 0,
+    lastEvent: null,
     consecutiveDoubles: 0,
     currentTurnIndex: 0,
     phase: "roll",
@@ -104,6 +107,13 @@ export function cloneState(state: GameState): GameState {
           disqualifiedBidderIds: [...state.auction.disqualifiedBidderIds],
         }
       : null,
+    goRace: state.goRace
+      ? {
+          ...state.goRace,
+          bets: { ...state.goRace.bets },
+        }
+      : null,
+    lastEvent: state.lastEvent ? { ...state.lastEvent } : null,
     lastDiceRoll: state.lastDiceRoll ? [...state.lastDiceRoll] : null,
   };
 }
