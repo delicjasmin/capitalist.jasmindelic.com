@@ -1,12 +1,14 @@
 "use client";
 
 import { useGameEvents } from "@/hooks/use-game-events";
+import { useGameFullscreen } from "@/hooks/use-game-fullscreen";
 import { useGameSocket } from "@/hooks/use-game-socket";
 import { useTRPC } from "@/trpc/client";
 import { authClient } from "@repo/auth/client";
 import type { GameAction, RaceColor, TurnPhase } from "@repo/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, LayoutGroup, motion } from "framer-motion";
+import { Maximize2, Minimize2 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -302,6 +304,11 @@ export function GameRoom({ gameId }: GameRoomProps) {
     ? actionPending
     : performAction.isPending || fallbackActionPending;
 
+  const { ref: fullscreenRef, isFullscreen, isSupported, toggleFullscreen } =
+    useGameFullscreen();
+  const showFullscreenControls =
+    isSupported && gameStatus === "IN_PROGRESS" && !!gameState;
+
   if (!session?.user) {
     return (
       <div className="mx-auto max-w-3xl px-6 py-20 text-center">
@@ -367,25 +374,39 @@ export function GameRoom({ gameId }: GameRoomProps) {
   const isWinner = state?.winnerId === session.user.id;
 
   return (
-    <>
-      {/* Notifications overlay */}
+    <div
+      ref={fullscreenRef}
+      className={
+        isFullscreen
+          ? "flex h-full w-full flex-col overflow-hidden bg-emerald-900"
+          : undefined
+      }
+    >
       <GameNotifications
         notifications={notifications}
         onDismiss={dismissNotification}
       />
 
-      <div className="mx-auto flex w-full max-w-384 flex-1 flex-col gap-6 px-4 py-6 sm:px-6 sm:py-8">
-        <GameRoomHeader
-          gameCode={game.code}
-          status={game.status}
-          state={state}
-          playerNames={playerNameById}
-          sessionUserId={session.user.id}
-          phaseLabels={phaseLabels}
-          socketEnabled={socketEnabled}
-          connected={connected}
-          roomJoined={roomJoined}
-        />
+      <div
+        className={
+          isFullscreen
+            ? "mx-auto flex min-h-0 w-full max-w-none flex-1 flex-col px-3 py-2 sm:px-4 sm:py-3"
+            : "mx-auto flex w-full max-w-384 flex-1 flex-col gap-6 px-4 py-6 sm:px-6 sm:py-8"
+        }
+      >
+        {!isFullscreen ? (
+          <GameRoomHeader
+            gameCode={game.code}
+            status={game.status}
+            state={state}
+            playerNames={playerNameById}
+            sessionUserId={session.user.id}
+            phaseLabels={phaseLabels}
+            socketEnabled={socketEnabled}
+            connected={connected}
+            roomJoined={roomJoined}
+          />
+        ) : null}
 
         {/* Waiting Room */}
         {game.status === "WAITING" ? (
@@ -453,8 +474,20 @@ export function GameRoom({ gameId }: GameRoomProps) {
 
         {/* In Progress */}
         {game.status === "IN_PROGRESS" && state ? (
-          <div className="flex flex-col gap-6 xl:grid xl:grid-cols-[minmax(0,18rem)_minmax(0,1fr)] xl:items-start xl:gap-8">
-            <section className="order-2 space-y-4 xl:sticky xl:top-6 xl:order-1">
+          <div
+            className={
+              isFullscreen
+                ? "grid min-h-0 flex-1 grid-cols-1 gap-3 md:grid-cols-[minmax(0,17rem)_minmax(0,1fr)] md:gap-4"
+                : "flex flex-col gap-6 xl:grid xl:grid-cols-[minmax(0,18rem)_minmax(0,1fr)] xl:items-start xl:gap-8"
+            }
+          >
+            <section
+              className={
+                isFullscreen
+                  ? "order-2 min-h-0 space-y-4 overflow-y-auto overscroll-contain pr-1 md:order-1"
+                  : "order-2 space-y-4 xl:sticky xl:top-6 xl:order-1"
+              }
+            >
               <div className="rounded-2xl border border-emerald-400/20 bg-emerald-950/50 p-5">
                 <h2 className="text-lg font-semibold text-white">Players</h2>
                 <ul className="mt-3 space-y-2">
@@ -519,8 +552,38 @@ export function GameRoom({ gameId }: GameRoomProps) {
               />
             </section>
 
-            <section className="relative order-1 xl:order-2">
-              {/* LayoutGroup enables cross-tile pawn animations */}
+            <section
+              className={
+                isFullscreen
+                  ? "relative order-1 flex min-h-0 items-center justify-center md:order-2"
+                  : "relative order-1 xl:order-2"
+              }
+            >
+              {showFullscreenControls ? (
+                <button
+                  type="button"
+                  onClick={() => void toggleFullscreen()}
+                  className={
+                    isFullscreen
+                      ? "absolute top-2 right-2 z-20 inline-flex items-center gap-1.5 rounded-lg border border-emerald-400/30 bg-emerald-950/90 px-2.5 py-1.5 text-xs font-medium text-emerald-100 shadow-lg backdrop-blur-sm transition hover:border-emerald-400/50 hover:bg-emerald-950"
+                      : "absolute top-0 right-0 z-10 hidden items-center gap-1.5 rounded-lg border border-emerald-400/25 bg-emerald-950/80 px-2.5 py-1.5 text-xs font-medium text-emerald-100 backdrop-blur-sm transition hover:border-emerald-400/40 hover:bg-emerald-950 md:inline-flex"
+                  }
+                  title={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
+                  aria-label={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
+                >
+                  {isFullscreen ? (
+                    <>
+                      <Minimize2 className="h-3.5 w-3.5" />
+                      Exit
+                    </>
+                  ) : (
+                    <>
+                      <Maximize2 className="h-3.5 w-3.5" />
+                      Fullscreen
+                    </>
+                  )}
+                </button>
+              ) : null}
               <LayoutGroup>
                 <GameBoard
                   state={state}
@@ -536,6 +599,12 @@ export function GameRoom({ gameId }: GameRoomProps) {
                       : null
                   }
                   sessionUserId={session.user.id}
+                  fillHeight={isFullscreen}
+                  className={
+                    isFullscreen
+                      ? "h-full max-h-full w-auto max-w-full aspect-square"
+                      : undefined
+                  }
                 />
               </LayoutGroup>
               {state.phase === "go_race_betting" ||
@@ -718,6 +787,6 @@ export function GameRoom({ gameId }: GameRoomProps) {
           ) : null}
         </AnimatePresence>
       </div>
-    </>
+    </div>
   );
 }

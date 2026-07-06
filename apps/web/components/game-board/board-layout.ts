@@ -88,58 +88,21 @@ export function isHorizontalTile(orientation: TileOrientation): boolean {
 }
 
 export interface TileContentLayout {
-  textRotation: number;
-  pieceRotation: number;
-  /** Flex classes anchoring printed text toward the inner (center-facing) edge. */
+  /** Flex classes anchoring printed text in the tile. */
   textClass: string;
-  /** Flex classes placing pieces over the printed text. */
-  pieceClass: string;
-  isColumn: boolean;
 }
 
 export function getTileContentLayout(orientation: TileOrientation): TileContentLayout {
   switch (orientation) {
     case "bottom":
-      return {
-        textRotation: 0,
-        pieceRotation: 0,
-        textClass: "justify-start items-center pt-1",
-        pieceClass: "justify-start items-center pt-[12%]",
-        isColumn: true,
-      };
+      return { textClass: "justify-start items-center pt-1" };
     case "top":
-      return {
-        // Upright and readable from the default view; anchored toward the inner edge.
-        textRotation: 0,
-        pieceRotation: 0,
-        textClass: "justify-end items-center pb-1",
-        pieceClass: "justify-end items-center pb-[12%]",
-        isColumn: true,
-      };
+      return { textClass: "justify-end items-center pb-1" };
     case "left":
-      return {
-        textRotation: 90,
-        pieceRotation: 90,
-        textClass: "justify-end items-center pr-1",
-        pieceClass: "justify-end items-center pr-[12%]",
-        isColumn: false,
-      };
     case "right":
-      return {
-        textRotation: -90,
-        pieceRotation: -90,
-        textClass: "justify-start items-center pl-1",
-        pieceClass: "justify-start items-center pl-[12%]",
-        isColumn: false,
-      };
+      return { textClass: "justify-center items-center px-0.5" };
     default:
-      return {
-        textRotation: 0,
-        pieceRotation: 0,
-        textClass: "justify-center items-center",
-        pieceClass: "justify-center items-center",
-        isColumn: true,
-      };
+      return { textClass: "justify-center items-center" };
   }
 }
 

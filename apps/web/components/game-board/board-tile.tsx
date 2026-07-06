@@ -42,29 +42,10 @@ interface BoardTileProps {
 }
 
 function getBuildingsContainerClass(orientation: TileOrientation): string {
-  switch (orientation) {
-    case "bottom":
-      return "flex h-full w-full items-end justify-center";
-    case "top":
-      return "flex h-full w-full items-start justify-center";
-    case "left":
-      return "flex h-full w-full flex-col items-start justify-center";
-    case "right":
-      return "flex h-full w-full flex-col items-end justify-center";
-    default:
-      return "flex h-full w-full items-center justify-center";
+  if (isHorizontalTile(orientation)) {
+    return "flex h-full w-full items-center justify-center";
   }
-}
-
-function getHouseRotation(orientation: TileOrientation): number {
-  switch (orientation) {
-    case "left":
-      return 90;
-    case "right":
-      return -90;
-    default:
-      return 0;
-  }
+  return "flex h-full w-full flex-col items-center justify-center";
 }
 
 function ColorBanner({
@@ -85,7 +66,7 @@ function ColorBanner({
 
   let sizeClass: string;
   let borderClass: string;
-  let alignClass: string;
+  const alignClass = "items-center justify-center";
 
   if (isHorizontal) {
     sizeClass =
@@ -97,16 +78,8 @@ function ColorBanner({
 
     if (orientation === "bottom") {
       borderClass = edge === "inner" ? "border-b border-ink/30" : "border-t border-ink/40";
-      alignClass =
-        edge === "outer" && hasBuildings
-          ? "items-end justify-center"
-          : "items-center justify-center";
     } else {
       borderClass = edge === "inner" ? "border-t border-ink/30" : "border-b border-ink/40";
-      alignClass =
-        edge === "outer" && hasBuildings
-          ? "items-start justify-center"
-          : "items-center justify-center";
     }
   } else {
     sizeClass =
@@ -118,16 +91,8 @@ function ColorBanner({
 
     if (orientation === "left") {
       borderClass = edge === "inner" ? "border-l border-ink/30" : "border-r border-ink/40";
-      alignClass =
-        edge === "outer" && hasBuildings
-          ? "items-start justify-center"
-          : "items-center justify-center";
     } else {
       borderClass = edge === "inner" ? "border-r border-ink/30" : "border-l border-ink/40";
-      alignClass =
-        edge === "outer" && hasBuildings
-          ? "items-end justify-center"
-          : "items-center justify-center";
     }
   }
 
@@ -141,9 +106,7 @@ function ColorBanner({
       }}
     >
       {buildings ? (
-        <div
-          className={`${getBuildingsContainerClass(orientation)} px-0.5 py-0.5`}
-        >
+        <div className={`${getBuildingsContainerClass(orientation)} px-0.5 py-0.5`}>
           {buildings}
         </div>
       ) : null}
@@ -174,7 +137,6 @@ function BuildingDots({
   const houseSize = compact
     ? "clamp(6px, 1.2vw, 10px)"
     : "clamp(8px, 1.65vw, 14px)";
-  const rotation = getHouseRotation(orientation);
   const stackClass = isHorizontal
     ? "flex flex-row items-center justify-center gap-px"
     : "flex flex-col items-center justify-center gap-px";
@@ -188,7 +150,6 @@ function BuildingDots({
           fontSize: compact
             ? "clamp(0.34rem, 0.95vw, 0.46rem)"
             : "clamp(0.42rem, 1.15vw, 0.58rem)",
-          transform: rotation ? `rotate(${rotation}deg)` : undefined,
         }}
       >
         HQ
@@ -206,7 +167,6 @@ function BuildingDots({
           style={{
             width: houseSize,
             height: houseSize,
-            transform: rotation ? `rotate(${rotation}deg)` : undefined,
           }}
         >
           <path
@@ -356,15 +316,14 @@ function stripColor(space: SpaceDefinition): string | null {
 
 function formatTileName(name: string): string {
   return name
-    .replace(" Company", "")
-    .replace(" Co.", "")
-    .replace(" Utility", "")
+    .replace(" Company", " Co.")
     .replace(" Accounting", "")
-    .replace(" Group", "")
     .replace(" Insurance", "")
     .replace(" Shipping", "")
-    .replace(" Lines", "")
+    .replace(" Utility", "")
     .replace(" Plant", "")
+    .replace(" Lines", "")
+    .replace(" Group", "")
     .toUpperCase();
 }
 
@@ -509,39 +468,45 @@ function TileContent({
   mortgaged: boolean;
 }) {
   const layout = getTileContentLayout(orientation);
-  const flexDirection = layout.isColumn ? "flex-col" : "flex-row";
+  const isVerticalEdge = orientation === "left" || orientation === "right";
+  const textClass =
+    space.price != null
+      ? layout.textClass
+      : "justify-center items-center";
 
   const nameStyle = {
-    fontSize: "clamp(0.48rem, 1.5vw, 0.72rem)",
+    fontSize: isVerticalEdge
+      ? "clamp(0.34rem, 0.95vw, 0.52rem)"
+      : "clamp(0.48rem, 1.5vw, 0.72rem)",
     color: "#1c1a24",
     textShadow: "0 0 1px rgba(255,255,255,0.85)",
     display: "-webkit-box" as const,
-    WebkitLineClamp: 3,
+    WebkitLineClamp: isVerticalEdge ? 4 : 2,
     WebkitBoxOrient: "vertical" as const,
     overflow: "hidden" as const,
     wordBreak: "break-word" as const,
+    lineHeight: 1.1,
+  };
+
+  const priceStyle = {
+    fontSize: isVerticalEdge
+      ? "clamp(0.34rem, 0.95vw, 0.5rem)"
+      : "clamp(0.42rem, 1.2vw, 0.58rem)",
+    color: "#1c1a24",
   };
 
   return (
     <div className="relative h-full w-full">
-      {/* Printed text layer — sits on the board under pawns */}
       <div
-        className={`absolute inset-0 z-0 flex ${flexDirection} ${layout.textClass} px-0.5 text-center`}
-        style={{ transform: `rotate(${layout.textRotation}deg)` }}
+        className={`absolute inset-0 z-0 flex flex-col ${textClass} px-0.5 text-center`}
       >
         <div className="flex max-w-full flex-col items-center gap-0.5">
-          <span className="board-tile-text max-w-full font-black leading-[1.05]" style={nameStyle}>
+          <span className="board-tile-text max-w-full font-black" style={nameStyle}>
             {formatTileName(space.name)}
           </span>
 
           {space.price ? (
-            <span
-              className="board-tile-text font-bold"
-              style={{
-                fontSize: "clamp(0.42rem, 1.2vw, 0.58rem)",
-                color: "#1c1a24",
-              }}
-            >
+            <span className="board-tile-text font-bold" style={priceStyle}>
               ${space.price}
             </span>
           ) : null}
@@ -549,7 +514,7 @@ function TileContent({
           {mortgaged ? (
             <span
               className="board-tile-text font-black italic"
-              style={{ fontSize: "clamp(0.38rem, 1.05vw, 0.52rem)" }}
+              style={{ fontSize: "clamp(0.34rem, 0.95vw, 0.48rem)" }}
             >
               MORT.
             </span>

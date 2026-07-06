@@ -15,6 +15,8 @@ interface GameBoardProps {
   diceRolling?: boolean;
   currentTurnName?: string | null;
   sessionUserId?: string;
+  className?: string;
+  fillHeight?: boolean;
 }
 
 function CapitalistWordmark() {
@@ -51,6 +53,8 @@ export function GameBoard({
   diceRolling,
   currentTurnName,
   sessionUserId,
+  className,
+  fillHeight = false,
 }: GameBoardProps) {
   const ownerColors = new Map<string, string>();
 
@@ -59,10 +63,20 @@ export function GameBoard({
     ownerColors.set(spaceId, getPlayerColor(seat));
   }
 
+  const outerClassName = [
+    "mx-auto w-full max-w-6xl",
+    className,
+  ]
+    .filter(Boolean)
+    .join(" ");
+  const boardClassName = fillHeight
+    ? "border-ink bg-ink shadow-hard grid h-full w-full grid-cols-11 grid-rows-11 gap-px rounded-2xl border-4 p-1"
+    : "border-ink bg-ink shadow-hard grid aspect-square w-full grid-cols-11 grid-rows-11 gap-px rounded-2xl border-4 p-1";
+
   return (
-    <div className="mx-auto w-full max-w-6xl">
+    <div className={outerClassName}>
       <div
-        className="border-ink bg-ink shadow-hard grid aspect-square w-full grid-cols-11 grid-rows-11 gap-px rounded-2xl border-4 p-1"
+        className={boardClassName}
         role="img"
         aria-label="Game board"
       >
