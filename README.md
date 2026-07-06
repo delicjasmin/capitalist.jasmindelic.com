@@ -8,8 +8,8 @@ A multiplayer property-trading board game for the web. Buy streets, collect rent
 
 ```bash
 pnpm install
-pnpm db:up          # optional: local Postgres via Docker
-pnpm dev            # web on :3000, API on :3001
+pnpm db:migrate   # after setting DATABASE_URL in packages/database/.env
+pnpm dev          # web on :3000, API on :3001
 ```
 
 Copy each `.env.example` to `.env` in `apps/web`, `apps/api`, and `packages/database`.

@@ -97,30 +97,6 @@ function goRaceProgressed(before: GameState, after: GameState): boolean {
   );
 }
 
-export async function reconcileStaleGoRace(
-  prisma: PrismaClient,
-  game: GameWithPlayers,
-): Promise<GameWithPlayers> {
-  if (game.status !== "IN_PROGRESS" || !game.state) {
-    return game;
-  }
-
-  const normalized = normalizeGameState(game.state as unknown as GameState);
-  const reconciled = resolveStaleGoRace(normalized);
-
-  if (!goRaceProgressed(normalized, reconciled)) {
-    return game;
-  }
-
-  return prisma.game.update({
-    where: { id: game.id },
-    data: {
-      state: reconciled as unknown as Prisma.InputJsonValue,
-    },
-    include: gameWithPlayersInclude,
-  });
-}
-
 function unpayableDebtResolved(before: GameState, after: GameState): boolean {
   return (
     before.phase !== after.phase ||
@@ -132,7 +108,12 @@ function unpayableDebtResolved(before: GameState, after: GameState): boolean {
   );
 }
 
-export async function reconcileUnpayableDebt(
+function gameStateReconciled(before: GameState, after: GameState): boolean {
+  return goRaceProgressed(before, after) || unpayableDebtResolved(before, after);
+}
+
+/** Run stale GO race + debt reconciliation in memory; persist at most once. */
+export async function reconcileGameIfNeeded(
   prisma: PrismaClient,
   game: GameWithPlayers,
 ): Promise<GameWithPlayers> {
@@ -141,9 +122,9 @@ export async function reconcileUnpayableDebt(
   }
 
   const normalized = normalizeGameState(game.state as unknown as GameState);
-  const reconciled = resolveUnpayableDebtState(normalized);
+  const reconciled = resolveUnpayableDebtState(resolveStaleGoRace(normalized));
 
-  if (!unpayableDebtResolved(normalized, reconciled)) {
+  if (!gameStateReconciled(normalized, reconciled)) {
     return game;
   }
 
@@ -168,8 +149,7 @@ export async function performGameAction(
   let game = await loadGameById(prisma, gameId);
   assertGameMember(game, userId);
 
-  game = await reconcileStaleGoRace(prisma, game);
-  game = await reconcileUnpayableDebt(prisma, game);
+  game = await reconcileGameIfNeeded(prisma, game);
 
   const currentState = parseGameState(game.state);
 

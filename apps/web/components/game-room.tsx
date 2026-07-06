@@ -128,7 +128,7 @@ export function GameRoom({ gameId }: GameRoomProps) {
       const status = query.state.data?.status;
       if (status === "FINISHED") return false;
       if (socketConnectedRef.current) return false;
-      return status ? 3000 : false;
+      return status ? 10_000 : false;
     },
   });
 
@@ -243,16 +243,17 @@ export function GameRoom({ gameId }: GameRoomProps) {
   );
   socketConnectedRef.current = roomJoined;
 
-  const invalidateGame = async () => {
-    await queryClient.invalidateQueries({
-      queryKey: trpc.game.get.queryKey({ gameId }),
-    });
-  };
+  const setGameQueryData = useCallback(
+    (lobby: NonNullable<typeof gameQuery.data>) => {
+      queryClient.setQueryData(trpc.game.get.queryKey({ gameId }), lobby);
+    },
+    [gameId, queryClient, trpc.game.get],
+  );
 
   const setReady = useMutation(
     trpc.game.setReady.mutationOptions({
-      onSuccess: async () => {
-        await invalidateGame();
+      onSuccess: (lobby) => {
+        setGameQueryData(lobby);
       },
       onError: (err) => showError(err.message),
     }),
@@ -260,8 +261,8 @@ export function GameRoom({ gameId }: GameRoomProps) {
 
   const startGame = useMutation(
     trpc.game.start.mutationOptions({
-      onSuccess: async () => {
-        await invalidateGame();
+      onSuccess: (lobby) => {
+        setGameQueryData(lobby);
       },
       onError: (err) => showError(err.message),
     }),
@@ -275,8 +276,8 @@ export function GameRoom({ gameId }: GameRoomProps) {
       onSettled: () => {
         setFallbackActionPending(false);
       },
-      onSuccess: async () => {
-        await invalidateGame();
+      onSuccess: (lobby) => {
+        setGameQueryData(lobby);
       },
       onError: (err) => showError(err.message),
     }),

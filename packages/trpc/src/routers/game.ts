@@ -11,9 +11,9 @@ import {
   generateUniqueGameCode,
   getNextAvailableSeat,
   performGameAction,
-  reconcileStaleGoRace,
-  reconcileUnpayableDebt,
+  reconcileGameIfNeeded,
   serializeLobby,
+  serializePublicGame,
   type GameWithPlayers,
 } from "@repo/game-server";
 import { notifyGameRoomUpdate } from "../lib/game-notify";
@@ -144,7 +144,7 @@ export const gameRouter = createTRPCRouter({
         include: gameWithPlayersInclude,
       });
 
-      await notifyGameRoomUpdate(updatedGame.id);
+      await notifyGameRoomUpdate(updatedGame.id, serializePublicGame(updatedGame));
 
       return serializeLobby(updatedGame, ctx.user.id);
     }),
@@ -154,8 +154,9 @@ export const gameRouter = createTRPCRouter({
       ? await loadGame(ctx.prisma, { id: input.gameId })
       : await loadGame(ctx.prisma, { code: input.code! });
 
-    game = await reconcileStaleGoRace(ctx.prisma, game);
-    game = await reconcileUnpayableDebt(ctx.prisma, game);
+    if (game.status === "IN_PROGRESS") {
+      game = await reconcileGameIfNeeded(ctx.prisma, game);
+    }
 
     return serializeLobby(game, ctx.user.id);
   }),
@@ -172,20 +173,28 @@ export const gameRouter = createTRPCRouter({
       assertWaiting(game);
       assertMember(game, ctx.user.id);
 
-      await ctx.prisma.gamePlayer.update({
-        where: {
-          gameId_userId: {
-            gameId: input.gameId,
-            userId: ctx.user.id,
+      const updatedGame = await ctx.prisma.game.update({
+        where: { id: input.gameId },
+        data: {
+          players: {
+            update: {
+              where: {
+                gameId_userId: {
+                  gameId: input.gameId,
+                  userId: ctx.user.id,
+                },
+              },
+              data: {
+                isReady: input.isReady,
+              },
+            },
           },
         },
-        data: {
-          isReady: input.isReady,
-        },
+        include: gameWithPlayersInclude,
       });
 
-      const updatedGame = await loadGame(ctx.prisma, { id: input.gameId });
-      await notifyGameRoomUpdate(input.gameId);
+      const broadcast = serializePublicGame(updatedGame);
+      await notifyGameRoomUpdate(input.gameId, broadcast);
       return serializeLobby(updatedGame, ctx.user.id);
     }),
 
@@ -233,7 +242,7 @@ export const gameRouter = createTRPCRouter({
         include: gameWithPlayersInclude,
       });
 
-      await notifyGameRoomUpdate(updatedGame.id);
+      await notifyGameRoomUpdate(updatedGame.id, serializePublicGame(updatedGame));
 
       return serializeLobby(updatedGame, ctx.user.id);
     }),
@@ -247,13 +256,13 @@ export const gameRouter = createTRPCRouter({
     )
     .mutation(async ({ ctx, input }) => {
       try {
-        const { lobby } = await performGameAction(
+        const { lobby, broadcast } = await performGameAction(
           ctx.prisma,
           input.gameId,
           ctx.user.id,
           input.action,
         );
-        await notifyGameRoomUpdate(input.gameId);
+        await notifyGameRoomUpdate(input.gameId, broadcast);
         return lobby;
       } catch (error) {
         if (error instanceof GameServiceError) {
