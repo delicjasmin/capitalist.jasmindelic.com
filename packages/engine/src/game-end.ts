@@ -1,4 +1,4 @@
-import type { GameState, PendingDebt, PendingRent, TradeOffer, TurnPhase } from "@repo/types";
+import type { GameState, TradeOffer } from "@repo/types";
 import { EMPTY_AUDIT_CARD_COUNTS } from "@repo/types";
 import { releaseBankruptPlayerAssets } from "./bankruptcy";
 import { isInJail } from "./jail";
@@ -42,34 +42,6 @@ export function isGameFinished(state: GameState): boolean {
   return state.phase === "finished" || state.winnerId !== null;
 }
 
-function migratePendingRent(state: GameState): PendingDebt[] {
-  const legacy = (state as GameState & { pendingRent?: PendingRent | null }).pendingRent;
-
-  if (!legacy) {
-    return state.pendingDebtQueue ?? [];
-  }
-
-  const debtorId = state.players[state.currentTurnIndex]?.playerId ?? "";
-
-  return [
-    {
-      debtorId,
-      creditorId: legacy.ownerId,
-      amount: legacy.amount,
-      reason: "rent",
-      spaceId: legacy.spaceId,
-    },
-  ];
-}
-
-function normalizePhase(phase: TurnPhase | "rent_decision"): TurnPhase {
-  if (phase === "rent_decision") {
-    return "debt_decision";
-  }
-
-  return phase;
-}
-
 function normalizeTrade(trade: TradeOffer | null): TradeOffer | null {
   if (!trade) {
     return null;
@@ -85,10 +57,7 @@ function normalizeTrade(trade: TradeOffer | null): TradeOffer | null {
 }
 
 export function normalizeGameState(state: GameState): GameState {
-  const pendingDebtQueue =
-    state.pendingDebtQueue?.length > 0
-      ? state.pendingDebtQueue
-      : migratePendingRent(state);
+  const pendingDebtQueue = state.pendingDebtQueue ?? [];
 
   const auction = state.auction
     ? {
@@ -98,7 +67,7 @@ export function normalizeGameState(state: GameState): GameState {
       }
     : null;
 
-  const normalizedPhase = normalizePhase(state.phase as TurnPhase | "rent_decision");
+  const normalizedPhase = state.phase;
   const currentPlayer = state.players[state.currentTurnIndex];
   const phase =
     currentPlayer &&

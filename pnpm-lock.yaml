@@ -206,10 +206,6 @@ settings:
 importers:
 
   .:
-    dependencies:
-      zod:
-        specifier: ^4.4.3
-        version: 4.4.3
     devDependencies:
       eslint:
         specifier: ^10.6.0
@@ -250,9 +246,6 @@ importers:
       '@repo/database':
         specifier: workspace:*
         version: link:../../packages/database
-      '@repo/engine':
-        specifier: workspace:*
-        version: link:../../packages/engine
       '@repo/game-server':
         specifier: workspace:*
         version: link:../../packages/game-server
@@ -268,9 +261,6 @@ importers:
       socket.io:
         specifier: ^4.8.1
         version: 4.8.3
-      zod:
-        specifier: ^4.4.3
-        version: 4.4.3
     devDependencies:
       '@eslint/eslintrc':
         specifier: ^3.2.0
@@ -350,9 +340,6 @@ importers:
       '@repo/auth':
         specifier: workspace:*
         version: link:../../packages/auth
-      '@repo/database':
-        specifier: workspace:*
-        version: link:../../packages/database
       '@repo/engine':
         specifier: workspace:*
         version: link:../../packages/engine
@@ -580,24 +567,6 @@ importers:
         version: 6.0.3
 
   packages/types:
-    devDependencies:
-      '@repo/config':
-        specifier: workspace:*
-        version: link:../config
-      typescript:
-        specifier: ^6.0.3
-        version: 6.0.3
-
-  packages/ui:
-    devDependencies:
-      '@repo/config':
-        specifier: workspace:*
-        version: link:../config
-      typescript:
-        specifier: ^6.0.3
-        version: 6.0.3
-
-  packages/validation:
     devDependencies:
       '@repo/config':
         specifier: workspace:*

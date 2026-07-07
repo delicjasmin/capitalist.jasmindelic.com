@@ -6,10 +6,7 @@ export {
   publicProcedure,
 } from "./trpc";
 export { appRouter, type AppRouter } from "./root";
-export type {
-  LobbySnapshot,
-  PublicGameUpdate,
-} from "@repo/game-server";
+export type { LobbySnapshot, PublicGameUpdate } from "@repo/game-server";
 export {
   assertGameMember,
   GameServiceError,

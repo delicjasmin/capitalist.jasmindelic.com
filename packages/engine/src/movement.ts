@@ -1,4 +1,4 @@
-import { BOARD_SIZE, GO_SALARY, JAIL_INDEX } from "@repo/shared";
+import { AUDIT_OFFICE_INDEX, BOARD_SIZE, GO_SALARY } from "@repo/shared";
 import type { GameState } from "@repo/types";
 import { cloneState, updatePlayer } from "./state";
 
@@ -36,8 +36,11 @@ export function movePlayer(
   return next;
 }
 
-export function sendPlayerToJail(state: GameState, playerId: string): GameState {
-  return updatePlayer(state, playerId, { position: JAIL_INDEX });
+export function sendPlayerToJail(
+  state: GameState,
+  playerId: string,
+): GameState {
+  return updatePlayer(state, playerId, { position: AUDIT_OFFICE_INDEX });
 }
 
 export function setLastDiceRoll(

@@ -1,5 +1,3 @@
-import type { BuildingLevel, PropertyGroup } from "@repo/types";
-
 export const HOUSE_SUPPLY = 32;
 export const HOTEL_SUPPLY = 12;
 export const JAIL_FINE = 50;
@@ -10,20 +8,6 @@ export interface PropertyMeta {
   /** [base, 1 house, 2, 3, 4, hotel] */
   rents: [number, number, number, number, number, number];
 }
-
-export const GROUP_HOUSE_COST: Record<
-  Exclude<PropertyGroup, "railroad" | "utility">,
-  number
-> = {
-  brown: 50,
-  light_blue: 50,
-  pink: 100,
-  orange: 100,
-  red: 150,
-  yellow: 150,
-  green: 200,
-  dark_blue: 200,
-};
 
 export const PROPERTY_META: Record<string, PropertyMeta> = {
   "scrap-yard": {
@@ -118,11 +102,4 @@ export const PROPERTY_META: Record<string, PropertyMeta> = {
 
 export function getPropertyMeta(spaceId: string): PropertyMeta | undefined {
   return PROPERTY_META[spaceId];
-}
-
-export function getBuildingLevel(
-  buildings: Record<string, BuildingLevel>,
-  spaceId: string,
-): BuildingLevel {
-  return buildings[spaceId] ?? 0;
 }

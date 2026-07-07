@@ -12,7 +12,6 @@
     "format": "prettier --write .",
     "db:generate": "pnpm --filter @repo/database generate",
     "db:migrate": "pnpm --filter @repo/database migrate",
-    "db:deploy": "pnpm --filter @repo/database migrate:deploy",
     "db:push": "pnpm --filter @repo/database push",
     "db:studio": "pnpm --filter @repo/database studio"
   },
@@ -33,8 +32,5 @@
     "prettier-plugin-tailwindcss": "^0.8.0",
     "turbo": "^2.10.2",
     "typescript": "^6.0.3"
-  },
-  "dependencies": {
-    "zod": "^4.4.3"
   }
 }

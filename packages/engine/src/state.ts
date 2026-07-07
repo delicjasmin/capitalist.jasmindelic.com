@@ -2,7 +2,6 @@ import {
   BAILOUT_FUND_CARDS,
   WILDCARD_CARDS,
   createShuffledDeck,
-  AUDIT_OFFICE_INDEX,
   HOTEL_SUPPLY,
   HOUSE_SUPPLY,
 } from "@repo/shared";
@@ -124,7 +123,9 @@ export function updatePlayer(
   update: Partial<PlayerState>,
 ): GameState {
   const next = cloneState(state);
-  const index = next.players.findIndex((player) => player.playerId === playerId);
+  const index = next.players.findIndex(
+    (player) => player.playerId === playerId,
+  );
 
   if (index === -1) {
     throw new Error(`Player not found: ${playerId}`);
@@ -162,5 +163,3 @@ export function setPlayerPosition(
 ): GameState {
   return updatePlayer(state, playerId, { position });
 }
-
-export { AUDIT_OFFICE_INDEX as JAIL_INDEX };

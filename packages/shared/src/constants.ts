@@ -5,20 +5,12 @@ export const GO_SALARY = 200;
 export const BOARD_SIZE = 40;
 export const AUDIT_OFFICE_INDEX = 10;
 export const GO_TO_AUDIT_INDEX = 30;
-/** @deprecated Use AUDIT_OFFICE_INDEX */
-export const JAIL_INDEX = AUDIT_OFFICE_INDEX;
-/** @deprecated Use GO_TO_AUDIT_INDEX */
-export const GO_TO_JAIL_INDEX = GO_TO_AUDIT_INDEX;
 export const MIN_PLAYERS = 2;
 export const MAX_PLAYERS = 6;
 export const GAME_CODE_LENGTH = 6;
 
 export const VAULT_ROBBERY_CHANCE = 0.5;
 export const VAULT_ROBBERY_RATE = 0.1;
-/** @deprecated Use VAULT_ROBBERY_CHANCE */
-export const FREE_PARKING_ROBBERY_CHANCE = VAULT_ROBBERY_CHANCE;
-/** @deprecated Use VAULT_ROBBERY_RATE */
-export const FREE_PARKING_ROBBERY_RATE = VAULT_ROBBERY_RATE;
 export const GO_RACE_BETTING_MS = 15_000;
 export const GO_RACE_DURATION_MS = 5_000;
 export const RACE_COLORS = ["red", "blue", "green"] as const;

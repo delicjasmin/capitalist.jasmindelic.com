@@ -13,7 +13,6 @@ export type {
   AuditCardInventory,
   JailState,
   PendingDebt,
-  PendingRent,
   PlayerState,
   PropertyGroup,
   RaceColor,

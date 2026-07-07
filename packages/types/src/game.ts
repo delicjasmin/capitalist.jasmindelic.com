@@ -96,13 +96,6 @@ export interface JailState {
   turns: number;
 }
 
-/** @deprecated Use PendingDebt queue */
-export interface PendingRent {
-  spaceId: string;
-  amount: number;
-  ownerId: string;
-}
-
 export interface AuctionState {
   spaceId: string;
   highBid: number;

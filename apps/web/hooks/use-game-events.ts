@@ -182,6 +182,5 @@ export function useGameEvents(
 
   return {
     activeEvent,
-    clearActiveEvent: () => setActiveEvent(null),
   };
 }
