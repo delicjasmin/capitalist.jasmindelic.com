@@ -5,6 +5,7 @@ import { ArrowLeft, Check, Copy, Loader2, Radio } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { TurnEventDisplay } from "./turn-event-display";
+import { SoundMuteToggle } from "./sound-mute-toggle";
 
 type GameStatus = "WAITING" | "IN_PROGRESS" | "FINISHED";
 
@@ -172,6 +173,7 @@ export function GameRoomHeader({
             connected={connected}
             roomJoined={roomJoined}
           />
+          <SoundMuteToggle />
           {status === "WAITING" ? (
             <span className="text-xs text-emerald-200/55">
               Share the code so friends can join
