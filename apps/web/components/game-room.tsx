@@ -498,19 +498,16 @@ export function GameRoom({ gameId }: GameRoomProps) {
                     const color = getPlayerColor(player.seat);
 
                     return (
-                      <motion.li
+                      <li
                         key={player.playerId}
-                        layout
-                        animate={
-                          isCurrent
-                            ? {
-                                boxShadow: `0 0 0 1px ${color}60, 0 0 12px ${color}30`,
-                              }
-                            : { boxShadow: "none" }
-                        }
-                        className={`rounded-lg px-3 py-2 ${
+                        className={`rounded-lg px-3 py-2 transition-colors ${
                           isCurrent ? "bg-emerald-800/60" : "bg-emerald-900/30"
                         } ${player.bankrupt ? "opacity-50" : ""}`}
+                        style={{
+                          boxShadow: isCurrent
+                            ? `0 0 0 1px ${color}60, 0 0 12px ${color}30`
+                            : undefined,
+                        }}
                       >
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex min-w-0 items-center gap-2">
@@ -529,7 +526,7 @@ export function GameRoom({ gameId }: GameRoomProps) {
                             Bankrupt
                           </p>
                         ) : null}
-                      </motion.li>
+                      </li>
                     );
                   })}
                 </ul>

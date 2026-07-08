@@ -130,12 +130,14 @@ function BuildingIndicator({ level }: { level: number }) {
 }
 
 function CollapsibleSection({
-  summary,
+  title,
+  meta,
   actions,
   defaultExpanded = false,
   children,
 }: {
-  summary: ReactNode;
+  title: ReactNode;
+  meta?: ReactNode;
   actions?: ReactNode;
   defaultExpanded?: boolean;
   children: ReactNode;
@@ -144,22 +146,29 @@ function CollapsibleSection({
 
   return (
     <section className="overflow-hidden rounded-xl border border-emerald-400/15 bg-emerald-950/30">
-      <div className="flex items-start gap-2 px-3 py-2.5">
+      <div className="px-3 py-2.5">
         <button
           type="button"
           onClick={() => setExpanded((open) => !open)}
-          className="flex min-w-0 flex-1 items-center gap-2 text-left"
+          className="flex w-full items-start gap-2 text-left"
         >
           <ChevronDown
-            className={`h-4 w-4 shrink-0 text-emerald-300/70 transition-transform ${
+            className={`mt-0.5 h-4 w-4 shrink-0 text-emerald-300/70 transition-transform ${
               expanded ? "rotate-180" : ""
             }`}
           />
-          <div className="min-w-0 flex-1">{summary}</div>
+          <div className="min-w-0 flex-1">
+            <div className="flex min-w-0 items-center gap-2">{title}</div>
+            {meta ? (
+              <div className="mt-1 flex min-w-0 flex-wrap items-center gap-1.5">
+                {meta}
+              </div>
+            ) : null}
+          </div>
         </button>
         {actions ? (
           <div
-            className="flex shrink-0 flex-wrap justify-end gap-1.5"
+            className="mt-2 flex flex-wrap justify-end gap-1.5 pl-6"
             onClick={(event) => event.stopPropagation()}
           >
             {actions}
@@ -503,6 +512,9 @@ function ColorGroupSection({
 }) {
   const groupColor = GROUP_COLORS[group];
   const hasStreet = ownsStreet(state, sessionUserId, group);
+  const totalInGroup = BOARD_SPACES.filter(
+    (space) => space.group === group,
+  ).length;
   const groupLevel = getGroupBuildingLevel(state, group);
   const buildCost = getGroupBuildCost(group);
   const sellRefund = spaceIds.reduce((total, id) => {
@@ -528,7 +540,7 @@ function ColorGroupSection({
 
   const groupActions =
     hasStreet && (canBuild || canSell) ? (
-      <>
+      <div className="flex w-full justify-between gap-1">
         {canSell ? (
           <button
             type="button"
@@ -560,7 +572,7 @@ function ColorGroupSection({
             Build · ${buildCost}
           </button>
         ) : null}
-      </>
+      </div>
     ) : null;
 
   const propertyNames = spaceIds
@@ -570,34 +582,42 @@ function ColorGroupSection({
   return (
     <CollapsibleSection
       actions={groupActions}
-      summary={
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+      title={
+        <>
           <span
-            className="inline-block h-3 w-3 shrink-0 rounded-sm"
+            className="inline-block h-3.5 w-3.5 shrink-0 rounded-sm ring-1 ring-white/20"
             style={{ backgroundColor: groupColor }}
           />
-          <span className="text-sm font-semibold text-white">
+          <span className="min-w-0 truncate text-sm font-semibold text-white">
             {GROUP_DISPLAY_NAMES[group] ?? group}
           </span>
-          <span className="text-xs text-emerald-200/50">
-            {spaceIds.length} propert{spaceIds.length === 1 ? "y" : "ies"}
+          <span className="shrink-0 text-xs text-emerald-200/50 tabular-nums">
+            {spaceIds.length}/{totalInGroup}
           </span>
+        </>
+      }
+      meta={
+        <>
           {hasStreet ? (
-            <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-[0.65rem] font-semibold text-emerald-300">
-              Street owned
+            <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[0.65rem] font-medium text-emerald-300">
+              Street
             </span>
           ) : null}
           {groupLevel !== null && groupLevel > 0 ? (
-            <span className="text-xs text-emerald-200/60">
-              {buildingLevelLabel(groupLevel)} each
+            <span className="inline-flex items-center gap-1 rounded bg-emerald-900/40 px-1.5 py-0.5">
+              <BuildingIndicator level={groupLevel} />
             </span>
           ) : null}
           {!hasStreet ? (
-            <span className="truncate text-xs text-emerald-200/40">
+            <span className="min-w-0 truncate text-[0.65rem] text-emerald-200/45">
               {propertyNames}
             </span>
+          ) : levelsUneven ? (
+            <span className="text-[0.65rem] text-amber-300/90">
+              Uneven buildings
+            </span>
           ) : null}
-        </div>
+        </>
       }
     >
       {levelsUneven ? (
@@ -658,19 +678,21 @@ function SpecialGroupSection({
 
   return (
     <CollapsibleSection
-      summary={
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-          {icon}
-          <span className="text-sm font-semibold text-white">
+      title={
+        <>
+          <span className="shrink-0 text-emerald-300">{icon}</span>
+          <span className="min-w-0 truncate text-sm font-semibold text-white">
             {GROUP_DISPLAY_NAMES[group]}
           </span>
-          <span className="text-xs text-emerald-200/60">
-            {ownedCount}/{totalInGroup} owned
+          <span className="shrink-0 text-xs text-emerald-200/50 tabular-nums">
+            {ownedCount}/{totalInGroup}
           </span>
-          <span className="truncate text-xs text-emerald-200/40">
-            {propertyNames}
-          </span>
-        </div>
+        </>
+      }
+      meta={
+        <span className="min-w-0 truncate text-[0.65rem] text-emerald-200/45">
+          {propertyNames}
+        </span>
       }
     >
       <div className="flex gap-2 overflow-x-auto pb-1">

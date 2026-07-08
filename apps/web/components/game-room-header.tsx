@@ -21,32 +21,27 @@ interface GameRoomHeaderProps {
   roomJoined: boolean;
 }
 
-const STATUS_CONFIG: Record<
-  GameStatus,
-  { label: string; className: string }
-> = {
-  WAITING: {
-    label: "Waiting for players",
-    className: "border-amber-400/35 bg-amber-500/15 text-amber-100",
-  },
-  IN_PROGRESS: {
-    label: "In progress",
-    className: "border-emerald-400/35 bg-emerald-500/15 text-emerald-100",
-  },
-  FINISHED: {
-    label: "Finished",
-    className: "border-slate-400/30 bg-slate-500/15 text-slate-200",
-  },
-};
+const STATUS_CONFIG: Record<GameStatus, { label: string; className: string }> =
+  {
+    WAITING: {
+      label: "Waiting for players",
+      className: "border-amber-400/35 bg-amber-500/15 text-amber-100",
+    },
+    IN_PROGRESS: {
+      label: "In progress",
+      className: "border-emerald-400/35 bg-emerald-500/15 text-emerald-100",
+    },
+    FINISHED: {
+      label: "Finished",
+      className: "border-slate-400/30 bg-slate-500/15 text-slate-200",
+    },
+  };
 
 function SyncStatus({
   socketEnabled,
   connected,
   roomJoined,
-}: Pick<
-  GameRoomHeaderProps,
-  "socketEnabled" | "connected" | "roomJoined"
->) {
+}: Pick<GameRoomHeaderProps, "socketEnabled" | "connected" | "roomJoined">) {
   if (!socketEnabled) {
     return null;
   }
@@ -155,14 +150,6 @@ export function GameRoomHeader({
                 sessionUserId={sessionUserId}
                 variant="compact"
               />
-              {state.lastDiceRoll ? (
-                <p className="mt-1.5 text-xs text-emerald-200/60">
-                  Last roll{" "}
-                  <span className="font-medium text-emerald-100/90">
-                    {state.lastDiceRoll[0]} + {state.lastDiceRoll[1]}
-                  </span>
-                </p>
-              ) : null}
             </div>
           ) : null}
         </div>

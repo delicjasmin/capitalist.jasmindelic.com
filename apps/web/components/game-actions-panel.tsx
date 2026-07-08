@@ -1,10 +1,6 @@
 "use client";
 
-import {
-  WILDCARD_CARDS,
-  BAILOUT_FUND_CARDS,
-  BOARD_SPACES,
-} from "@repo/shared";
+import { WILDCARD_CARDS, BAILOUT_FUND_CARDS, BOARD_SPACES } from "@repo/shared";
 import type { GameAction, GameState, AuditCardInventory } from "@repo/types";
 import { EMPTY_AUDIT_CARD_COUNTS } from "@repo/types";
 import { canRaiseCashForDebt } from "@repo/engine/debt";
@@ -141,8 +137,9 @@ export function GameActionsPanel({
   const targetInventory = tradeTarget
     ? state.auditCardInventory[tradeTarget]
     : undefined;
-  const myJailCardCounts =
-    state.auditCards[sessionUserId] ?? { ...EMPTY_AUDIT_CARD_COUNTS };
+  const myJailCardCounts = state.auditCards[sessionUserId] ?? {
+    ...EMPTY_AUDIT_CARD_COUNTS,
+  };
   const targetJailCardCounts = tradeTarget
     ? (state.auditCards[tradeTarget] ?? { ...EMPTY_AUDIT_CARD_COUNTS })
     : { ...EMPTY_AUDIT_CARD_COUNTS };
@@ -184,8 +181,7 @@ export function GameActionsPanel({
     ? Object.entries(state.ownership)
         .filter(
           ([spaceId, ownerId]) =>
-            ownerId === tradeTarget &&
-            (state.buildings[spaceId] ?? 0) === 0,
+            ownerId === tradeTarget && (state.buildings[spaceId] ?? 0) === 0,
         )
         .map(([spaceId]) => spaceId)
     : [];
@@ -240,11 +236,7 @@ export function GameActionsPanel({
 
         <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
           <TradeSidePanel
-            title={
-              isRecipient || isProposer
-                ? "You give"
-                : `${fromName} gives`
-            }
+            title={isRecipient || isProposer ? "You give" : `${fromName} gives`}
             cash={myGive.cash}
             properties={myGive.properties}
             cards={myGive.cards}
@@ -253,9 +245,7 @@ export function GameActionsPanel({
           />
           <TradeSidePanel
             title={
-              isRecipient || isProposer
-                ? "You receive"
-                : `${fromName} receives`
+              isRecipient || isProposer ? "You receive" : `${fromName} receives`
             }
             cash={myReceive.cash}
             properties={myReceive.properties}
@@ -420,7 +410,10 @@ export function GameActionsPanel({
                   variant="secondary"
                   disabled={isActionPending}
                   onClick={() =>
-                    dispatchAction({ type: "use_audit_card", deck: "bailout_fund" })
+                    dispatchAction({
+                      type: "use_audit_card",
+                      deck: "bailout_fund",
+                    })
                   }
                 />
               ) : null}
@@ -574,224 +567,222 @@ export function GameActionsPanel({
             </button>
             {tradeOpen ? (
               <div className="mt-3 space-y-2">
-                    <select
-                      value={tradeTarget}
-                      onChange={(event) => {
-                        setTradeTarget(event.target.value);
-                        setRequestJailCardKeys([]);
-                      }}
-                      className="w-full rounded-lg border border-emerald-400/20 bg-emerald-900/40 px-3 py-2 text-sm text-emerald-50"
-                    >
-                      <option value="">Select player</option>
-                      {state.players
-                        .filter(
-                          (player) =>
-                            player.playerId !== sessionUserId &&
-                            !player.bankrupt,
-                        )
-                        .map((player) => (
-                          <option key={player.playerId} value={player.playerId}>
-                            {playerNames.get(player.playerId) ?? "Player"}
-                          </option>
-                        ))}
-                    </select>
-                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
-                      <div className="rounded-lg border border-red-400/20 bg-red-950/20 p-3">
-                        <p className="text-xs font-semibold tracking-wide text-red-200/90 uppercase">
-                          You give
-                        </p>
-                        <label className="mt-2 block text-xs text-emerald-200/70">
-                          Cash
-                          <input
-                            type="number"
-                            min={0}
-                            value={offerCash}
-                            onChange={(event) =>
-                              setOfferCash(Number(event.target.value))
-                            }
-                            className="mt-1 w-full rounded border border-emerald-400/20 bg-emerald-900/40 px-2 py-1 text-sm"
-                          />
-                        </label>
-                        <p className="mt-3 text-xs text-emerald-200/70">
-                          Properties
-                        </p>
-                        <div className="mt-1 max-h-28 space-y-1 overflow-y-auto">
-                          {myProperties.length ? (
-                            myProperties.map((spaceId) => (
-                              <label
-                                key={`offer-${spaceId}`}
-                                className="flex items-center gap-2 text-xs text-emerald-100"
-                              >
-                                <input
-                                  type="checkbox"
-                                  checked={offerProperties.includes(spaceId)}
-                                  onChange={() =>
-                                    toggleProperty(
-                                      spaceId,
-                                      offerProperties,
-                                      setOfferProperties,
-                                    )
-                                  }
-                                />
-                                {BOARD_SPACES.find((s) => s.id === spaceId)
-                                  ?.name ?? spaceId}
-                                {state.mortgaged[spaceId] ? " (M)" : ""}
-                              </label>
-                            ))
-                          ) : (
-                            <p className="text-xs text-emerald-200/40">
-                              None available
-                            </p>
-                          )}
-                        </div>
-                        {myHasJailCards ? (
-                          <div className="mt-3">
-                            <p className="text-xs text-emerald-200/70">
-                              Audit cards
-                            </p>
-                            <JailCardCheckboxList
-                              inventory={myTradableInventory}
-                              prefix="offer"
-                              selectedKeys={validOfferJailCardKeys}
-                              onToggle={(key) => {
-                                setOfferJailCardKeys((prev) => {
-                                  const valid = sanitizeJailCardKeys(
-                                    prev,
-                                    myTradableInventory,
-                                    "offer",
-                                  );
-                                  return valid.includes(key)
-                                    ? valid.filter((entry) => entry !== key)
-                                    : [...valid, key];
-                                });
-                              }}
+                <select
+                  value={tradeTarget}
+                  onChange={(event) => {
+                    setTradeTarget(event.target.value);
+                    setRequestJailCardKeys([]);
+                  }}
+                  className="w-full rounded-lg border border-emerald-400/20 bg-emerald-900/40 px-3 py-2 text-sm text-emerald-50"
+                >
+                  <option value="">Select player</option>
+                  {state.players
+                    .filter(
+                      (player) =>
+                        player.playerId !== sessionUserId && !player.bankrupt,
+                    )
+                    .map((player) => (
+                      <option key={player.playerId} value={player.playerId}>
+                        {playerNames.get(player.playerId) ?? "Player"}
+                      </option>
+                    ))}
+                </select>
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
+                  <div className="rounded-lg border border-red-400/20 bg-red-950/20 p-3">
+                    <p className="text-xs font-semibold tracking-wide text-red-200/90 uppercase">
+                      You give
+                    </p>
+                    <label className="mt-2 block text-xs text-emerald-200/70">
+                      Cash
+                      <input
+                        type="number"
+                        min={0}
+                        value={offerCash}
+                        onChange={(event) =>
+                          setOfferCash(Number(event.target.value))
+                        }
+                        className="mt-1 w-full rounded border border-emerald-400/20 bg-emerald-900/40 px-2 py-1 text-sm"
+                      />
+                    </label>
+                    <p className="mt-3 text-xs text-emerald-200/70">
+                      Properties
+                    </p>
+                    <div className="mt-1 max-h-28 space-y-1 overflow-y-auto">
+                      {myProperties.length ? (
+                        myProperties.map((spaceId) => (
+                          <label
+                            key={`offer-${spaceId}`}
+                            className="flex items-center gap-2 text-xs text-emerald-100"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={offerProperties.includes(spaceId)}
+                              onChange={() =>
+                                toggleProperty(
+                                  spaceId,
+                                  offerProperties,
+                                  setOfferProperties,
+                                )
+                              }
                             />
-                          </div>
-                        ) : null}
-                      </div>
-
-                      <div className="rounded-lg border border-emerald-400/25 bg-emerald-900/20 p-3">
-                        <p className="text-xs font-semibold tracking-wide text-emerald-200/90 uppercase">
-                          You receive
+                            {BOARD_SPACES.find((s) => s.id === spaceId)?.name ??
+                              spaceId}
+                            {state.mortgaged[spaceId] ? " (M)" : ""}
+                          </label>
+                        ))
+                      ) : (
+                        <p className="text-xs text-emerald-200/40">
+                          None available
                         </p>
-                        <label className="mt-2 block text-xs text-emerald-200/70">
-                          Cash
-                          <input
-                            type="number"
-                            min={0}
-                            value={requestCash}
-                            onChange={(event) =>
-                              setRequestCash(Number(event.target.value))
-                            }
-                            className="mt-1 w-full rounded border border-emerald-400/20 bg-emerald-900/40 px-2 py-1 text-sm"
-                            disabled={!tradeTarget}
-                          />
-                        </label>
-                        <p className="mt-3 text-xs text-emerald-200/70">
-                          Properties
-                          {tradeTarget
-                            ? ` from ${playerNames.get(tradeTarget) ?? "player"}`
-                            : ""}
-                        </p>
-                        <div className="mt-1 max-h-28 space-y-1 overflow-y-auto">
-                          {!tradeTarget ? (
-                            <p className="text-xs text-emerald-200/40">
-                              Select a player first
-                            </p>
-                          ) : targetProperties.length ? (
-                            targetProperties.map((spaceId) => (
-                              <label
-                                key={`request-${spaceId}`}
-                                className="flex items-center gap-2 text-xs text-emerald-100"
-                              >
-                                <input
-                                  type="checkbox"
-                                  checked={requestProperties.includes(spaceId)}
-                                  onChange={() =>
-                                    toggleProperty(
-                                      spaceId,
-                                      requestProperties,
-                                      setRequestProperties,
-                                    )
-                                  }
-                                />
-                                {BOARD_SPACES.find((s) => s.id === spaceId)
-                                  ?.name ?? spaceId}
-                                {state.mortgaged[spaceId] ? " (M)" : ""}
-                              </label>
-                            ))
-                          ) : (
-                            <p className="text-xs text-emerald-200/40">
-                              None available
-                            </p>
-                          )}
-                        </div>
-                        {tradeTarget && targetHasJailCards ? (
-                          <div className="mt-3">
-                            <p className="text-xs text-emerald-200/70">
-                              Audit cards from{" "}
-                              {playerNames.get(tradeTarget) ?? "player"}
-                            </p>
-                            <JailCardCheckboxList
-                              inventory={targetTradableInventory}
-                              prefix="request"
-                              selectedKeys={validRequestJailCardKeys}
-                              onToggle={(key) => {
-                                setRequestJailCardKeys((prev) => {
-                                  const valid = sanitizeJailCardKeys(
-                                    prev,
-                                    targetTradableInventory,
-                                    "request",
-                                  );
-                                  return valid.includes(key)
-                                    ? valid.filter((entry) => entry !== key)
-                                    : [...valid, key];
-                                });
-                              }}
-                            />
-                          </div>
-                        ) : null}
-                      </div>
+                      )}
                     </div>
-                    {tradeTarget && mortgageAssumeCost(requestProperties) > 0 ? (
-                      <p className="text-xs text-amber-200/80">
-                        You would pay $
-                        {mortgageAssumeCost(requestProperties)} to assume
-                        mortgaged properties you receive.
-                      </p>
+                    {myHasJailCards ? (
+                      <div className="mt-3">
+                        <p className="text-xs text-emerald-200/70">
+                          Audit cards
+                        </p>
+                        <JailCardCheckboxList
+                          inventory={myTradableInventory}
+                          prefix="offer"
+                          selectedKeys={validOfferJailCardKeys}
+                          onToggle={(key) => {
+                            setOfferJailCardKeys((prev) => {
+                              const valid = sanitizeJailCardKeys(
+                                prev,
+                                myTradableInventory,
+                                "offer",
+                              );
+                              return valid.includes(key)
+                                ? valid.filter((entry) => entry !== key)
+                                : [...valid, key];
+                            });
+                          }}
+                        />
+                      </div>
                     ) : null}
-                    <ActionButton
-                      label="Send trade offer"
-                      disabled={isActionPending || !tradeTarget}
-                      onClick={() => {
-                        void dispatchAction({
-                          type: "propose_trade",
-                          toPlayerId: tradeTarget,
-                          offerCash,
-                          requestCash,
-                          offerProperties: offerProperties.filter(
-                            (id) => state.ownership[id] === sessionUserId,
-                          ),
-                          requestProperties: requestProperties.filter(
-                            (id) => state.ownership[id] === tradeTarget,
-                          ),
-                          offerAuditCards: jailCardsToCountsFromInventory(
-                            offerJailCardKeys,
-                            myTradableInventory,
-                            "offer",
-                          ),
-                          requestAuditCards: jailCardsToCountsFromInventory(
-                            requestJailCardKeys,
-                            targetTradableInventory,
-                            "request",
-                          ),
-                        });
-                        setTradeOpen(false);
-                        resetTradeForm();
-                      }}
-                    />
                   </div>
+
+                  <div className="rounded-lg border border-emerald-400/25 bg-emerald-900/20 p-3">
+                    <p className="text-xs font-semibold tracking-wide text-emerald-200/90 uppercase">
+                      You receive
+                    </p>
+                    <label className="mt-2 block text-xs text-emerald-200/70">
+                      Cash
+                      <input
+                        type="number"
+                        min={0}
+                        value={requestCash}
+                        onChange={(event) =>
+                          setRequestCash(Number(event.target.value))
+                        }
+                        className="mt-1 w-full rounded border border-emerald-400/20 bg-emerald-900/40 px-2 py-1 text-sm"
+                        disabled={!tradeTarget}
+                      />
+                    </label>
+                    <p className="mt-3 text-xs text-emerald-200/70">
+                      Properties
+                      {tradeTarget
+                        ? ` from ${playerNames.get(tradeTarget) ?? "player"}`
+                        : ""}
+                    </p>
+                    <div className="mt-1 max-h-28 space-y-1 overflow-y-auto">
+                      {!tradeTarget ? (
+                        <p className="text-xs text-emerald-200/40">
+                          Select a player first
+                        </p>
+                      ) : targetProperties.length ? (
+                        targetProperties.map((spaceId) => (
+                          <label
+                            key={`request-${spaceId}`}
+                            className="flex items-center gap-2 text-xs text-emerald-100"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={requestProperties.includes(spaceId)}
+                              onChange={() =>
+                                toggleProperty(
+                                  spaceId,
+                                  requestProperties,
+                                  setRequestProperties,
+                                )
+                              }
+                            />
+                            {BOARD_SPACES.find((s) => s.id === spaceId)?.name ??
+                              spaceId}
+                            {state.mortgaged[spaceId] ? " (M)" : ""}
+                          </label>
+                        ))
+                      ) : (
+                        <p className="text-xs text-emerald-200/40">
+                          None available
+                        </p>
+                      )}
+                    </div>
+                    {tradeTarget && targetHasJailCards ? (
+                      <div className="mt-3">
+                        <p className="text-xs text-emerald-200/70">
+                          Audit cards from{" "}
+                          {playerNames.get(tradeTarget) ?? "player"}
+                        </p>
+                        <JailCardCheckboxList
+                          inventory={targetTradableInventory}
+                          prefix="request"
+                          selectedKeys={validRequestJailCardKeys}
+                          onToggle={(key) => {
+                            setRequestJailCardKeys((prev) => {
+                              const valid = sanitizeJailCardKeys(
+                                prev,
+                                targetTradableInventory,
+                                "request",
+                              );
+                              return valid.includes(key)
+                                ? valid.filter((entry) => entry !== key)
+                                : [...valid, key];
+                            });
+                          }}
+                        />
+                      </div>
+                    ) : null}
+                  </div>
+                </div>
+                {tradeTarget && mortgageAssumeCost(requestProperties) > 0 ? (
+                  <p className="text-xs text-amber-200/80">
+                    You would pay ${mortgageAssumeCost(requestProperties)} to
+                    assume mortgaged properties you receive.
+                  </p>
                 ) : null}
+                <ActionButton
+                  label="Send trade offer"
+                  disabled={isActionPending || !tradeTarget}
+                  onClick={() => {
+                    void dispatchAction({
+                      type: "propose_trade",
+                      toPlayerId: tradeTarget,
+                      offerCash,
+                      requestCash,
+                      offerProperties: offerProperties.filter(
+                        (id) => state.ownership[id] === sessionUserId,
+                      ),
+                      requestProperties: requestProperties.filter(
+                        (id) => state.ownership[id] === tradeTarget,
+                      ),
+                      offerAuditCards: jailCardsToCountsFromInventory(
+                        offerJailCardKeys,
+                        myTradableInventory,
+                        "offer",
+                      ),
+                      requestAuditCards: jailCardsToCountsFromInventory(
+                        requestJailCardKeys,
+                        targetTradableInventory,
+                        "request",
+                      ),
+                    });
+                    setTradeOpen(false);
+                    resetTradeForm();
+                  }}
+                />
+              </div>
+            ) : null}
           </div>
         </div>
       ) : null}
