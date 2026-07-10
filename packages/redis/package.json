@@ -1,0 +1,19 @@
+{
+  "name": "@repo/redis",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "redis": "^5.8.2"
+  },
+  "devDependencies": {
+    "@repo/config": "workspace:*",
+    "typescript": "^6.0.3"
+  }
+}

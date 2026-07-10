@@ -9,12 +9,12 @@ import {
   WebSocketGateway,
   WebSocketServer,
 } from "@nestjs/websockets";
-import { auth } from "@repo/auth";
 import { GameServiceError } from "@repo/game-server";
 import type { GameAction } from "@repo/types";
 import type { Server, Socket } from "socket.io";
 import { GameBroadcastService } from "./game-broadcast.service";
 import { GameGatewayService } from "./game-gateway.service";
+import { getSocketSession } from "./socket-session";
 
 interface AuthenticatedSocket extends Socket {
   data: {
@@ -57,9 +57,7 @@ export class GameGateway
         return;
       }
 
-      const session = await auth.api.getSession({
-        headers: new Headers({ cookie }),
-      });
+      const session = await getSocketSession(cookie);
 
       if (!session?.user) {
         client.disconnect(true);

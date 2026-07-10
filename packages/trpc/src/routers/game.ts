@@ -5,15 +5,17 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import {
   assertGameMember,
+  findActiveGameForUser,
   gameActionSchema,
   gameWithPlayersInclude,
   GameServiceError,
   generateUniqueGameCode,
   getNextAvailableSeat,
+  hydrateGameFromRedis,
   performGameAction,
-  reconcileGameIfNeeded,
   serializeLobby,
   serializePublicGame,
+  warmRedisGameState,
   type GameWithPlayers,
 } from "@repo/game-server";
 import { notifyGameRoomUpdate } from "../lib/game-notify";
@@ -31,8 +33,7 @@ const gameLookupSchema = z
     code: gameCodeSchema.optional(),
   })
   .refine(
-    (input) =>
-      (input.gameId !== undefined) !== (input.code !== undefined),
+    (input) => (input.gameId !== undefined) !== (input.code !== undefined),
     "Provide either gameId or code",
   );
 
@@ -49,7 +50,7 @@ async function loadGame(
     throw new TRPCError({ code: "NOT_FOUND", message: "Game not found" });
   }
 
-  return game;
+  return hydrateGameFromRedis(game);
 }
 
 function toTRPCError(error: GameServiceError): TRPCError {
@@ -76,8 +77,43 @@ function assertMember(game: GameWithPlayers, userId: string) {
   }
 }
 
+function assertNoOtherActiveGame(
+  activeGame: GameWithPlayers | null,
+  allowedGameId?: string,
+) {
+  if (!activeGame) {
+    return;
+  }
+
+  if (allowedGameId && activeGame.id === allowedGameId) {
+    return;
+  }
+
+  throw new TRPCError({
+    code: "BAD_REQUEST",
+    message: `You are already in game ${activeGame.code}. Rejoin that game or wait until it finishes.`,
+  });
+}
+
 export const gameRouter = createTRPCRouter({
+  activeForMe: protectedProcedure.query(async ({ ctx }) => {
+    const game = await findActiveGameForUser(ctx.prisma, ctx.user.id);
+
+    if (!game) {
+      return null;
+    }
+
+    return {
+      id: game.id,
+      code: game.code,
+      status: game.status,
+    };
+  }),
+
   create: protectedProcedure.mutation(async ({ ctx }) => {
+    const activeGame = await findActiveGameForUser(ctx.prisma, ctx.user.id);
+    assertNoOtherActiveGame(activeGame);
+
     const game = await ctx.prisma.$transaction(async (tx) => {
       const code = await generateUniqueGameCode(tx);
 
@@ -112,6 +148,9 @@ export const gameRouter = createTRPCRouter({
         return serializeLobby(game, ctx.user.id);
       }
 
+      const activeGame = await findActiveGameForUser(ctx.prisma, ctx.user.id);
+      assertNoOtherActiveGame(activeGame, game.id);
+
       assertWaiting(game);
 
       if (game.players.length >= MAX_PLAYERS) {
@@ -144,22 +183,23 @@ export const gameRouter = createTRPCRouter({
         include: gameWithPlayersInclude,
       });
 
-      await notifyGameRoomUpdate(updatedGame.id, serializePublicGame(updatedGame));
+      await notifyGameRoomUpdate(
+        updatedGame.id,
+        serializePublicGame(updatedGame),
+      );
 
       return serializeLobby(updatedGame, ctx.user.id);
     }),
 
-  get: protectedProcedure.input(gameLookupSchema).query(async ({ ctx, input }) => {
-    let game = input.gameId
-      ? await loadGame(ctx.prisma, { id: input.gameId })
-      : await loadGame(ctx.prisma, { code: input.code! });
+  get: protectedProcedure
+    .input(gameLookupSchema)
+    .query(async ({ ctx, input }) => {
+      const game = input.gameId
+        ? await loadGame(ctx.prisma, { id: input.gameId })
+        : await loadGame(ctx.prisma, { code: input.code! });
 
-    if (game.status === "IN_PROGRESS") {
-      game = await reconcileGameIfNeeded(ctx.prisma, game);
-    }
-
-    return serializeLobby(game, ctx.user.id);
-  }),
+      return serializeLobby(game, ctx.user.id);
+    }),
 
   setReady: protectedProcedure
     .input(
@@ -237,12 +277,18 @@ export const gameRouter = createTRPCRouter({
         where: { id: game.id },
         data: {
           status: "IN_PROGRESS",
-          state: state as unknown as import("@repo/database").Prisma.InputJsonValue,
+          state:
+            state as unknown as import("@repo/database").Prisma.InputJsonValue,
         },
         include: gameWithPlayersInclude,
       });
 
-      await notifyGameRoomUpdate(updatedGame.id, serializePublicGame(updatedGame));
+      await warmRedisGameState(updatedGame.id, state);
+
+      await notifyGameRoomUpdate(
+        updatedGame.id,
+        serializePublicGame(updatedGame),
+      );
 
       return serializeLobby(updatedGame, ctx.user.id);
     }),

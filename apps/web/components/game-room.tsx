@@ -3,6 +3,7 @@
 import { useGameEvents } from "@/hooks/use-game-events";
 import { useGameFullscreen } from "@/hooks/use-game-fullscreen";
 import { useGameSocket } from "@/hooks/use-game-socket";
+import { useGameTabLeader } from "@/hooks/use-game-tab-leader";
 import { useTRPC } from "@/trpc/client";
 import { authClient } from "@repo/auth/client";
 import type { GameAction, RaceColor, TurnPhase } from "@repo/types";
@@ -237,8 +238,12 @@ export function GameRoom({ gameId }: GameRoomProps) {
     });
   }, [activeEvent, pushNotification, session?.user?.id]);
 
+  const { isLeader: isTabLeader, takeOver } = useGameTabLeader(
+    gameId,
+    gameStatus === "WAITING" || gameStatus === "IN_PROGRESS",
+  );
   const socketEnabled =
-    gameStatus === "WAITING" || gameStatus === "IN_PROGRESS";
+    (gameStatus === "WAITING" || gameStatus === "IN_PROGRESS") && isTabLeader;
   const { connected, roomJoined, actionPending, emitAction } = useGameSocket(
     gameId,
     socketEnabled,
@@ -304,8 +309,12 @@ export function GameRoom({ gameId }: GameRoomProps) {
     ? actionPending
     : performAction.isPending || fallbackActionPending;
 
-  const { ref: fullscreenRef, isFullscreen, isSupported, toggleFullscreen } =
-    useGameFullscreen();
+  const {
+    ref: fullscreenRef,
+    isFullscreen,
+    isSupported,
+    toggleFullscreen,
+  } = useGameFullscreen();
   const showFullscreenControls =
     isSupported && gameStatus === "IN_PROGRESS" && !!gameState;
 
@@ -337,6 +346,37 @@ export function GameRoom({ gameId }: GameRoomProps) {
     return (
       <div className="mx-auto max-w-3xl px-6 py-20 text-center">
         <p className="text-emerald-100">Game not found.</p>
+        <Link
+          href="/"
+          className="mt-4 inline-block text-sm text-emerald-300 underline-offset-4 hover:underline"
+        >
+          Back to home
+        </Link>
+      </div>
+    );
+  }
+
+  if (
+    (game.status === "WAITING" || game.status === "IN_PROGRESS") &&
+    !isTabLeader
+  ) {
+    return (
+      <div className="mx-auto flex h-screen max-w-3xl flex-col items-center justify-center px-6 py-20 text-center">
+        <h1 className="font-display text-3xl font-bold text-white">
+          Game open in another tab
+        </h1>
+        <p className="mt-4 text-emerald-100/90">
+          This game is already active in another browser tab. Only one tab can
+          control the game at a time to avoid duplicate moves and extra sync
+          traffic.
+        </p>
+        <button
+          type="button"
+          onClick={takeOver}
+          className="mt-8 rounded-lg bg-white px-5 py-2.5 text-sm font-semibold text-emerald-950 transition hover:bg-emerald-50"
+        >
+          Play in this tab instead
+        </button>
         <Link
           href="/"
           className="mt-4 inline-block text-sm text-emerald-300 underline-offset-4 hover:underline"
@@ -566,7 +606,9 @@ export function GameRoom({ gameId }: GameRoomProps) {
                       : "absolute top-0 right-0 z-10 hidden items-center gap-1.5 rounded-lg border border-emerald-400/25 bg-emerald-950/80 px-2.5 py-1.5 text-xs font-medium text-emerald-100 backdrop-blur-sm transition hover:border-emerald-400/40 hover:bg-emerald-950 md:inline-flex"
                   }
                   title={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
-                  aria-label={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
+                  aria-label={
+                    isFullscreen ? "Exit fullscreen" : "Enter fullscreen"
+                  }
                 >
                   {isFullscreen ? (
                     <>
@@ -599,7 +641,7 @@ export function GameRoom({ gameId }: GameRoomProps) {
                   fillHeight={isFullscreen}
                   className={
                     isFullscreen
-                      ? "h-full max-h-full w-auto max-w-full aspect-square"
+                      ? "aspect-square h-full max-h-full w-auto max-w-full"
                       : undefined
                   }
                 />
@@ -768,7 +810,6 @@ export function GameRoom({ gameId }: GameRoomProps) {
             </motion.section>
           </AnimatePresence>
         ) : null}
-
 
         {/* Legacy robbery toast (full-width banner style) */}
         <AnimatePresence>

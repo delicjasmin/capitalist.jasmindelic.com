@@ -1,10 +1,6 @@
 import type { Prisma, PrismaClient } from "@repo/database";
 import type { GameState } from "@repo/types";
-import {
-  GAME_CODE_LENGTH,
-  MAX_PLAYERS,
-  generateGameCode,
-} from "@repo/shared";
+import { GAME_CODE_LENGTH, MAX_PLAYERS, generateGameCode } from "@repo/shared";
 
 export const gameWithPlayersInclude = {
   host: {
@@ -102,6 +98,34 @@ export async function generateUniqueGameCode(
   }
 
   throw new Error("Failed to generate a unique game code");
+}
+
+export async function findActiveGameForUser(
+  prisma: PrismaClient,
+  userId: string,
+): Promise<GameWithPlayers | null> {
+  const membership = await prisma.gamePlayer.findFirst({
+    where: {
+      userId,
+      game: {
+        status: {
+          not: "FINISHED",
+        },
+      },
+    },
+    orderBy: {
+      game: {
+        updatedAt: "desc",
+      },
+    },
+    include: {
+      game: {
+        include: gameWithPlayersInclude,
+      },
+    },
+  });
+
+  return membership?.game ?? null;
 }
 
 export function getNextAvailableSeat(

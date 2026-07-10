@@ -2,7 +2,8 @@
 
 import { useTRPC } from "@/trpc/client";
 import { authClient } from "@repo/auth/client";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
@@ -12,6 +13,11 @@ export function GameLobby() {
   const { data: session } = authClient.useSession();
   const [joinCode, setJoinCode] = useState("");
   const [error, setError] = useState<string | null>(null);
+
+  const activeGameQuery = useQuery({
+    ...trpc.game.activeForMe.queryOptions(),
+    enabled: !!session?.user,
+  });
 
   const createGame = useMutation(
     trpc.game.create.mutationOptions({
@@ -40,6 +46,39 @@ export function GameLobby() {
 
   if (!session?.user) {
     return null;
+  }
+
+  const activeGame = activeGameQuery.data;
+
+  if (activeGame) {
+    const statusLabel =
+      activeGame.status === "WAITING"
+        ? "waiting in lobby"
+        : activeGame.status === "IN_PROGRESS"
+          ? "in progress"
+          : "finished";
+
+    return (
+      <div className="mt-10 w-full max-w-md rounded-2xl border border-emerald-400/20 bg-emerald-950/50 p-6 text-left shadow-lg">
+        <h2 className="text-lg font-semibold text-white">Your game</h2>
+        <p className="mt-2 text-sm text-emerald-100/80">
+          You are already in game{" "}
+          <span className="font-mono tracking-widest text-white">
+            {activeGame.code}
+          </span>{" "}
+          ({statusLabel}).
+        </p>
+        <Link
+          href={`/game/${activeGame.id}`}
+          className="mt-5 inline-flex w-full items-center justify-center rounded-lg bg-white px-4 py-2.5 text-sm font-semibold text-emerald-950 transition hover:bg-emerald-50"
+        >
+          Rejoin game
+        </Link>
+        <p className="mt-4 text-xs text-emerald-200/60">
+          Finish or leave that game before creating or joining another one.
+        </p>
+      </div>
+    );
   }
 
   return (

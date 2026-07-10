@@ -11,9 +11,9 @@
   "scripts": {
     "typecheck": "tsc --noEmit"
   },
-
   "dependencies": {
     "@repo/database": "workspace:*",
+    "@repo/redis": "workspace:*",
     "better-auth": "^1.6.23"
   },
   "devDependencies": {

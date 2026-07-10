@@ -316,7 +316,8 @@ function stripColor(space: SpaceDefinition): string | null {
 
 function formatTileName(name: string): string {
   return name
-    .replace(" Company", " Co.")
+    .replace(" Company", "")
+    .replace(" Co.", "")
     .replace(" Accounting", "")
     .replace(" Insurance", "")
     .replace(" Shipping", "")
