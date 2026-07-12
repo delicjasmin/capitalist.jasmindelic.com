@@ -5,7 +5,7 @@ import { transferDebtPayment } from "./vault";
 import { resolveGameEnd, isGameFinished } from "./game-end";
 import { isInJail, releaseFromJail } from "./jail";
 import { transferCash } from "./rent";
-import { cloneState, getCurrentPlayer } from "./state";
+import { cloneState, getCurrentPlayer, getNextTurnIndex } from "./state";
 
 export function getDebtActor(state: GameState): string | null {
   return state.pendingDebtQueue[0]?.debtorId ?? null;
@@ -62,6 +62,25 @@ function canRaiseCashForDebt(state: GameState, playerId: string): boolean {
 
 export { canRaiseCashForDebt };
 
+/** Advance to the next non-bankrupt player and start their turn. */
+export function advanceToNextTurn(state: GameState): GameState {
+  let next = cloneState(state);
+  next.currentTurnIndex = getNextTurnIndex(state);
+  next.lastDiceRoll = null;
+  next.pendingSpaceId = null;
+  next.consecutiveDoubles = 0;
+  next.turnNumber += 1;
+
+  const current = getCurrentPlayer(next);
+  if (isInJail(next, current.playerId)) {
+    next.phase = "jail_decision";
+  } else {
+    next.phase = "roll";
+  }
+
+  return next;
+}
+
 function resolveBankruptcyForUnpayableDebt(state: GameState): GameState {
   const debt = state.pendingDebtQueue[0];
 
@@ -80,6 +99,14 @@ function resolveBankruptcyForUnpayableDebt(state: GameState): GameState {
   if (next.pendingDebtQueue.length > 0) {
     next.phase = "debt_decision";
     return processDebtQueueHead(next);
+  }
+
+  // Bankrupt players cannot end their own turn — advance immediately so
+  // games with 3+ players do not stall on the eliminated player.
+  const current = getCurrentPlayer(next);
+  if (current.bankrupt) {
+    next.resumePhase = null;
+    return advanceToNextTurn(next);
   }
 
   const resume = next.resumePhase;

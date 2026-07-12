@@ -307,6 +307,25 @@ export function GameActionsPanel({
       );
     }
 
+    // Recovery for stuck games where a bankrupt player still holds the turn.
+    if (isMyTurn && state.phase === "turn_end") {
+      return (
+        <div className="rounded-2xl border border-emerald-400/20 bg-emerald-950/50 p-5">
+          <h2 className="text-lg font-semibold text-white">You are bankrupt</h2>
+          <p className="mt-1 text-sm text-emerald-200/70">
+            End your turn so the game can continue.
+          </p>
+          <div className="mt-4">
+            <ActionButton
+              label="End turn"
+              disabled={isActionPending}
+              onClick={() => dispatchAction({ type: "end_turn" })}
+            />
+          </div>
+        </div>
+      );
+    }
+
     return (
       <p className="rounded-2xl border border-emerald-400/10 bg-emerald-950/30 px-4 py-3 text-sm text-emerald-200/70">
         You are bankrupt.

@@ -289,6 +289,64 @@ describe("applyAction", () => {
     expect(end.state.phase).toBe("roll");
   });
 
+  it("auto-advances turn when current player bankrupts with others remaining", () => {
+    let state = createInitialState(["p1", "p2", "p3"]);
+    state = {
+      ...state,
+      ownership: {
+        "scrap-yard": "p1",
+        "rustbelt-foundry": "p1",
+      },
+      mortgaged: {
+        "scrap-yard": true,
+        "rustbelt-foundry": true,
+      },
+      pendingDebtQueue: [
+        {
+          debtorId: "p1",
+          creditorId: "p2",
+          amount: 500,
+          reason: "rent",
+          spaceId: "scrap-yard",
+        },
+      ],
+      phase: "debt_decision",
+      currentTurnIndex: 0,
+      players: players(state).map((player, index) =>
+        index === 0 ? { ...player, position: 1, cash: 1 } : player,
+      ),
+    };
+
+    const pay = applyAction(state, { type: "pay_debt" }, "p1");
+    expect(pay.ok).toBe(true);
+    if (!pay.ok) return;
+
+    expect(pay.state.players[0]?.bankrupt).toBe(true);
+    expect(pay.state.winnerId).toBeNull();
+    expect(pay.state.phase).toBe("roll");
+    expect(pay.state.currentTurnIndex).toBe(1);
+    expect(pay.state.players[pay.state.currentTurnIndex]?.playerId).toBe("p2");
+  });
+
+  it("allows bankrupt current player to end a stuck turn", () => {
+    let state = createInitialState(["p1", "p2", "p3"]);
+    state = {
+      ...state,
+      currentTurnIndex: 0,
+      phase: "turn_end",
+      players: players(state).map((player, index) =>
+        index === 0 ? { ...player, bankrupt: true, cash: 0 } : player,
+      ),
+    };
+
+    const end = applyAction(state, { type: "end_turn" }, "p1");
+    expect(end.ok).toBe(true);
+    if (!end.ok) return;
+
+    expect(end.state.currentTurnIndex).toBe(1);
+    expect(end.state.phase).toBe("roll");
+  });
+
   it("doubles rent with a full color street and no houses", () => {
     let state = createInitialState(["p1", "p2"]);
     state = {

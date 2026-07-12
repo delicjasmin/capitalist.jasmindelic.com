@@ -18,6 +18,7 @@ import {
   unmortgageProperty,
 } from "./buildings";
 import {
+  advanceToNextTurn,
   finalizeTurnPhase,
   getDebtActor,
   maybeBankruptAfterDebtAssetChange,
@@ -45,7 +46,6 @@ import {
 import {
   cloneState,
   getCurrentPlayer,
-  getNextTurnIndex,
   setPlayerPosition,
 } from "./state";
 import {
@@ -106,20 +106,6 @@ function isAssetManagementPhase(state: GameState, actorId: string): boolean {
   }
 
   return state.phase === "turn_end" || state.phase === "roll";
-}
-
-function beginNextTurnPhase(state: GameState): GameState {
-  const next = cloneState(state);
-  next.consecutiveDoubles = 0;
-  const current = getCurrentPlayer(next);
-
-  if (isInJail(next, current.playerId)) {
-    next.phase = "jail_decision";
-  } else {
-    next.phase = "roll";
-  }
-
-  return next;
 }
 
 function handleRollDice(state: GameState, actorId: string): ActionResult {
@@ -350,18 +336,15 @@ function handleEndTurn(state: GameState, actorId: string): ActionResult {
     return failure("Turn cannot end yet");
   }
 
-  const actorError = assertCurrentActor(state, actorId);
-  if (actorError) {
-    return actorError;
+  const current = getCurrentPlayer(state);
+
+  // Allow a bankrupt current player to end turn so stuck multiplayer
+  // games (from before auto-advance on bankruptcy) can recover.
+  if (current.playerId !== actorId) {
+    return failure("Not your turn");
   }
 
-  let next = cloneState(state);
-  next.currentTurnIndex = getNextTurnIndex(state);
-  next.lastDiceRoll = null;
-  next.pendingSpaceId = null;
-  next.consecutiveDoubles = 0;
-  next.turnNumber += 1;
-  next = beginNextTurnPhase(next);
+  const next = advanceToNextTurn(state);
 
   const resolved = resolveGameEnd(next);
   if (isGameFinished(resolved)) {
