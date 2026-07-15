@@ -123,9 +123,9 @@ export default function RulesPage() {
 
           <h2 className="pt-4 text-lg font-semibold text-white">GO Grand Prix</h2>
           <p>
-            Landing on <strong>PAYDAY</strong> starts GO Grand Prix: everyone
-            bets on red, blue, or green; a race runs; winners share the pot by
-            bet size.
+            Landing on <strong>PAYDAY</strong> — or drawing a card that sends you
+            there — starts GO Grand Prix: everyone bets on red, blue, or green; a
+            race runs; winners get 2× their wager.
           </p>
 
           <h2 className="pt-4 text-lg font-semibold text-white">Trades</h2>

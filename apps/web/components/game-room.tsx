@@ -5,7 +5,7 @@ import { useGameFullscreen } from "@/hooks/use-game-fullscreen";
 import { useGameSocket } from "@/hooks/use-game-socket";
 import { useGameTabLeader } from "@/hooks/use-game-tab-leader";
 import { useTRPC } from "@/trpc/client";
-import type { GameAction, RaceColor, TurnPhase } from "@repo/types";
+import type { GameAction, TurnPhase } from "@repo/types";
 import {
   gameLookupFromRouteParam,
   gamePathFromCode,
@@ -26,7 +26,7 @@ import { GameBoard } from "./game-board/game-board";
 import { PlayerPawn } from "./game-board/player-pawn";
 import { GameNotifications, useNotifications } from "./game-notifications";
 import { GameRoomHeader } from "./game-room-header";
-import { GoRaceOverlay } from "./go-race-overlay";
+import { GoRaceOverlay, type GoRaceFinishResult } from "./go-race-overlay";
 
 interface GameRoomProps {
   routeParam: string;
@@ -190,12 +190,13 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
   const gameState = gameQuery.data?.state ?? null;
   const { activeEvent } = useGameEvents(gameState, userId);
 
-  const [lastRaceWinner, setLastRaceWinner] = useState<RaceColor | null>(null);
+  const [lastRaceResult, setLastRaceResult] =
+    useState<GoRaceFinishResult | null>(null);
   const lastFinishedEventSeqRef = useRef(0);
   const robberyNotifiedSeqRef = useRef(0);
 
   const handleRaceResultDismissed = useCallback(() => {
-    setLastRaceWinner(null);
+    setLastRaceResult(null);
   }, []);
 
   // Track trade offers to fire notification
@@ -214,7 +215,7 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
 
   useEffect(() => {
     if (gameState?.phase === "go_race_betting" && gameState.goRace) {
-      setLastRaceWinner(null);
+      setLastRaceResult(null);
       lastFinishedEventSeqRef.current = 0;
     }
   }, [gameState?.goRace?.bettingDeadlineMs, gameState?.phase]);
@@ -226,7 +227,10 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
       activeEvent.seq > lastFinishedEventSeqRef.current
     ) {
       lastFinishedEventSeqRef.current = activeEvent.seq;
-      setLastRaceWinner(activeEvent.winnerColor);
+      setLastRaceResult({
+        winnerColor: activeEvent.winnerColor,
+        bets: activeEvent.raceBets ?? {},
+      });
     }
   }, [activeEvent]);
 
@@ -714,14 +718,14 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
               </LayoutGroup>
               {state.phase === "go_race_betting" ||
               state.phase === "go_race" ||
-              lastRaceWinner ? (
+              lastRaceResult ? (
                 <GoRaceOverlay
                   state={state}
                   sessionUserId={userId}
                   playerNames={playerNameById}
                   isActionPending={isActionPending}
                   dispatchAction={dispatchAction}
-                  lastFinishedWinner={lastRaceWinner}
+                  lastRaceResult={lastRaceResult}
                   onResultDismissed={handleRaceResultDismissed}
                 />
               ) : null}

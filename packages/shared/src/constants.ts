@@ -12,7 +12,12 @@ export const GAME_CODE_LENGTH = 6;
 export const VAULT_ROBBERY_CHANCE = 0.5;
 export const VAULT_ROBBERY_RATE = 0.1;
 export const GO_RACE_BETTING_MS = 15_000;
-export const GO_RACE_DURATION_MS = 5_000;
+/** Time until cars reach the finish line (accelerating). */
+export const GO_RACE_MOTION_MS = 3_000;
+/** Hold after the leader finishes before the race resolves. */
+export const GO_RACE_FINISH_HOLD_MS = 2_000;
+/** Total race stage length (motion + finish hold). */
+export const GO_RACE_DURATION_MS = GO_RACE_MOTION_MS + GO_RACE_FINISH_HOLD_MS;
 export const RACE_COLORS = ["red", "blue", "green"] as const;
 
 /**

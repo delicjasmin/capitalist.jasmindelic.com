@@ -109,9 +109,7 @@ export interface AuctionState {
 export type RaceColor = "red" | "blue" | "green";
 
 export type GameEventType =
-  | "vault_robbery"
-  | "go_race_started"
-  | "go_race_finished";
+  "vault_robbery" | "go_race_started" | "go_race_finished";
 
 export interface GameEvent {
   seq: number;
@@ -119,6 +117,7 @@ export interface GameEvent {
   playerId?: string;
   amount?: number;
   winnerColor?: RaceColor;
+  raceBets?: Record<string, GoRaceBet | "passed">;
 }
 
 export interface GoRaceBet {
@@ -203,8 +202,7 @@ export type GameAction =
   | { type: "debug_land_on"; spaceIndex: number };
 
 export type ActionResult =
-  | { ok: true; state: GameState }
-  | { ok: false; reason: string };
+  { ok: true; state: GameState } | { ok: false; reason: string };
 
 export const EMPTY_AUDIT_CARD_COUNTS = {
   wildcard: 0,

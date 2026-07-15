@@ -1,11 +1,30 @@
-import type { GameEventType } from "@repo/types";
+import type { GameEvent, GameEventType } from "@repo/types";
 
 const MUTE_STORAGE_KEY = "game-muted";
 
 const EVENT_SOUND_PATHS: Partial<Record<GameEventType, string>> = {
   vault_robbery: "/sounds/thief.mp3",
-  go_race_finished: "/sounds/cash.mp3",
+  go_race_started: "/sounds/race.mp3",
 };
+
+function goRaceFinishedSoundPath(
+  event: GameEvent,
+  sessionUserId?: string,
+): string | null {
+  if (!sessionUserId || !event.winnerColor || !event.raceBets) {
+    return null;
+  }
+
+  const bet = event.raceBets[sessionUserId];
+
+  if (!bet || bet === "passed") {
+    return null;
+  }
+
+  return bet.color === event.winnerColor
+    ? "/sounds/cash.mp3"
+    : "/sounds/wompwomp.mp3";
+}
 
 export function isGameMuted(): boolean {
   if (typeof window === "undefined") {
@@ -34,8 +53,20 @@ export function playGameSound(path: string): void {
   });
 }
 
-export function playGameEventSound(type: GameEventType): void {
-  const path = EVENT_SOUND_PATHS[type];
+/** Play the sound for a server game event (session-aware for race results). */
+export function playGameEventSound(
+  event: GameEvent,
+  sessionUserId?: string,
+): void {
+  if (event.type === "go_race_finished") {
+    const path = goRaceFinishedSoundPath(event, sessionUserId);
+    if (path) {
+      playGameSound(path);
+    }
+    return;
+  }
+
+  const path = EVENT_SOUND_PATHS[event.type];
 
   if (path) {
     playGameSound(path);

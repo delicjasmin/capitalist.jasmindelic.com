@@ -60,8 +60,8 @@ export function useGameEvents(
 
     seenEventSeqRef.current = eventSeq;
     setActiveEvent(lastEvent);
-    playGameEventSound(lastEvent.type);
-  }, [eventSeq, lastEvent]);
+    playGameEventSound(lastEvent, sessionUserId);
+  }, [eventSeq, lastEvent, sessionUserId]);
 
   // Dice roll sound
   useEffect(() => {

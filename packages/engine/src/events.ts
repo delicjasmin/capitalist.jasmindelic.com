@@ -1,10 +1,17 @@
-import type { GameEvent, GameEventType, GameState, RaceColor } from "@repo/types";
+import type {
+  GameEvent,
+  GameEventType,
+  GameState,
+  GoRaceBet,
+  RaceColor,
+} from "@repo/types";
 import { cloneState } from "./state";
 
 interface EmitGameEventOptions {
   playerId?: string;
   amount?: number;
   winnerColor?: RaceColor;
+  raceBets?: Record<string, GoRaceBet | "passed">;
 }
 
 export function emitGameEvent(
@@ -23,6 +30,7 @@ export function emitGameEvent(
     ...(options.winnerColor !== undefined
       ? { winnerColor: options.winnerColor }
       : {}),
+    ...(options.raceBets !== undefined ? { raceBets: options.raceBets } : {}),
   };
 
   next.eventSeq = seq;

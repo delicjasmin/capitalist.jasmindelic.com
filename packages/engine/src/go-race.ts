@@ -175,10 +175,7 @@ export function maybeAutoStartRace(
   return next;
 }
 
-export function finishGoRace(
-  state: GameState,
-  nowMs = Date.now(),
-): GameState {
+export function finishGoRace(state: GameState, nowMs = Date.now()): GameState {
   assertGoRaceRunning(state);
 
   const raceStartedAtMs = state.goRace!.raceStartedAtMs;
@@ -188,7 +185,7 @@ export function finishGoRace(
   }
 
   if (nowMs < raceStartedAtMs + GO_RACE_DURATION_MS) {
-    throw new Error("Race is still in progress");
+    return state;
   }
 
   const winnerColor = state.goRace!.winnerColor;
@@ -214,7 +211,10 @@ export function finishGoRace(
     }
   }
 
-  next = emitGameEvent(next, "go_race_finished", { winnerColor });
+  next = emitGameEvent(next, "go_race_finished", {
+    winnerColor,
+    raceBets: { ...bets },
+  });
   next.goRace = null;
   next.phase = "turn_end";
   next = finalizeTurnPhase(next);
@@ -229,7 +229,10 @@ export function resolveStaleGoRace(
   if (state.phase === "go_race_betting" && state.goRace?.stage === "betting") {
     const started = maybeAutoStartRace(state, nowMs);
 
-    if (started.phase !== state.phase || started.goRace?.stage !== state.goRace?.stage) {
+    if (
+      started.phase !== state.phase ||
+      started.goRace?.stage !== state.goRace?.stage
+    ) {
       return started;
     }
   }

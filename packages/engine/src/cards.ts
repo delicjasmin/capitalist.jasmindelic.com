@@ -4,6 +4,7 @@ import {
   WILDCARD_CARDS,
   createShuffledDeck,
   getSpaceById,
+  GO_RACE_BETTING_MS,
   GO_SALARY,
   isPurchasable,
 } from "@repo/shared";
@@ -363,6 +364,8 @@ export function drawAndApplyCard(
     playerId,
   };
 
+  // Show the card UI even when the effect started a GO race; acknowledgeCard
+  // restores go_race_betting afterward.
   if (next.phase !== "debt_decision") {
     next.phase = "card_decision";
   }
@@ -370,7 +373,10 @@ export function drawAndApplyCard(
   return next;
 }
 
-export function acknowledgeCard(state: GameState): GameState {
+export function acknowledgeCard(
+  state: GameState,
+  nowMs = Date.now(),
+): GameState {
   const next = cloneState(state);
   next.pendingCard = null;
 
@@ -380,6 +386,17 @@ export function acknowledgeCard(state: GameState): GameState {
 
   if (hasPendingDebt(next)) {
     next.phase = "debt_decision";
+    return next;
+  }
+
+  // Cards that advance to PAYDAY begin a race, but the card must be
+  // acknowledged first — restore betting and refresh the deadline.
+  if (next.goRace?.stage === "betting") {
+    next.goRace = {
+      ...next.goRace,
+      bettingDeadlineMs: nowMs + GO_RACE_BETTING_MS,
+    };
+    next.phase = "go_race_betting";
     return next;
   }
 

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  GO_RACE_BETTING_MS,
   GO_RACE_DURATION_MS,
   GO_SALARY,
   JAIL_FINE,
@@ -556,7 +557,10 @@ describe("applyAction", () => {
     expect(accept.ok).toBe(true);
     if (!accept.ok) return;
 
-    expect(accept.state.auditCards["p2"]).toEqual({ wildcard: 1, bailout_fund: 0 });
+    expect(accept.state.auditCards["p2"]).toEqual({
+      wildcard: 1,
+      bailout_fund: 0,
+    });
     expect(accept.state.auditCardInventory["p2"]?.wildcard).toEqual([4]);
     expect(accept.state.auditCards["p1"]).toBeUndefined();
   });
@@ -793,6 +797,67 @@ describe("applyAction", () => {
     expect(roll.state.phase).toBe("turn_end");
   });
 
+  it("starts GO race after acknowledging a card that advances to PAYDAY", () => {
+    vi.spyOn(movement, "rollDice").mockReturnValue([7, 0]);
+
+    const now = 5_000_000;
+    vi.spyOn(Date, "now").mockReturnValue(now);
+
+    let state = createInitialState(["p1", "p2"]);
+    state = {
+      ...state,
+      wildcardDeck: [0, 1, 2, 3],
+      players: players(state).map((player, index) =>
+        index === 0 ? { ...player, position: 0, cash: STARTING_CASH } : player,
+      ),
+    };
+
+    const roll = applyAction(state, { type: "roll_dice" }, "p1");
+    expect(roll.ok).toBe(true);
+    if (!roll.ok) return;
+
+    expect(roll.state.phase).toBe("card_decision");
+    expect(roll.state.players[0]?.position).toBe(0);
+    expect(roll.state.players[0]?.cash).toBe(STARTING_CASH + GO_SALARY);
+    expect(roll.state.goRace?.landingPlayerId).toBe("p1");
+    expect(roll.state.goRace?.stage).toBe("betting");
+
+    const ack = applyAction(roll.state, { type: "acknowledge_card" }, "p1");
+    expect(ack.ok).toBe(true);
+    if (!ack.ok) return;
+
+    expect(ack.state.phase).toBe("go_race_betting");
+    expect(ack.state.goRace?.stage).toBe("betting");
+    expect(ack.state.goRace?.bettingDeadlineMs).toBe(now + GO_RACE_BETTING_MS);
+    expect(ack.state.pendingCard).toBeNull();
+  });
+
+  it("treats early finish_go_race as a no-op instead of failing", () => {
+    const now = 1_000_000;
+    vi.spyOn(Date, "now").mockReturnValue(now);
+
+    let state = createInitialState(["p1", "p2"]);
+    state = {
+      ...state,
+      phase: "go_race",
+      goRace: {
+        landingPlayerId: "p1",
+        stage: "racing",
+        bets: { p1: { color: "red", amount: 10 } },
+        winnerColor: "red",
+        bettingDeadlineMs: now - 20_000,
+        raceStartedAtMs: now - 1_000,
+      },
+    };
+
+    const early = applyAction(state, { type: "finish_go_race" }, "p1");
+    expect(early.ok).toBe(true);
+    if (!early.ok) return;
+
+    expect(early.state.phase).toBe("go_race");
+    expect(early.state.goRace).not.toBeNull();
+  });
+
   it("starts GO race betting when landing on GO", () => {
     vi.spyOn(movement, "rollDice").mockReturnValue([1, 0]);
 
@@ -863,9 +928,7 @@ describe("applyAction", () => {
     expect(pass.state.eventSeq).toBe(1);
 
     const raceStartedAt = pass.state.goRace?.raceStartedAtMs ?? 0;
-    vi.spyOn(Date, "now").mockReturnValue(
-      raceStartedAt + GO_RACE_DURATION_MS,
-    );
+    vi.spyOn(Date, "now").mockReturnValue(raceStartedAt + GO_RACE_DURATION_MS);
 
     const finish = applyAction(pass.state, { type: "finish_go_race" }, "p2");
     expect(finish.ok).toBe(true);
@@ -880,6 +943,12 @@ describe("applyAction", () => {
       expectedWinner === "blue" ? 500 - 20 + 40 : 500 - 20,
     );
     expect(finish.state.lastEvent?.type).toBe("go_race_finished");
+    expect(finish.state.lastEvent?.winnerColor).toBe(expectedWinner);
+    expect(finish.state.lastEvent?.raceBets).toEqual({
+      p1: { color: "red", amount: 10 },
+      p2: { color: "blue", amount: 20 },
+      p3: "passed",
+    });
     expect(finish.state.eventSeq).toBe(2);
 
     const again = applyAction(finish.state, { type: "finish_go_race" }, "p2");
@@ -948,7 +1017,11 @@ describe("applyAction", () => {
       ),
     };
 
-    const land = applyAction(state, { type: "debug_land_on", spaceIndex: 0 }, "p1");
+    const land = applyAction(
+      state,
+      { type: "debug_land_on", spaceIndex: 0 },
+      "p1",
+    );
     expect(land.ok).toBe(true);
     if (!land.ok) return;
 
