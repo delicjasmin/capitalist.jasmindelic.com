@@ -3,7 +3,11 @@
 import { authClient } from "@repo/auth/client";
 import Image from "next/image";
 
-export function GoogleSignIn() {
+interface GoogleSignInProps {
+  callbackURL?: string;
+}
+
+export function GoogleSignIn({ callbackURL = "/" }: GoogleSignInProps) {
   const { data: session, isPending } = authClient.useSession();
 
   if (isPending) {
@@ -47,7 +51,7 @@ export function GoogleSignIn() {
         onClick={() =>
           authClient.signIn.social({
             provider: "google",
-            callbackURL: "/",
+            callbackURL,
           })
         }
         className="flex h-12 items-center gap-3 justify-self-center rounded-lg bg-white px-6 text-sm font-semibold text-emerald-950 shadow-md transition hover:bg-emerald-50 hover:shadow-lg"

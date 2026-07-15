@@ -1,7 +1,8 @@
 import type { SpaceDefinition } from "@repo/types";
-import { BOARD_SIZE, BOARD_SPACES } from "./constants";
+import { BOARD_SIZE, BOARD_SPACES, GAME_CODE_LENGTH } from "./constants";
 
 const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const GAME_CODE_PATTERN = new RegExp(`^[${CODE_CHARS}]{${GAME_CODE_LENGTH}}$`);
 
 export function getSpace(index: number): SpaceDefinition {
   const normalized = ((index % BOARD_SIZE) + BOARD_SIZE) % BOARD_SIZE;
@@ -16,6 +17,26 @@ export function getSpace(index: number): SpaceDefinition {
 
 export function getSpaceById(id: string): SpaceDefinition | undefined {
   return BOARD_SPACES.find((space) => space.id === id);
+}
+
+export function isGameCode(value: string): boolean {
+  return GAME_CODE_PATTERN.test(value.trim().toUpperCase());
+}
+
+export function gameLookupFromRouteParam(
+  param: string,
+): { gameId: string } | { code: string } {
+  const normalized = param.trim().toUpperCase();
+
+  if (isGameCode(normalized)) {
+    return { code: normalized };
+  }
+
+  return { gameId: param };
+}
+
+export function gamePathFromCode(code: string): string {
+  return `/game/${code.trim().toUpperCase()}`;
 }
 
 export function generateGameCode(length = 6): string {

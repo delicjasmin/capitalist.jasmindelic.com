@@ -2,6 +2,7 @@
 
 import { useTRPC } from "@/trpc/client";
 import { authClient } from "@repo/auth/client";
+import { gamePathFromCode } from "@repo/shared";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -23,7 +24,7 @@ export function GameLobby() {
     trpc.game.create.mutationOptions({
       onSuccess: (lobby) => {
         setError(null);
-        router.push(`/game/${lobby.id}`);
+        router.push(gamePathFromCode(lobby.code));
       },
       onError: (err) => {
         setError(err.message);
@@ -36,7 +37,7 @@ export function GameLobby() {
       onSuccess: (lobby) => {
         setError(null);
         setJoinCode("");
-        router.push(`/game/${lobby.id}`);
+        router.push(gamePathFromCode(lobby.code));
       },
       onError: (err) => {
         setError(err.message);
@@ -69,7 +70,7 @@ export function GameLobby() {
           ({statusLabel}).
         </p>
         <Link
-          href={`/game/${activeGame.id}`}
+          href={gamePathFromCode(activeGame.code)}
           className="mt-5 inline-flex w-full items-center justify-center rounded-lg bg-white px-4 py-2.5 text-sm font-semibold text-emerald-950 transition hover:bg-emerald-50"
         >
           Rejoin game

@@ -31,8 +31,11 @@ export {
   VAULT_ROBBERY_RATE,
 } from "./constants";
 export {
+  gameLookupFromRouteParam,
+  gamePathFromCode,
   generateGameCode,
   getSpace,
   getSpaceById,
+  isGameCode,
   isPurchasable,
 } from "./utils";

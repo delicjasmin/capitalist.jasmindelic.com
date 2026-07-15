@@ -25,7 +25,13 @@ interface GameActionResponse {
 
 const MAX_JOIN_ATTEMPTS = 5;
 
-export function useGameSocket(gameId: string, enabled: boolean) {
+type GameGetInput = { gameId: string } | { code: string };
+
+export function useGameSocket(
+  gameId: string,
+  enabled: boolean,
+  gameGetInput: GameGetInput,
+) {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
   const socketRef = useRef<Socket | null>(null);
@@ -35,7 +41,7 @@ export function useGameSocket(gameId: string, enabled: boolean) {
 
   const mergeGameUpdate = useCallback(
     (update: PublicGameUpdate) => {
-      const queryKey = trpc.game.get.queryKey({ gameId });
+      const queryKey = trpc.game.get.queryKey(gameGetInput);
 
       queryClient.setQueryData(queryKey, (current) => {
         if (!current) {
@@ -54,7 +60,7 @@ export function useGameSocket(gameId: string, enabled: boolean) {
         };
       });
     },
-    [gameId, queryClient, trpc.game.get],
+    [gameGetInput, queryClient, trpc.game.get],
   );
 
   const mergeGameUpdateRef = useRef(mergeGameUpdate);
@@ -79,11 +85,11 @@ export function useGameSocket(gameId: string, enabled: boolean) {
 
         setRoomJoined(false);
         void queryClient.invalidateQueries({
-          queryKey: trpc.game.get.queryKey({ gameId }),
+          queryKey: trpc.game.get.queryKey(gameGetInput),
         });
       });
     },
-    [gameId, queryClient, trpc.game.get],
+    [gameGetInput, gameId, queryClient, trpc.game.get],
   );
 
   const joinGameRoomRef = useRef(joinGameRoom);
@@ -141,7 +147,7 @@ export function useGameSocket(gameId: string, enabled: boolean) {
       setConnected(false);
       setRoomJoined(false);
     };
-  }, [enabled, gameId]);
+  }, [enabled, gameId, gameGetInput]);
 
   const emitAction = useCallback(
     (action: GameAction) => {

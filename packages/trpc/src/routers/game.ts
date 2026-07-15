@@ -125,7 +125,7 @@ export const gameRouter = createTRPCRouter({
             create: {
               userId: ctx.user.id,
               seat: 0,
-              isReady: false,
+              isReady: true,
             },
           },
         },

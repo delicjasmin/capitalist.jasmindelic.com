@@ -1,7 +1,8 @@
 "use client";
 
 import type { GameState, TurnPhase } from "@repo/types";
-import { ArrowLeft, Check, Copy, Loader2, Radio } from "lucide-react";
+import { gamePathFromCode } from "@repo/shared";
+import { ArrowLeft, Check, Copy, Link2, Loader2, Radio } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { TurnEventDisplay } from "./turn-event-display";
@@ -86,14 +87,27 @@ export function GameRoomHeader({
   connected,
   roomJoined,
 }: GameRoomHeaderProps) {
-  const [copied, setCopied] = useState(false);
+  const [copiedCode, setCopiedCode] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
   const statusConfig = STATUS_CONFIG[status];
 
   async function copyCode() {
     try {
       await navigator.clipboard.writeText(gameCode);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
+      setCopiedCode(true);
+      window.setTimeout(() => setCopiedCode(false), 2000);
+    } catch {
+      // Clipboard unavailable — ignore
+    }
+  }
+
+  async function copyInviteLink() {
+    const inviteUrl = `${window.location.origin}${gamePathFromCode(gameCode)}`;
+
+    try {
+      await navigator.clipboard.writeText(inviteUrl);
+      setCopiedLink(true);
+      window.setTimeout(() => setCopiedLink(false), 2000);
     } catch {
       // Clipboard unavailable — ignore
     }
@@ -121,11 +135,23 @@ export function GameRoomHeader({
               <span className="font-display text-2xl font-bold tracking-[0.18em] text-white sm:text-3xl">
                 {gameCode}
               </span>
-              {copied ? (
+              {copiedCode ? (
                 <Check className="h-4 w-4 text-emerald-400" />
               ) : (
                 <Copy className="h-4 w-4 text-emerald-300/50 transition group-hover:text-emerald-200" />
               )}
+            </button>
+            <button
+              type="button"
+              onClick={() => void copyInviteLink()}
+              className="group inline-flex items-center gap-1.5 rounded-xl border border-emerald-400/25 bg-emerald-950/60 px-3 py-2 text-sm font-medium text-emerald-100 transition hover:border-emerald-400/40 hover:bg-emerald-950/80"
+              title="Copy invite link"
+            >
+              <Link2 className="h-4 w-4 text-emerald-300/70 transition group-hover:text-emerald-200" />
+              {copiedLink ? "Link copied" : "Copy invite link"}
+              {copiedLink ? (
+                <Check className="h-4 w-4 text-emerald-400" />
+              ) : null}
             </button>
             <span
               className={`rounded-full border px-2.5 py-1 text-xs font-medium ${statusConfig.className}`}
@@ -163,7 +189,7 @@ export function GameRoomHeader({
           <SoundMuteToggle />
           {status === "WAITING" ? (
             <span className="text-xs text-emerald-200/55">
-              Share the code so friends can join
+              Share the code or invite link so friends can join
             </span>
           ) : null}
         </div>
