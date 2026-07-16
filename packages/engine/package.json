@@ -9,7 +9,9 @@
     "./buildings": "./src/buildings.ts",
     "./properties": "./src/properties.ts",
     "./game-end": "./src/game-end.ts",
-    "./go-race": "./src/go-race.ts"
+    "./go-race": "./src/go-race.ts",
+    "./coin-flights": "./src/coin-flights.ts",
+    "./game-history": "./src/game-history.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

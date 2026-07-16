@@ -1,8 +1,10 @@
 "use client";
 
 import { useAnimatedPlayerPositions } from "@/hooks/use-animated-player-positions";
+import { useCoinFlights } from "@/hooks/use-coin-flights";
 import { useGameEvents } from "@/hooks/use-game-events";
 import { useGameFullscreen } from "@/hooks/use-game-fullscreen";
+import { useGameHistory } from "@/hooks/use-game-history";
 import { useGameSocket } from "@/hooks/use-game-socket";
 import { useGameTabLeader } from "@/hooks/use-game-tab-leader";
 import { usePresentationFreeze } from "@/hooks/use-presentation-freeze";
@@ -20,15 +22,19 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { BoardTurnActions, BoardEndTurnBand } from "./board-turn-actions";
+import { CoinFlightOverlay } from "./coin-flight-overlay";
 import { DevLandingPicker } from "./dev-landing-picker";
 import { VaultRobberyToast } from "./vault-robbery-toast";
 import { GameActionsPanel } from "./game-actions-panel";
+import { GameFundsSidebar } from "./game-funds-sidebar";
 import { getPlayerColor } from "./game-board/board-layout";
 import { GameBoard } from "./game-board/game-board";
 import { PlayerPawn } from "./game-board/player-pawn";
 import { GameNotifications, useNotifications } from "./game-notifications";
 import { GameRoomHeader } from "./game-room-header";
 import { GoRaceOverlay, type GoRaceFinishResult } from "./go-race-overlay";
+import { PropertyInspectSheet } from "./property-inspect-sheet";
 
 interface GameRoomProps {
   routeParam: string;
@@ -194,6 +200,17 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
     useAnimatedPlayerPositions(gameState);
   const presentationState = usePresentationFreeze(gameState, isAnimating);
   const { activeEvent } = useGameEvents(gameState, userId, isAnimating);
+  const { flights, dismissFlight } = useCoinFlights(gameState, isAnimating);
+  const playerNamesForHooks = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const player of gameQuery.data?.players ?? []) {
+      map.set(player.userId, player.user.name);
+    }
+    return map;
+  }, [gameQuery.data?.players]);
+  const history = useGameHistory(gameState, playerNamesForHooks);
+  const [selectedSpaceId, setSelectedSpaceId] = useState<string | null>(null);
+  const sidebarRef = useRef<HTMLElement | null>(null);
   const [raceUiReady, setRaceUiReady] = useState(true);
 
   const [lastRaceResult, setLastRaceResult] =
@@ -555,7 +572,9 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
         className={
           isFullscreen
             ? "mx-auto flex min-h-0 w-full max-w-none flex-1 flex-col px-3 py-2 sm:px-4 sm:py-3"
-            : "mx-auto flex w-full max-w-384 flex-1 flex-col gap-6 px-4 py-6 sm:px-6 sm:py-8"
+            : game.status === "IN_PROGRESS"
+              ? "mx-auto flex h-[100dvh] w-full max-w-384 flex-col gap-3 overflow-hidden px-4 py-3 sm:px-6 sm:py-4"
+              : "mx-auto flex w-full max-w-384 flex-1 flex-col gap-6 px-4 py-6 sm:px-6 sm:py-8"
         }
       >
         {!isFullscreen ? (
@@ -665,63 +684,36 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
 
         {/* In Progress */}
         {game.status === "IN_PROGRESS" && state ? (
-          <div
-            className={
-              isFullscreen
-                ? "grid min-h-0 flex-1 grid-cols-1 gap-3 md:grid-cols-[minmax(0,17rem)_minmax(0,1fr)] md:gap-4"
-                : "flex flex-col gap-6 xl:grid xl:grid-cols-[minmax(0,18rem)_minmax(0,1fr)] xl:items-start xl:gap-8"
-            }
-          >
+          <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 md:grid-cols-[minmax(0,17rem)_minmax(0,1fr)] md:gap-4">
             <section
-              className={
-                isFullscreen
-                  ? "order-2 min-h-0 space-y-4 overflow-y-auto overscroll-contain pr-1 md:order-1"
-                  : "order-2 space-y-4 xl:sticky xl:top-6 xl:order-1"
-              }
+              ref={sidebarRef}
+              className="relative order-2 min-h-0 space-y-4 overflow-y-auto overscroll-contain pr-1 md:order-1"
             >
-              <div className="rounded-2xl border border-emerald-400/20 bg-emerald-950/50 p-5">
-                <h2 className="text-lg font-semibold text-white">Players</h2>
-                <ul className="mt-3 space-y-2">
-                  {(displayState ?? state).players.map((player) => {
-                    const name =
-                      playerNameById.get(player.playerId) ?? "Unknown";
-                    const isCurrent = player.playerId === currentTurnPlayerId;
-                    const color = getPlayerColor(player.seat);
-
-                    return (
-                      <li
-                        key={player.playerId}
-                        className={`rounded-lg px-3 py-2 transition-colors ${
-                          isCurrent ? "bg-emerald-800/60" : "bg-emerald-900/30"
-                        } ${player.bankrupt ? "opacity-50" : ""}`}
-                        style={{
-                          boxShadow: isCurrent
-                            ? `0 0 0 1px ${color}60, 0 0 12px ${color}30`
-                            : undefined,
-                        }}
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="flex min-w-0 items-center gap-2">
-                            <PlayerPawn color={color} label={name} size="md" />
-                            <span className="truncate text-sm font-medium text-emerald-50">
-                              {name}
-                              {isCurrent ? " · turn" : ""}
-                            </span>
-                          </div>
-                          <span className="shrink-0 text-xs font-medium text-emerald-200/80">
-                            ${player.cash}
-                          </span>
-                        </div>
-                        {player.bankrupt ? (
-                          <p className="mt-1 text-xs text-red-300/80">
-                            Bankrupt
-                          </p>
-                        ) : null}
-                      </li>
-                    );
-                  })}
-                </ul>
-              </div>
+              <GameFundsSidebar
+                state={displayState ?? state}
+                sessionUserId={userId}
+                playerNames={playerNameById}
+                playerSeats={playerSeatById}
+                currentTurnPlayerId={currentTurnPlayerId}
+                history={history}
+                isActionPending={
+                  isActionPending ||
+                  (isAnimating && state.phase !== "debt_decision")
+                }
+                canManageOwnProperties={
+                  (isMyTurn &&
+                    (state.phase === "turn_end" ||
+                      state.phase === "roll" ||
+                      state.phase === "debt_decision")) ||
+                  (state.phase === "debt_decision" &&
+                    state.pendingDebtQueue[0]?.debtorId === userId)
+                }
+                allowBuilding={
+                  isMyTurn &&
+                  (state.phase === "turn_end" || state.phase === "roll")
+                }
+                dispatchAction={dispatchAction}
+              />
 
               {panelState ? (
                 <GameActionsPanel
@@ -729,10 +721,13 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
                   sessionUserId={userId}
                   playerNames={playerNameById}
                   isMyTurn={isMyTurn}
-                  isActionPending={isActionPending || isAnimating}
-                  dispatchAction={dispatchAction}
-                />
-              ) : null}
+                isActionPending={
+                  isActionPending ||
+                  (isAnimating && state.phase !== "debt_decision")
+                }
+                dispatchAction={dispatchAction}
+              />
+            ) : null}
 
               <DevLandingPicker
                 state={state}
@@ -740,15 +735,15 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
                 isActionPending={isActionPending}
                 dispatchAction={dispatchAction}
               />
+
+              <CoinFlightOverlay
+                flights={flights}
+                containerRef={sidebarRef}
+                onFlightDone={dismissFlight}
+              />
             </section>
 
-            <section
-              className={
-                isFullscreen
-                  ? "relative order-1 flex min-h-0 items-center justify-center md:order-2"
-                  : "relative order-1 xl:order-2"
-              }
-            >
+            <section className="relative order-1 flex min-h-0 min-w-0 items-center justify-center md:order-2">
               {showFullscreenControls ? (
                 <button
                   type="button"
@@ -794,14 +789,53 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
                   }
                   sessionUserId={userId}
                   visualPositions={visualPositions}
-                  fillHeight={isFullscreen}
-                  className={
-                    isFullscreen
-                      ? "aspect-square h-full max-h-full w-auto max-w-full"
-                      : undefined
+                  fillHeight
+                  className="h-full w-full"
+                  canRollDice={
+                    isMyTurn &&
+                    state.phase === "roll" &&
+                    !(userId in state.jail) &&
+                    !isAnimating
+                  }
+                  onRollDice={() => void dispatchAction({ type: "roll_dice" })}
+                  rollDisabled={isActionPending || isAnimating}
+                  selectedSpaceId={selectedSpaceId}
+                  onSelectSpace={(spaceId) =>
+                    setSelectedSpaceId((current) =>
+                      current === spaceId ? null : spaceId,
+                    )
+                  }
+                  bandOverlay={
+                    isMyTurn &&
+                    !isAnimating &&
+                    state.phase === "turn_end" &&
+                    state.players.some((p) => p.playerId === userId) ? (
+                      <BoardEndTurnBand
+                        open
+                        isActionPending={isActionPending}
+                        dispatchAction={dispatchAction}
+                      />
+                    ) : null
+                  }
+                  centerOverlay={
+                    <BoardTurnActions
+                      state={state}
+                      sessionUserId={userId}
+                      playerNames={playerNameById}
+                      isMyTurn={isMyTurn}
+                      isActionPending={isActionPending}
+                      isAnimating={isAnimating}
+                      dispatchAction={dispatchAction}
+                    />
                   }
                 />
               </LayoutGroup>
+              <PropertyInspectSheet
+                spaceId={selectedSpaceId}
+                state={displayState ?? state}
+                playerNames={playerNameById}
+                onClose={() => setSelectedSpaceId(null)}
+              />
               {raceUiReady &&
               (state.phase === "go_race_betting" ||
                 state.phase === "go_race" ||

@@ -2,13 +2,28 @@
 
 import { DICE_REVEAL_MS } from "@/hooks/use-animated-player-positions";
 import { playDiceRollSound } from "@/lib/game-sounds";
-import { AnimatePresence, motion } from "framer-motion";
-import { useEffect, useRef, useState } from "react";
+import { motion } from "framer-motion";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 interface DiceDisplayProps {
   roll: [number, number] | null;
   rolling?: boolean;
+  /** When true, dice are the roll control for the local player. */
+  canRoll?: boolean;
+  onRoll?: () => void;
+  disabled?: boolean;
 }
+
+const DIE_SIZE = 48;
+const SUM_WIDTH = 44;
+const DICE_GAP = 10;
+/** Extra room so the pulse scale has breathing space inside the box. */
+const STAGE_PAD_X = 10;
+const STAGE_PAD_Y = 10;
+/** Fixed stage: padding + two dice + gaps + sum column. Transform pulse does not change layout. */
+const STAGE_WIDTH =
+  STAGE_PAD_X * 2 + DIE_SIZE * 2 + DICE_GAP * 2 + SUM_WIDTH;
+const STAGE_HEIGHT = STAGE_PAD_Y * 2 + DIE_SIZE;
 
 const DOT_POSITIONS: Record<number, [number, number][]> = {
   1: [[12, 12]],
@@ -44,7 +59,7 @@ const DOT_POSITIONS: Record<number, [number, number][]> = {
   ],
 };
 
-function DieFace({ value, size = 48 }: { value: number; size?: number }) {
+function DieFace({ value, size = DIE_SIZE }: { value: number; size?: number }) {
   const positions = DOT_POSITIONS[value] ?? DOT_POSITIONS[1]!;
 
   return (
@@ -101,11 +116,28 @@ function RollingDie() {
   );
 }
 
+function DieSlot({ children }: { children: ReactNode }) {
+  return (
+    <div
+      className="flex shrink-0 items-center justify-center"
+      style={{ width: DIE_SIZE, height: DIE_SIZE }}
+    >
+      {children}
+    </div>
+  );
+}
+
 function rollKey(roll: [number, number] | null): string | null {
   return roll ? `${roll[0]}-${roll[1]}` : null;
 }
 
-export function DiceDisplay({ roll, rolling = false }: DiceDisplayProps) {
+export function DiceDisplay({
+  roll,
+  rolling = false,
+  canRoll = false,
+  onRoll,
+  disabled = false,
+}: DiceDisplayProps) {
   const [displayRoll, setDisplayRoll] = useState<[number, number] | null>(roll);
   const [spinning, setSpinning] = useState(false);
 
@@ -197,65 +229,64 @@ export function DiceDisplay({ roll, rolling = false }: DiceDisplayProps) {
     revealWhenReady(roll);
   }, [roll?.[0], roll?.[1], roll]);
 
-  if (spinning || rolling) {
-    return (
-      <div className="flex items-center gap-2">
-        <RollingDie />
-        <RollingDie />
-      </div>
-    );
-  }
+  const isSpinning = spinning || rolling;
+  const interactive = canRoll && !isSpinning && !disabled;
+  const idleFaces: [number, number] = displayRoll ?? [1, 1];
 
-  if (!displayRoll) {
-    return (
-      <p
-        className="text-ink-soft/60 text-xs italic"
-        style={{ fontSize: "clamp(0.38rem, 0.9vw, 0.6rem)" }}
+  const stage = (
+    <motion.div
+      className="flex items-center justify-center"
+      style={{ width: STAGE_WIDTH, height: STAGE_HEIGHT, gap: DICE_GAP }}
+      animate={interactive ? { scale: [1, 1.08, 1] } : { scale: 1 }}
+      transition={
+        interactive
+          ? { duration: 1.1, repeat: Infinity, ease: "easeInOut" }
+          : { duration: 0.15 }
+      }
+    >
+      <DieSlot>
+        {isSpinning ? <RollingDie /> : <DieFace value={idleFaces[0]} />}
+      </DieSlot>
+      <DieSlot>
+        {isSpinning ? <RollingDie /> : <DieFace value={idleFaces[1]} />}
+      </DieSlot>
+      <div
+        className="font-display text-ink flex shrink-0 items-center justify-center font-black tabular-nums"
+        style={{
+          width: SUM_WIDTH,
+          height: STAGE_HEIGHT,
+          fontSize: "clamp(0.75rem, 2vw, 1.1rem)",
+        }}
+        aria-hidden={isSpinning || !displayRoll}
       >
-        No roll yet
-      </p>
+        {!isSpinning && displayRoll
+          ? `=${displayRoll[0] + displayRoll[1]}`
+          : null}
+      </div>
+    </motion.div>
+  );
+
+  if (interactive || canRoll) {
+    return (
+      <button
+        type="button"
+        onClick={interactive ? onRoll : undefined}
+        disabled={!interactive}
+        className="flex w-full items-center justify-center overflow-visible rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-gold disabled:cursor-default"
+        style={{ minHeight: STAGE_HEIGHT }}
+        aria-label="Roll dice"
+      >
+        {stage}
+      </button>
     );
   }
 
   return (
-    <div className="flex items-center gap-2">
-      <AnimatePresence mode="wait">
-        <motion.div
-          key={`d1-${displayRoll[0]}`}
-          initial={{ scale: 1.5, opacity: 0, y: -8 }}
-          animate={{ scale: 1, opacity: 1, y: 0 }}
-          transition={{ type: "spring", stiffness: 400, damping: 20 }}
-        >
-          <DieFace value={displayRoll[0]} />
-        </motion.div>
-      </AnimatePresence>
-
-      <AnimatePresence mode="wait">
-        <motion.div
-          key={`d2-${displayRoll[1]}`}
-          initial={{ scale: 1.5, opacity: 0, y: -8 }}
-          animate={{ scale: 1, opacity: 1, y: 0 }}
-          transition={{
-            type: "spring",
-            stiffness: 400,
-            damping: 20,
-            delay: 0.06,
-          }}
-        >
-          <DieFace value={displayRoll[1]} />
-        </motion.div>
-      </AnimatePresence>
-
-      <motion.span
-        key={displayRoll[0] + displayRoll[1]}
-        initial={{ opacity: 0, scale: 0.6 }}
-        animate={{ opacity: 1, scale: 1 }}
-        transition={{ delay: 0.15, type: "spring" }}
-        className="font-display text-ink font-black"
-        style={{ fontSize: "clamp(0.75rem, 2vw, 1.1rem)" }}
-      >
-        = {displayRoll[0] + displayRoll[1]}
-      </motion.span>
+    <div
+      className="flex w-full items-center justify-center overflow-visible"
+      style={{ minHeight: STAGE_HEIGHT }}
+    >
+      {stage}
     </div>
   );
 }

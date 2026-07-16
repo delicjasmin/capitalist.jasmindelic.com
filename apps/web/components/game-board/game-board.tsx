@@ -1,5 +1,8 @@
+"use client";
+
 import { BOARD_SPACES } from "@repo/shared";
 import type { GameState } from "@repo/types";
+import type { ReactNode } from "react";
 import { TurnEventDisplay } from "../turn-event-display";
 import { BoardTile } from "./board-tile";
 import { getPlayerColor, getSpaceGridPosition } from "./board-layout";
@@ -18,6 +21,18 @@ interface GameBoardProps {
   visualPositions: Map<string, number>;
   className?: string;
   fillHeight?: boolean;
+  canRollDice?: boolean;
+  onRollDice?: () => void;
+  rollDisabled?: boolean;
+  selectedSpaceId?: string | null;
+  onSelectSpace?: (spaceId: string) => void;
+  /** Full-center modals (buy / debt / card / jail / auction). */
+  centerOverlay?: ReactNode;
+  /**
+   * Overlay that covers only the turn-number + dice block
+   * (between wordmark and vault), without changing board spacing.
+   */
+  bandOverlay?: ReactNode;
 }
 
 function CapitalistWordmark() {
@@ -57,6 +72,13 @@ export function GameBoard({
   visualPositions,
   className,
   fillHeight = false,
+  canRollDice = false,
+  onRollDice,
+  rollDisabled = false,
+  selectedSpaceId = null,
+  onSelectSpace,
+  centerOverlay,
+  bandOverlay,
 }: GameBoardProps) {
   const ownerColors = new Map<string, string>();
 
@@ -65,16 +87,21 @@ export function GameBoard({
     ownerColors.set(spaceId, getPlayerColor(seat));
   }
 
-  const outerClassName = ["mx-auto w-full max-w-6xl", className]
+  const outerClassName = [
+    fillHeight
+      ? "relative h-full w-full min-h-0"
+      : "relative mx-auto w-full max-w-6xl",
+    className,
+  ]
     .filter(Boolean)
     .join(" ");
   const boardClassName = fillHeight
-    ? "border-ink bg-ink shadow-hard grid h-full w-full grid-cols-11 grid-rows-11 gap-px rounded-2xl border-4 p-1"
+    ? "border-ink bg-ink shadow-hard mx-auto grid aspect-square h-auto max-h-full w-full max-w-full grid-cols-11 grid-rows-11 gap-px rounded-2xl border-4 p-1"
     : "border-ink bg-ink shadow-hard grid aspect-square w-full grid-cols-11 grid-rows-11 gap-px rounded-2xl border-4 p-1";
 
   return (
     <div className={outerClassName}>
-      <div className={boardClassName} role="img" aria-label="Game board">
+      <div className={boardClassName} role="region" aria-label="Game board">
         {BOARD_SPACES.map((space) => {
           const { col, row, orientation } = getSpaceGridPosition(space.index);
           const occupants = state.players
@@ -91,6 +118,8 @@ export function GameBoard({
               seat: player.seat,
               name: playerNames.get(player.playerId) ?? "Player",
               color: getPlayerColor(player.seat),
+              isLocal: player.playerId === sessionUserId,
+              isTurn: player.playerId === currentTurnPlayerId,
             }));
 
           return (
@@ -113,14 +142,17 @@ export function GameBoard({
                   (o) => o.playerId === currentTurnPlayerId,
                 )}
                 pending={pendingSpaceId === space.id}
+                selected={selectedSpaceId === space.id}
                 vaultPot={state.vaultPot}
+                onSelect={
+                  onSelectSpace ? () => onSelectSpace(space.id) : undefined
+                }
               />
             </div>
           );
         })}
 
-        {/* Board center */}
-        <div className="bg-dot-grid border-ink bg-paper-dim col-start-2 col-end-11 row-start-2 row-end-11 flex flex-col items-center justify-center gap-3 rounded-xl border-2 p-3 text-center sm:gap-4 sm:p-4">
+        <div className="bg-dot-grid border-ink bg-paper-dim relative col-start-2 col-end-11 row-start-2 row-end-11 flex flex-col items-center justify-center gap-3 rounded-xl border-2 p-3 text-center sm:gap-4 sm:p-4">
           <div className="hidden w-full justify-center sm:flex">
             <TurnEventDisplay
               state={state}
@@ -132,26 +164,46 @@ export function GameBoard({
 
           <CapitalistWordmark />
 
-          <p
-            className="text-ink-soft font-medium"
-            style={{ fontSize: "clamp(0.4rem, 1vw, 0.6rem)" }}
-          >
-            Turn {state.turnNumber}
-            {currentTurnName ? ` · ${currentTurnName}` : ""}
-          </p>
-
-          {/* Dice area */}
-          <div className="border-ink shadow-hard-sm w-full max-w-[160px] rounded-xl border-2 bg-white px-3 py-2 sm:px-4 sm:py-3">
-            <p
-              className="text-ink-soft mb-1.5 font-semibold tracking-widest uppercase"
-              style={{ fontSize: "clamp(0.3rem, 0.75vw, 0.45rem)" }}
+          {/* Turn + dice — band overlay covers this block only */}
+          <div className="relative w-full max-w-[200px]">
+            <div
+              className={
+                bandOverlay ? "invisible pointer-events-none" : undefined
+              }
+              aria-hidden={bandOverlay ? true : undefined}
             >
-              Dice
-            </p>
-            <DiceDisplay roll={lastDiceRoll} rolling={diceRolling} />
+              <p
+                className="text-ink-soft mb-2 font-medium sm:mb-3"
+                style={{ fontSize: "clamp(0.4rem, 1vw, 0.6rem)" }}
+              >
+                Turn {state.turnNumber}
+                {currentTurnName ? ` · ${currentTurnName}` : ""}
+              </p>
+
+              <div className="border-ink shadow-hard-sm w-full rounded-xl border-2 bg-white px-4 py-3 sm:px-5 sm:py-3.5">
+                <p
+                  className="text-ink-soft mb-2 font-semibold tracking-widest uppercase"
+                  style={{ fontSize: "clamp(0.3rem, 0.75vw, 0.45rem)" }}
+                >
+                  Dice
+                </p>
+                <DiceDisplay
+                  roll={lastDiceRoll}
+                  rolling={diceRolling}
+                  canRoll={canRollDice}
+                  onRoll={onRollDice}
+                  disabled={rollDisabled}
+                />
+              </div>
+            </div>
+
+            {bandOverlay ? (
+              <div className="absolute inset-0 z-20 flex items-stretch justify-center">
+                {bandOverlay}
+              </div>
+            ) : null}
           </div>
 
-          {/* Vault jackpot — always visible */}
           <div className="border-ink bg-violet/15 shadow-hard-sm w-full max-w-[160px] rounded-xl border-2 px-3 py-2">
             <p
               className="text-violet font-semibold tracking-widest uppercase"
@@ -167,7 +219,6 @@ export function GameBoard({
             </p>
           </div>
 
-          {/* Player chips */}
           <div className="flex flex-wrap justify-center gap-1.5">
             {state.players.map((player) => {
               const name = playerNames.get(player.playerId) ?? "?";
@@ -181,7 +232,9 @@ export function GameBoard({
                     player.bankrupt ? "line-through opacity-30" : ""
                   }`}
                   style={{
-                    background: isCurrent ? "#ffffff" : "rgba(255,255,255,0.6)",
+                    background: isCurrent
+                      ? "#ffffff"
+                      : "rgba(255,255,255,0.6)",
                     borderColor: isCurrent ? color : "rgba(28,26,36,0.25)",
                     boxShadow: isCurrent ? `2px 2px 0 ${color}` : "none",
                   }}
@@ -206,6 +259,8 @@ export function GameBoard({
               );
             })}
           </div>
+
+          {centerOverlay}
         </div>
       </div>
     </div>

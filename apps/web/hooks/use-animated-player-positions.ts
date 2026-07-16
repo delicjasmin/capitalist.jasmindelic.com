@@ -215,6 +215,8 @@ export function useAnimatedPlayerPositions(
   const wasJailedRef = useRef<Record<string, boolean>>({});
   const timersByPlayerRef = useRef<Map<string, number[]>>(new Map());
   const generationByPlayerRef = useRef<Map<string, number>>(new Map());
+  /** Players currently counted in `animatingCount` (walk in progress). */
+  const animatingPlayersRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     return () => {
@@ -224,6 +226,7 @@ export function useAnimatedPlayerPositions(
         }
       }
       timersByPlayerRef.current.clear();
+      animatingPlayersRef.current.clear();
     };
   }, []);
 
@@ -285,6 +288,8 @@ export function useAnimatedPlayerPositions(
 
       const plan = planPlayerMove(from, to, newlyJailed, diceSum);
 
+      // Cancel any in-flight walk for this player. Clearing timers alone used to
+      // leak animatingCount (finish never ran), which blocked end-turn / debt UI.
       const existing = timersByPlayerRef.current.get(playerId) ?? [];
       for (const id of existing) {
         window.clearTimeout(id);
@@ -297,14 +302,26 @@ export function useAnimatedPlayerPositions(
       const isAlive = () =>
         generationByPlayerRef.current.get(playerId) === generation;
 
+      const releaseAnimating = () => {
+        if (!animatingPlayersRef.current.has(playerId)) {
+          return;
+        }
+        animatingPlayersRef.current.delete(playerId);
+        setAnimatingCount((count) => Math.max(0, count - 1));
+      };
+
       if (plan.walkPath.length === 0) {
+        releaseAnimating();
         nextVisualPatches[playerId] =
           plan.afterHold?.type === "snap" ? plan.afterHold.to : to;
         continue;
       }
 
       nextVisualPatches[playerId] = from;
-      setAnimatingCount((count) => count + 1);
+      if (!animatingPlayersRef.current.has(playerId)) {
+        animatingPlayersRef.current.add(playerId);
+        setAnimatingCount((count) => count + 1);
+      }
 
       const timers: number[] = [];
       let finished = false;
@@ -313,7 +330,7 @@ export function useAnimatedPlayerPositions(
           return;
         }
         finished = true;
-        setAnimatingCount((count) => Math.max(0, count - 1));
+        releaseAnimating();
       };
 
       const runWalk = (

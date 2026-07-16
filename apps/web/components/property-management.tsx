@@ -719,7 +719,8 @@ export function PropertyManagementPanel({
   isActionPending,
   allowBuilding,
   dispatchAction,
-}: PropertyManagementPanelProps) {
+  embedded = false,
+}: PropertyManagementPanelProps & { embedded?: boolean }) {
   const ownedSpaceIds = Object.entries(state.ownership)
     .filter(([, ownerId]) => ownerId === sessionUserId)
     .map(([spaceId]) => spaceId)
@@ -730,6 +731,11 @@ export function PropertyManagementPanel({
     );
 
   if (ownedSpaceIds.length === 0) {
+    if (embedded) {
+      return (
+        <p className="text-xs text-emerald-200/40">No properties yet.</p>
+      );
+    }
     return (
       <div className="rounded-2xl border border-emerald-400/20 bg-emerald-950/50 p-5">
         <h3 className="text-sm font-semibold text-white">Properties</h3>
@@ -752,19 +758,15 @@ export function PropertyManagementPanel({
     byGroup.set(space.group, [...existing, spaceId]);
   }
 
-  return (
-    <div className="rounded-2xl border border-emerald-400/20 bg-emerald-950/50 p-5">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 className="text-sm font-semibold text-white">Properties</h3>
-        <p className="text-xs text-emerald-200/60">
-          Houses: {state.houseSupply} left · Hotels: {state.hotelSupply} left
+  const body = (
+    <>
+      {!embedded ? (
+        <p className="mt-1 text-xs text-emerald-200/50">
+          Building adds one level to every property in a color set at once.
         </p>
-      </div>
-      <p className="mt-1 text-xs text-emerald-200/50">
-        Building adds one level to every property in a color set at once.
-      </p>
+      ) : null}
 
-      <div className="mt-4 space-y-2">
+      <div className={embedded ? "space-y-2" : "mt-4 space-y-2"}>
         {COLOR_GROUP_ORDER.map((group) => {
           const spaceIds = byGroup.get(group);
           if (!spaceIds?.length) {
@@ -809,6 +811,17 @@ export function PropertyManagementPanel({
           />
         ) : null}
       </div>
+    </>
+  );
+
+  if (embedded) {
+    return body;
+  }
+
+  return (
+    <div className="rounded-2xl border border-emerald-400/20 bg-emerald-950/50 p-5">
+      <h3 className="text-sm font-semibold text-white">Properties</h3>
+      {body}
     </div>
   );
 }

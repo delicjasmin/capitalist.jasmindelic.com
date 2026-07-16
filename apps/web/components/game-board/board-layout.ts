@@ -121,3 +121,22 @@ export function getBannerIconRotation(orientation: TileOrientation): number {
       return 0;
   }
 }
+
+/** Rotate inspect chevron so it points toward the board center.
+ * Assumes a left-pointing “‹” glyph at 0°.
+ * Bottom (GO→Audit): up · Left (Audit→Vault): right · Top: down · Right: left
+ */
+export function getInspectChevronRotation(orientation: TileOrientation): number {
+  switch (orientation) {
+    case "bottom":
+      return 90;
+    case "left":
+      return 180;
+    case "top":
+      return -90;
+    case "right":
+      return 0;
+    default:
+      return 0;
+  }
+}

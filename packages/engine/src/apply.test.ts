@@ -8,6 +8,12 @@ import {
 } from "@repo/shared";
 import type { GameState } from "@repo/types";
 import { applyAction, createInitialState } from "./apply";
+import { planCoinFlights } from "./coin-flights";
+import {
+  appendHistory,
+  historyEntriesFromDiff,
+  type HistorySnapshot,
+} from "./game-history";
 import { normalizeGameState } from "./game-end";
 import { getAuctionOrder } from "./auction";
 import { resolveStaleGoRace, pickRaceWinner } from "./go-race";
@@ -1028,5 +1034,273 @@ describe("applyAction", () => {
     expect(land.state.players[0]?.position).toBe(0);
     expect(land.state.phase).toBe("go_race_betting");
     expect(land.state.goRace?.landingPlayerId).toBe("p1");
+  });
+});
+
+describe("planCoinFlights", () => {
+  it("plans a single player-to-player rent payment", () => {
+    const flights = planCoinFlights(
+      { a: 1500, b: 1500 },
+      { a: 1450, b: 1550 },
+      0,
+      0,
+    );
+
+    expect(flights).toHaveLength(1);
+    expect(flights[0]).toMatchObject({
+      from: { kind: "player", playerId: "a" },
+      to: { kind: "player", playerId: "b" },
+      amount: 50,
+      delayMs: 0,
+    });
+  });
+
+  it("staggers simultaneous payers to one receiver", () => {
+    const flights = planCoinFlights(
+      { a: 1000, b: 1000, c: 1000, d: 1000 },
+      { a: 950, b: 950, c: 950, d: 1150 },
+      0,
+      0,
+      { staggerMs: 180 },
+    );
+
+    expect(flights).toHaveLength(3);
+    expect(
+      flights.every((f) => f.to.kind === "player" && f.to.playerId === "d"),
+    ).toBe(true);
+    expect(flights.map((f) => f.delayMs)).toEqual([0, 180, 360]);
+    expect(new Set(flights.map((f) => f.arcOffset)).size).toBeGreaterThan(1);
+  });
+
+  it("routes buy/tax to the bank", () => {
+    const flights = planCoinFlights({ a: 1500 }, { a: 1400 }, 0, 0);
+    expect(flights).toHaveLength(1);
+    expect(flights[0]).toMatchObject({
+      from: { kind: "player", playerId: "a" },
+      to: { kind: "bank" },
+      amount: 100,
+    });
+  });
+
+  it("routes bank collect to the player", () => {
+    const flights = planCoinFlights({ a: 1400 }, { a: 1500 }, 200, 100);
+    expect(flights).toHaveLength(1);
+    expect(flights[0]).toMatchObject({
+      from: { kind: "bank" },
+      to: { kind: "player", playerId: "a" },
+      amount: 100,
+    });
+  });
+
+  it("routes player payment into the vault", () => {
+    const flights = planCoinFlights({ a: 1500 }, { a: 1400 }, 50, 150);
+    expect(flights).toHaveLength(1);
+    expect(flights[0]).toMatchObject({
+      from: { kind: "player", playerId: "a" },
+      to: { kind: "bank" },
+      amount: 100,
+    });
+  });
+});
+
+describe("historyEntriesFromDiff", () => {
+  const names = new Map([
+    ["a", "Alice"],
+    ["b", "Bob"],
+  ]);
+
+  function baseSnapshot(
+    overrides: Partial<HistorySnapshot> = {},
+  ): HistorySnapshot {
+    return {
+      phase: "roll",
+      ownership: {},
+      cash: { a: 1500, b: 1500 },
+      vaultPot: 0,
+      pendingCardId: null,
+      auctionActive: false,
+      auctionSpaceId: null,
+      turnNumber: 1,
+      currentTurnPlayerId: "a",
+      buildingsTotal: 0,
+      ...overrides,
+    };
+  }
+
+  function minimalState(
+    overrides: Partial<GameState> & {
+      players: GameState["players"];
+    },
+  ): GameState {
+    return {
+      ownership: {},
+      buildings: {},
+      mortgaged: {},
+      houseSupply: 32,
+      hotelSupply: 12,
+      auditCards: {},
+      auditCardInventory: {},
+      jail: {},
+      wildcardDeck: [],
+      bailoutFundDeck: [],
+      pendingCard: null,
+      pendingTrade: null,
+      pendingDebtQueue: [],
+      resumePhase: null,
+      auction: null,
+      vaultPot: 0,
+      goRace: null,
+      eventSeq: 0,
+      lastEvent: null,
+      consecutiveDoubles: 0,
+      turnNumber: 1,
+      currentTurnIndex: 0,
+      phase: "roll",
+      pendingSpaceId: null,
+      lastDiceRoll: null,
+      winnerId: null,
+      ...overrides,
+    } as GameState;
+  }
+
+  it("records a property purchase", () => {
+    const prev = baseSnapshot();
+    const next = minimalState({
+      players: [
+        {
+          playerId: "a",
+          seat: 0,
+          cash: 1440,
+          position: 1,
+          bankrupt: false,
+        },
+        {
+          playerId: "b",
+          seat: 1,
+          cash: 1500,
+          position: 0,
+          bankrupt: false,
+        },
+      ],
+      ownership: { "scrap-yard": "a" },
+      phase: "turn_end",
+    });
+
+    const entries = historyEntriesFromDiff(prev, next, names, 1);
+    expect(entries.some((e) => e.text.includes("Alice bought"))).toBe(true);
+  });
+
+  it("records rent between players", () => {
+    const prev = baseSnapshot({
+      ownership: { "scrap-yard": "b" },
+    });
+    const next = minimalState({
+      players: [
+        {
+          playerId: "a",
+          seat: 0,
+          cash: 1498,
+          position: 1,
+          bankrupt: false,
+        },
+        {
+          playerId: "b",
+          seat: 1,
+          cash: 1502,
+          position: 0,
+          bankrupt: false,
+        },
+      ],
+      ownership: { "scrap-yard": "b" },
+    });
+
+    const entries = historyEntriesFromDiff(prev, next, names, 2);
+    expect(entries.some((e) => e.text === "Alice paid $2 to Bob")).toBe(true);
+  });
+
+  it("records card draw", () => {
+    const prev = baseSnapshot();
+    const next = minimalState({
+      players: [
+        {
+          playerId: "a",
+          seat: 0,
+          cash: 1500,
+          position: 7,
+          bankrupt: false,
+        },
+        {
+          playerId: "b",
+          seat: 1,
+          cash: 1500,
+          position: 0,
+          bankrupt: false,
+        },
+      ],
+      phase: "card_decision",
+      pendingCard: {
+        deck: "wildcard",
+        cardId: "w1",
+        text: "Collect $50",
+        playerId: "a",
+      },
+    });
+
+    const entries = historyEntriesFromDiff(prev, next, names, 3);
+    expect(
+      entries.some((e) => e.text.includes("Alice drew a Wildcard")),
+    ).toBe(true);
+  });
+
+  it("records auction win", () => {
+    const prev = baseSnapshot({
+      auctionActive: true,
+      auctionSpaceId: "scrap-yard",
+      cash: { a: 1500, b: 1400 },
+    });
+    const next = minimalState({
+      players: [
+        {
+          playerId: "a",
+          seat: 0,
+          cash: 1500,
+          position: 1,
+          bankrupt: false,
+        },
+        {
+          playerId: "b",
+          seat: 1,
+          cash: 1400,
+          position: 0,
+          bankrupt: false,
+        },
+      ],
+      ownership: { "scrap-yard": "b" },
+      phase: "turn_end",
+    });
+
+    const entries = historyEntriesFromDiff(prev, next, names, 4);
+    expect(
+      entries.some(
+        (e) => e.text.includes("Bob won") && e.text.includes("auction"),
+      ),
+    ).toBe(true);
+  });
+});
+
+describe("appendHistory", () => {
+  it("caps at max entries", () => {
+    const existing = Array.from({ length: 48 }, (_, i) => ({
+      id: `e${i}`,
+      text: `t${i}`,
+      at: i,
+    }));
+    const next = appendHistory(existing, [
+      { id: "n1", text: "a", at: 100 },
+      { id: "n2", text: "b", at: 101 },
+      { id: "n3", text: "c", at: 102 },
+    ]);
+    expect(next).toHaveLength(50);
+    expect(next.at(-1)?.id).toBe("n3");
   });
 });

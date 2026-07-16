@@ -15,6 +15,7 @@ import {
 } from "./board-icons";
 import {
   getBannerIconRotation,
+  getInspectChevronRotation,
   getTileContentLayout,
   GROUP_COLORS,
   isHorizontalTile,
@@ -27,6 +28,8 @@ interface Occupant {
   seat: number;
   name: string;
   color: string;
+  isLocal?: boolean;
+  isTurn?: boolean;
 }
 
 interface BoardTileProps {
@@ -38,7 +41,9 @@ interface BoardTileProps {
   occupants: Occupant[];
   highlighted: boolean;
   pending: boolean;
+  selected?: boolean;
   vaultPot?: number;
+  onSelect?: () => void;
 }
 
 function getBuildingsContainerClass(orientation: TileOrientation): string {
@@ -54,12 +59,14 @@ function ColorBanner({
   edge,
   icon,
   buildings,
+  showInspectHint,
 }: {
   color: string;
   orientation: TileOrientation;
   edge: "inner" | "outer";
   icon?: ReactNode;
   buildings?: ReactNode;
+  showInspectHint?: boolean;
 }) {
   const isHorizontal = isHorizontalTile(orientation);
   const hasBuildings = Boolean(buildings);
@@ -98,7 +105,7 @@ function ColorBanner({
 
   return (
     <div
-      className={`flex overflow-hidden ${alignClass} ${sizeClass} ${borderClass}`}
+      className={`group/banner relative flex overflow-hidden ${alignClass} ${sizeClass} ${borderClass}`}
       style={{
         backgroundColor: color,
         backgroundImage:
@@ -117,6 +124,21 @@ function ColorBanner({
         >
           {icon}
         </div>
+      ) : null}
+      {showInspectHint && edge === "inner" ? (
+        <span
+          className="pointer-events-none absolute inset-0 flex items-center justify-center opacity-0 transition-opacity group-hover/tile:opacity-100 group-focus-within/tile:opacity-100"
+          aria-hidden
+        >
+          <span
+            className="flex h-3.5 w-3.5 items-center justify-center rounded-full bg-ink/55 text-[0.55rem] font-black text-white shadow-sm"
+            style={{
+              transform: `rotate(${getInspectChevronRotation(orientation)}deg)`,
+            }}
+          >
+            ‹
+          </span>
+        </span>
       ) : null}
     </div>
   );
@@ -361,11 +383,18 @@ function PawnStack({
             layoutId={`pawn-${occupant.playerId}`}
             transition={{ type: "tween", duration: 0.22, ease: "easeInOut" }}
             style={{
-              marginLeft: index > 0 ? -4 : 0,
+              marginLeft: index > 0 ? -3 : 0,
+              marginBottom: index % 2 === 1 ? 2 : 0,
               zIndex: index + 1,
             }}
           >
-            <PlayerPawn color={occupant.color} label={occupant.name} size="md" />
+            <PlayerPawn
+              color={occupant.color}
+              label={occupant.name}
+              size="md"
+              isLocal={occupant.isLocal}
+              isTurn={occupant.isTurn}
+            />
           </motion.div>
         ))}
       </div>
@@ -379,6 +408,7 @@ function TileBody({
   groupColor,
   ownerColor,
   buildingLevel,
+  showInspectHint,
   children,
 }: {
   space: SpaceDefinition;
@@ -386,6 +416,7 @@ function TileBody({
   groupColor: string | null;
   ownerColor: string | null;
   buildingLevel: number;
+  showInspectHint?: boolean;
   children: ReactNode;
 }) {
   const bannerIcon = hasBannerIcon(space) ? (
@@ -403,6 +434,7 @@ function TileBody({
       orientation={orientation}
       edge="inner"
       icon={bannerIcon}
+      showInspectHint={showInspectHint}
     />
   ) : null;
   const ownerStrip = ownerColor ? (
@@ -535,15 +567,19 @@ export function BoardTile({
   occupants,
   highlighted,
   pending,
+  selected = false,
   vaultPot = 0,
+  onSelect,
 }: BoardTileProps) {
   const isCorner = orientation === "corner";
 
-  const ringClasses = highlighted
-    ? "ring-4 ring-gold ring-offset-1 ring-offset-paper"
-    : pending
-      ? "ring-4 ring-violet ring-offset-1 ring-offset-paper animate-pulse"
-      : "";
+  const ringClasses = selected
+    ? "ring-4 ring-sky-400 ring-offset-1 ring-offset-paper"
+    : highlighted
+      ? "ring-4 ring-gold ring-offset-1 ring-offset-paper"
+      : pending
+        ? "ring-4 ring-violet ring-offset-1 ring-offset-paper animate-pulse"
+        : "";
 
   if (isCorner) {
     const cornerContent = () => {
@@ -565,33 +601,51 @@ export function BoardTile({
       }
     };
 
+    const cornerInner = (
+      <>
+        {cornerContent()}
+        {occupants.length > 0 ? (
+          <PawnStack occupants={occupants} orientation="corner" />
+        ) : null}
+      </>
+    );
+
+    if (onSelect) {
+      return (
+        <button
+          type="button"
+          onClick={onSelect}
+          className={`group/tile relative h-full w-full overflow-hidden border-2 border-ink shadow-hard-sm transition ${ringClasses}`}
+          title={space.name}
+          aria-label={`View ${space.name}`}
+        >
+          {cornerInner}
+        </button>
+      );
+    }
+
     return (
       <div
         className={`relative h-full w-full overflow-hidden border-2 border-ink shadow-hard-sm transition ${ringClasses}`}
         title={space.name}
       >
-        {cornerContent()}
-        {occupants.length > 0 ? (
-          <PawnStack occupants={occupants} orientation="corner" />
-        ) : null}
+        {cornerInner}
       </div>
     );
   }
 
   const groupColor = stripColor(space);
+  const inspectable = Boolean(onSelect);
 
-  return (
-    <div
-      className={`relative h-full w-full overflow-hidden border-2 border-ink transition ${mortgaged ? "opacity-60 grayscale-25" : ""} ${ringClasses}`}
-      style={{ backgroundColor: "#FFFCF3" }}
-      title={space.name}
-    >
+  const body = (
+    <>
       <TileBody
         space={space}
         orientation={orientation}
         groupColor={groupColor}
         ownerColor={ownerColor}
         buildingLevel={buildingLevel}
+        showInspectHint={inspectable && !!groupColor}
       >
         <TileContent
           space={space}
@@ -603,6 +657,31 @@ export function BoardTile({
       {occupants.length > 0 ? (
         <PawnStack occupants={occupants} orientation={orientation} />
       ) : null}
+    </>
+  );
+
+  if (onSelect) {
+    return (
+      <button
+        type="button"
+        onClick={onSelect}
+        className={`group/tile relative h-full w-full overflow-hidden border-2 border-ink text-left transition ${mortgaged ? "opacity-60 grayscale-25" : ""} ${ringClasses}`}
+        style={{ backgroundColor: "#FFFCF3" }}
+        title={space.name}
+        aria-label={`View ${space.name}`}
+      >
+        {body}
+      </button>
+    );
+  }
+
+  return (
+    <div
+      className={`relative h-full w-full overflow-hidden border-2 border-ink transition ${mortgaged ? "opacity-60 grayscale-25" : ""} ${ringClasses}`}
+      style={{ backgroundColor: "#FFFCF3" }}
+      title={space.name}
+    >
+      {body}
     </div>
   );
 }
