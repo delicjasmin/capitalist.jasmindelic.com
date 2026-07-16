@@ -76,8 +76,7 @@ export function playGameEventSound(
 let diceRollIndex = 0;
 
 export function playDiceRollSound(): void {
-  diceRollIndex = (diceRollIndex % 5) + 1;
-  playGameSound(`/sounds/dice-roll${diceRollIndex}.mp3`);
+  playGameSound("/sounds/dice-roll.mp3");
 }
 
 export function playMoveSound(): void {
@@ -106,4 +105,68 @@ export function playWinSound(): void {
 
 export function playLoseSound(): void {
   playGameSound("/sounds/lose.mp3");
+}
+
+export function playAuctionSound(): void {
+  playGameSound("/sounds/auction.mp3");
+}
+
+export function playBidTurnSound(): void {
+  playGameSound("/sounds/bid-turn.mp3");
+}
+
+export function playBuyOfferSound(): void {
+  playGameSound("/sounds/buy-offer.mp3");
+}
+
+export function playCardDrawSound(): void {
+  playGameSound("/sounds/card-draw.mp3");
+}
+
+export function playConstructionSound(): void {
+  playGameSound("/sounds/construction.mp3");
+}
+
+export function playDeconstructionSound(): void {
+  playGameSound("/sounds/deconstruction.mp3");
+}
+
+export function playGavelSound(): void {
+  playGameSound("/sounds/gavel.mp3");
+}
+
+export function playHotelSound(): void {
+  playGameSound("/sounds/hotel.mp3");
+}
+
+export function playJailSound(): void {
+  playGameSound("/sounds/jail.mp3");
+}
+
+export function playMortgagedSound(): void {
+  playGameSound("/sounds/mortgaged.mp3");
+}
+
+export function playOwnedSound(): void {
+  playGameSound("/sounds/owned.mp3");
+}
+
+export function playPaymentMadeSound(): void {
+  playGameSound("/sounds/payment-made.mp3");
+}
+
+export function playPaymentReceivedSound(): void {
+  playGameSound("/sounds/payment-received.mp3");
+}
+
+export function playTaxSound(): void {
+  playGameSound("/sounds/tax.mp3");
+}
+
+export function playTurnSound(): void {
+  playGameSound("/sounds/turn.mp3");
+}
+
+export function playTurnReminderSound(): void {
+  playGameSound("/sounds/turn-reminder.mp3");
 }

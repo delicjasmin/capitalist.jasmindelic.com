@@ -104,6 +104,10 @@ export default function TermsPage() {
             Game rules
           </Link>
           <span className="mx-2">·</span>
+          <Link href="/attributions" className="hover:text-emerald-200">
+            Attributions
+          </Link>
+          <span className="mx-2">·</span>
           <Link href="/" className="hover:text-emerald-200">
             Home
           </Link>

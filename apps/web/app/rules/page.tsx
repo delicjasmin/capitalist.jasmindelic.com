@@ -141,6 +141,10 @@ export default function RulesPage() {
             Terms of use
           </Link>
           <span className="mx-2">·</span>
+          <Link href="/attributions" className="hover:text-emerald-200">
+            Attributions
+          </Link>
+          <span className="mx-2">·</span>
           Not affiliated with Hasbro or any trademarked property-trading board
           game.
         </footer>

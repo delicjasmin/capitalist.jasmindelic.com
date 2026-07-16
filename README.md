@@ -99,3 +99,4 @@ During your turn you may offer trades: cash, streets (no buildings), and Audit r
 
 - [Terms of use](/terms)
 - [Rules](/rules)
+- [Attributions](/attributions) — third-party sound credits (also in [`ATTRIBUTIONS.md`](./ATTRIBUTIONS.md))

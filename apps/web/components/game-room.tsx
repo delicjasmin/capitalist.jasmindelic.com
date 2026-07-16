@@ -1,9 +1,11 @@
 "use client";
 
+import { useAnimatedPlayerPositions } from "@/hooks/use-animated-player-positions";
 import { useGameEvents } from "@/hooks/use-game-events";
 import { useGameFullscreen } from "@/hooks/use-game-fullscreen";
 import { useGameSocket } from "@/hooks/use-game-socket";
 import { useGameTabLeader } from "@/hooks/use-game-tab-leader";
+import { usePresentationFreeze } from "@/hooks/use-presentation-freeze";
 import { useTRPC } from "@/trpc/client";
 import type { GameAction, TurnPhase } from "@repo/types";
 import {
@@ -188,7 +190,11 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
 
   const gameStatus = gameQuery.data?.status;
   const gameState = gameQuery.data?.state ?? null;
-  const { activeEvent } = useGameEvents(gameState, userId);
+  const { positions: visualPositions, isAnimating } =
+    useAnimatedPlayerPositions(gameState);
+  const presentationState = usePresentationFreeze(gameState, isAnimating);
+  const { activeEvent } = useGameEvents(gameState, userId, isAnimating);
+  const [raceUiReady, setRaceUiReady] = useState(true);
 
   const [lastRaceResult, setLastRaceResult] =
     useState<GoRaceFinishResult | null>(null);
@@ -219,6 +225,26 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
       lastFinishedEventSeqRef.current = 0;
     }
   }, [gameState?.goRace?.bettingDeadlineMs, gameState?.phase]);
+
+  // Hold race / vault landing UI until the pawn finishes walking onto the space.
+  useEffect(() => {
+    const racePhase =
+      gameState?.phase === "go_race_betting" ||
+      gameState?.phase === "go_race" ||
+      !!lastRaceResult;
+
+    if (!racePhase) {
+      setRaceUiReady(true);
+      return;
+    }
+
+    if (isAnimating) {
+      setRaceUiReady(false);
+      return;
+    }
+
+    setRaceUiReady(true);
+  }, [gameState?.phase, isAnimating, lastRaceResult]);
 
   useEffect(() => {
     if (
@@ -349,20 +375,70 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
     }),
   );
 
+  const [diceRolling, setDiceRolling] = useState(false);
+  const diceRollBaselineRef = useRef<[number, number] | null>(null);
+
   const dispatchAction = useCallback(
     async (action: GameAction) => {
-      if (roomJoined) {
-        try {
-          await emitAction(action);
-        } catch (err) {
-          showError(err instanceof Error ? err.message : "Action failed");
-        }
-        return;
+      const isDiceRoll = action.type === "roll_dice";
+      if (isDiceRoll) {
+        diceRollBaselineRef.current = gameState?.lastDiceRoll
+          ? [...gameState.lastDiceRoll]
+          : null;
+        setDiceRolling(true);
       }
-      performAction.mutate({ gameId: resolvedGameId!, action });
+
+      try {
+        if (roomJoined) {
+          await emitAction(action);
+        } else {
+          performAction.mutate(
+            { gameId: resolvedGameId!, action },
+            {
+              onError: () => {
+                if (isDiceRoll) {
+                  setDiceRolling(false);
+                }
+              },
+            },
+          );
+        }
+      } catch (err) {
+        if (isDiceRoll) {
+          setDiceRolling(false);
+        }
+        showError(err instanceof Error ? err.message : "Action failed");
+      }
     },
-    [resolvedGameId, roomJoined, emitAction, performAction, showError],
+    [
+      resolvedGameId,
+      roomJoined,
+      emitAction,
+      performAction,
+      showError,
+      gameState?.lastDiceRoll,
+    ],
   );
+
+  // Stop local "rolling" UI once a new dice result arrives or the roll phase ends.
+  useEffect(() => {
+    if (!diceRolling || !gameState) {
+      return;
+    }
+
+    const current = gameState.lastDiceRoll;
+    const baseline = diceRollBaselineRef.current;
+    const rollChanged =
+      !!current &&
+      (!baseline || current[0] !== baseline[0] || current[1] !== baseline[1]);
+
+    if (
+      rollChanged ||
+      (gameState.phase !== "roll" && gameState.phase !== "jail_decision")
+    ) {
+      setDiceRolling(false);
+    }
+  }, [diceRolling, gameState]);
 
   const isActionPending = roomJoined
     ? actionPending
@@ -441,6 +517,11 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
     allReady;
 
   const state = game.state;
+  const displayState = presentationState ?? state;
+  const panelState =
+    state && isAnimating && state.pendingCard
+      ? { ...state, pendingCard: null }
+      : state;
   const currentTurnPlayerId = state
     ? state.players[state.currentTurnIndex]?.playerId
     : null;
@@ -601,7 +682,7 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
               <div className="rounded-2xl border border-emerald-400/20 bg-emerald-950/50 p-5">
                 <h2 className="text-lg font-semibold text-white">Players</h2>
                 <ul className="mt-3 space-y-2">
-                  {state.players.map((player) => {
+                  {(displayState ?? state).players.map((player) => {
                     const name =
                       playerNameById.get(player.playerId) ?? "Unknown";
                     const isCurrent = player.playerId === currentTurnPlayerId;
@@ -642,14 +723,16 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
                 </ul>
               </div>
 
-              <GameActionsPanel
-                state={state}
-                sessionUserId={userId}
-                playerNames={playerNameById}
-                isMyTurn={isMyTurn}
-                isActionPending={isActionPending}
-                dispatchAction={dispatchAction}
-              />
+              {panelState ? (
+                <GameActionsPanel
+                  state={panelState}
+                  sessionUserId={userId}
+                  playerNames={playerNameById}
+                  isMyTurn={isMyTurn}
+                  isActionPending={isActionPending || isAnimating}
+                  dispatchAction={dispatchAction}
+                />
+              ) : null}
 
               <DevLandingPicker
                 state={state}
@@ -695,19 +778,22 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
               ) : null}
               <LayoutGroup>
                 <GameBoard
-                  state={state}
+                  state={displayState ?? state}
                   playerNames={playerNameById}
                   playerSeats={playerSeatById}
                   currentTurnPlayerId={currentTurnPlayerId}
-                  pendingSpaceId={state.pendingSpaceId}
+                  pendingSpaceId={
+                    isAnimating ? null : state.pendingSpaceId
+                  }
                   lastDiceRoll={state.lastDiceRoll}
-                  diceRolling={isActionPending && state.phase === "roll"}
+                  diceRolling={diceRolling}
                   currentTurnName={
                     currentTurnPlayerId
                       ? playerNameById.get(currentTurnPlayerId)
                       : null
                   }
                   sessionUserId={userId}
+                  visualPositions={visualPositions}
                   fillHeight={isFullscreen}
                   className={
                     isFullscreen
@@ -716,9 +802,10 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
                   }
                 />
               </LayoutGroup>
-              {state.phase === "go_race_betting" ||
-              state.phase === "go_race" ||
-              lastRaceResult ? (
+              {raceUiReady &&
+              (state.phase === "go_race_betting" ||
+                state.phase === "go_race" ||
+                lastRaceResult) ? (
                 <GoRaceOverlay
                   state={state}
                   sessionUserId={userId}

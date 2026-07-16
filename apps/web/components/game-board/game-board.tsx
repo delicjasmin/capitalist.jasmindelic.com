@@ -15,6 +15,7 @@ interface GameBoardProps {
   diceRolling?: boolean;
   currentTurnName?: string | null;
   sessionUserId?: string;
+  visualPositions: Map<string, number>;
   className?: string;
   fillHeight?: boolean;
 }
@@ -53,6 +54,7 @@ export function GameBoard({
   diceRolling,
   currentTurnName,
   sessionUserId,
+  visualPositions,
   className,
   fillHeight = false,
 }: GameBoardProps) {
@@ -63,10 +65,7 @@ export function GameBoard({
     ownerColors.set(spaceId, getPlayerColor(seat));
   }
 
-  const outerClassName = [
-    "mx-auto w-full max-w-6xl",
-    className,
-  ]
+  const outerClassName = ["mx-auto w-full max-w-6xl", className]
     .filter(Boolean)
     .join(" ");
   const boardClassName = fillHeight
@@ -75,17 +74,18 @@ export function GameBoard({
 
   return (
     <div className={outerClassName}>
-      <div
-        className={boardClassName}
-        role="img"
-        aria-label="Game board"
-      >
+      <div className={boardClassName} role="img" aria-label="Game board">
         {BOARD_SPACES.map((space) => {
           const { col, row, orientation } = getSpaceGridPosition(space.index);
           const occupants = state.players
-            .filter(
-              (player) => player.position === space.index && !player.bankrupt,
-            )
+            .filter((player) => {
+              if (player.bankrupt) {
+                return false;
+              }
+              const visual =
+                visualPositions.get(player.playerId) ?? player.position;
+              return visual === space.index;
+            })
             .map((player) => ({
               playerId: player.playerId,
               seat: player.seat,

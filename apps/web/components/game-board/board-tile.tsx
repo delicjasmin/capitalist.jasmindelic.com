@@ -359,7 +359,7 @@ function PawnStack({
           <motion.div
             key={occupant.playerId}
             layoutId={`pawn-${occupant.playerId}`}
-            transition={{ type: "spring", stiffness: 260, damping: 24 }}
+            transition={{ type: "tween", duration: 0.22, ease: "easeInOut" }}
             style={{
               marginLeft: index > 0 ? -4 : 0,
               zIndex: index + 1,

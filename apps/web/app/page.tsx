@@ -48,6 +48,10 @@ export default function Home() {
           <Link href="/terms" className="hover:text-emerald-200">
             Terms
           </Link>
+          <span className="mx-2">·</span>
+          <Link href="/attributions" className="hover:text-emerald-200">
+            Attributions
+          </Link>
         </p>
         <p className="mt-2">
           Not affiliated with Hasbro or any trademarked property-trading board
