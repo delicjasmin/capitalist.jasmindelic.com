@@ -74,9 +74,9 @@ Bankrupt players leave the game. Last solvent player wins.
 
 ### The Vault (center pot)
 
-Fines and some payments feed **The Vault**. Landing there:
+Board **tax** payments feed **The Vault**. Landing there:
 
-- **50% chance** — a thief steals **10%** of your cash (gone forever).
+- **20% chance** — a thief steals **10%** of your cash (gone forever).
 - **Otherwise** — you collect the entire pot.
 
 ### PAYDAY & GO Grand Prix
@@ -88,7 +88,7 @@ Landing on **PAYDAY** does not pay a flat salary. Instead, a **GO Grand Prix** s
 
 ### Trades
 
-During your turn you may offer trades: cash, streets (no buildings), and Audit release cards. Mortgaged streets can be traded; the recipient pays 10% interest to The Vault. Both sides must confirm.
+During your turn you may offer trades: cash, streets (no buildings), and Audit release cards. Mortgaged streets can be traded; the recipient pays 10% interest to the bank. Both sides must confirm.
 
 ## Production notes
 

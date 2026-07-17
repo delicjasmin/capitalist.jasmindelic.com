@@ -15,6 +15,9 @@ export interface CoinFlightPlan {
 
 const DEFAULT_STAGGER_MS = 180;
 
+/** Monotonic id so flights from separate plan() calls never collide in the UI. */
+let nextFlightId = 0;
+
 /**
  * Plan coin flights from cash/vault deltas.
  * Simultaneous payers to one receiver get staggered delays and arc offsets.
@@ -55,7 +58,6 @@ export function planCoinFlights(
     .sort((a, b) => a.playerId.localeCompare(b.playerId));
 
   const flights: CoinFlightPlan[] = [];
-  let seq = 0;
 
   const pushFlight = (
     from: MoneyEndpoint,
@@ -64,7 +66,7 @@ export function planCoinFlights(
     index: number,
   ) => {
     flights.push({
-      id: `flight-${seq++}-${endpointKey(from)}-${endpointKey(to)}`,
+      id: `flight-${nextFlightId++}-${endpointKey(from)}-${endpointKey(to)}`,
       from,
       to,
       amount,

@@ -1,6 +1,5 @@
 import { getSpaceById, UNMORTGAGE_INTEREST } from "@repo/shared";
 import { EMPTY_AUDIT_CARD_COUNTS, type GameState, type TradeOffer } from "@repo/types";
-import { addToVaultPot } from "./vault";
 import { getPlayerProperties, ownsProperty } from "./properties";
 import { transferCash } from "./rent";
 import { cloneState, updatePlayer } from "./state";
@@ -311,7 +310,6 @@ export function acceptTrade(
     next = updatePlayer(next, trade.toPlayerId, {
       cash: updatedRecipient.cash - recipientInterest,
     });
-    next = addToVaultPot(next, recipientInterest);
   }
 
   if (proposerInterest > 0) {
@@ -326,7 +324,6 @@ export function acceptTrade(
     next = updatePlayer(next, trade.fromPlayerId, {
       cash: updatedProposer.cash - proposerInterest,
     });
-    next = addToVaultPot(next, proposerInterest);
   }
 
   if (trade.fromAuditCards.wildcard > 0 || trade.fromAuditCards.bailout_fund > 0) {

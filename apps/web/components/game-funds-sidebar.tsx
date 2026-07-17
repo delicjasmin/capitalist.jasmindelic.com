@@ -7,10 +7,7 @@ import { BOARD_SPACES } from "@repo/shared";
 import type { GameAction, GameState } from "@repo/types";
 import { ChevronDown, Home, Hotel, Landmark } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  getPlayerColor,
-  GROUP_COLORS,
-} from "./game-board/board-layout";
+import { getPlayerColor, GROUP_COLORS } from "./game-board/board-layout";
 import { PlayerPawn } from "./game-board/player-pawn";
 import { PropertyManagementPanel } from "./property-management";
 
@@ -240,12 +237,12 @@ function PlayerCollapsible({
       </button>
 
       {expanded ? (
-        <div className="border-t border-emerald-400/10 px-3 pb-2.5 pt-2">
+        <div className="border-t border-emerald-400/10 px-3 pt-2 pb-2.5">
           {bankrupt ? (
             <p className="text-xs text-red-300/80">Bankrupt</p>
           ) : null}
           {inJail ? (
-            <p className="text-xs text-amber-200/80">In audit (jail)</p>
+            <p className="text-xs text-amber-200/80">In audit</p>
           ) : null}
           {jailCards &&
           (jailCards.wildcard > 0 || jailCards.bailout_fund > 0) ? (

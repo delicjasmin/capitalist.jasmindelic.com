@@ -198,6 +198,89 @@ describe("applyAction", () => {
     expect(pay.state.phase).toBe("finished");
   });
 
+  it("allows an off-turn debtor to sell houses to raise cash", () => {
+    let state = createInitialState(["p1", "p2"]);
+    state = {
+      ...state,
+      // p1's turn; p2 owes from a collect-from-all style debt
+      currentTurnIndex: 0,
+      phase: "debt_decision",
+      ownership: {
+        "scrap-yard": "p2",
+        "rustbelt-foundry": "p2",
+      },
+      buildings: {
+        "scrap-yard": 1,
+        "rustbelt-foundry": 1,
+      },
+      pendingDebtQueue: [
+        {
+          debtorId: "p2",
+          creditorId: "p1",
+          amount: 50,
+          reason: "card",
+        },
+      ],
+      players: players(state).map((player, index) =>
+        index === 1 ? { ...player, cash: 10 } : player,
+      ),
+    };
+
+    const sell = applyAction(
+      state,
+      { type: "sell_house", spaceId: "scrap-yard" },
+      "p2",
+    );
+    expect(sell.ok).toBe(true);
+    if (!sell.ok) {
+      expect(sell.reason).not.toBe("Not your turn");
+      return;
+    }
+
+    expect(sell.state.buildings["scrap-yard"] ?? 0).toBe(0);
+    expect(sell.state.players[1]?.cash).toBeGreaterThan(10);
+    expect(sell.state.players[1]?.bankrupt).toBe(false);
+  });
+
+  it("allows an off-turn debtor to mortgage to raise cash", () => {
+    let state = createInitialState(["p1", "p2"]);
+    state = {
+      ...state,
+      currentTurnIndex: 0,
+      phase: "debt_decision",
+      ownership: {
+        "scrap-yard": "p2",
+        "rustbelt-foundry": "p2",
+      },
+      pendingDebtQueue: [
+        {
+          debtorId: "p2",
+          creditorId: "p1",
+          amount: 50,
+          reason: "card",
+        },
+      ],
+      players: players(state).map((player, index) =>
+        index === 1 ? { ...player, cash: 10 } : player,
+      ),
+    };
+
+    const mortgage = applyAction(
+      state,
+      { type: "mortgage_property", spaceId: "scrap-yard" },
+      "p2",
+    );
+    expect(mortgage.ok).toBe(true);
+    if (!mortgage.ok) {
+      expect(mortgage.reason).not.toBe("Not your turn");
+      return;
+    }
+
+    expect(mortgage.state.mortgaged["scrap-yard"]).toBe(true);
+    expect(mortgage.state.players[1]?.cash).toBe(10 + 30);
+    expect(mortgage.state.players[1]?.bankrupt).toBe(false);
+  });
+
   it("enters buy_decision on unowned property and pass ends turn", () => {
     vi.spyOn(movement, "rollDice").mockReturnValue([1, 0]);
 
@@ -458,6 +541,55 @@ describe("applyAction", () => {
     expect(roll.state.vaultPot).toBe(200);
   });
 
+  it("does not add jail fines to the vault pot", () => {
+    let state = createInitialState(["p1", "p2"]);
+    state = {
+      ...state,
+      phase: "jail_decision",
+      jail: { p1: { turns: 0 } },
+      vaultPot: 40,
+      players: players(state).map((player, index) =>
+        index === 0 ? { ...player, position: 10 } : player,
+      ),
+    };
+
+    const fine = applyAction(state, { type: "pay_jail_fine" }, "p1");
+    expect(fine.ok).toBe(true);
+    if (!fine.ok) return;
+
+    expect(fine.state.vaultPot).toBe(40);
+    expect(fine.state.players[0]?.cash).toBe(STARTING_CASH - JAIL_FINE);
+    expect(fine.state.jail["p1"]).toBeUndefined();
+  });
+
+  it("does not add card fines to the vault pot", () => {
+    let state = createInitialState(["p1", "p2"]);
+    state = {
+      ...state,
+      phase: "debt_decision",
+      vaultPot: 75,
+      pendingDebtQueue: [
+        {
+          debtorId: "p1",
+          creditorId: null,
+          amount: 50,
+          reason: "card",
+        },
+      ],
+      resumePhase: "turn_end",
+      players: players(state).map((player, index) =>
+        index === 0 ? { ...player, cash: STARTING_CASH } : player,
+      ),
+    };
+
+    const pay = applyAction(state, { type: "pay_debt" }, "p1");
+    expect(pay.ok).toBe(true);
+    if (!pay.ok) return;
+
+    expect(pay.state.vaultPot).toBe(75);
+    expect(pay.state.players[0]?.cash).toBe(STARTING_CASH - 50);
+  });
+
   it("enters debt_decision for income tax when player is short on cash", () => {
     let state = createInitialState(["p1", "p2"]);
     state = {
@@ -529,7 +661,7 @@ describe("applyAction", () => {
 
     expect(accept.state.ownership["scrap-yard"]).toBe("p2");
     expect(accept.state.mortgaged["scrap-yard"]).toBe(true);
-    expect(accept.state.vaultPot).toBe(3);
+    expect(accept.state.vaultPot).toBe(0);
     expect(accept.state.players[1]?.cash).toBe(STARTING_CASH - 3);
   });
 
@@ -1116,6 +1248,8 @@ describe("historyEntriesFromDiff", () => {
       phase: "roll",
       ownership: {},
       cash: { a: 1500, b: 1500 },
+      positions: { a: 0, b: 0 },
+      jailed: { a: false, b: false },
       vaultPot: 0,
       pendingCardId: null,
       auctionActive: false,
@@ -1285,6 +1419,143 @@ describe("historyEntriesFromDiff", () => {
         (e) => e.text.includes("Bob won") && e.text.includes("auction"),
       ),
     ).toBe(true);
+  });
+
+  it("records passing PAYDAY and collecting salary", () => {
+    const prev = baseSnapshot({
+      positions: { a: 36, b: 0 },
+      cash: { a: 1500, b: 1500 },
+    });
+    const next = minimalState({
+      players: [
+        {
+          playerId: "a",
+          seat: 0,
+          cash: 1500 + GO_SALARY,
+          position: 2,
+          bankrupt: false,
+        },
+        {
+          playerId: "b",
+          seat: 1,
+          cash: 1500,
+          position: 0,
+          bankrupt: false,
+        },
+      ],
+      phase: "turn_end",
+    });
+
+    const entries = historyEntriesFromDiff(prev, next, names, 5);
+    expect(
+      entries.some(
+        (e) =>
+          e.text ===
+          `Alice passed PAYDAY and collected $${GO_SALARY}`,
+      ),
+    ).toBe(true);
+  });
+
+  it("records PAYDAY salary when a card advance wraps past Start", () => {
+    const prev = baseSnapshot({
+      positions: { a: 30, b: 0 },
+      cash: { a: 1500, b: 1500 },
+    });
+    // Advance to Ironclad Insurance (index 24) — wraps and pays GO.
+    const next = minimalState({
+      players: [
+        {
+          playerId: "a",
+          seat: 0,
+          cash: 1500 + GO_SALARY,
+          position: 24,
+          bankrupt: false,
+        },
+        {
+          playerId: "b",
+          seat: 1,
+          cash: 1500,
+          position: 0,
+          bankrupt: false,
+        },
+      ],
+      phase: "buy_decision",
+      pendingSpaceId: "ironclad-insurance",
+    });
+
+    const entries = historyEntriesFromDiff(prev, next, names, 6);
+    expect(
+      entries.some(
+        (e) =>
+          e.text ===
+          `Alice passed PAYDAY and collected $${GO_SALARY}`,
+      ),
+    ).toBe(true);
+  });
+
+  it("does not record PAYDAY salary for go_back without wrapping pay", () => {
+    const prev = baseSnapshot({
+      positions: { a: 10, b: 0 },
+      cash: { a: 1500, b: 1500 },
+    });
+    const next = minimalState({
+      players: [
+        {
+          playerId: "a",
+          seat: 0,
+          cash: 1500,
+          position: 7,
+          bankrupt: false,
+        },
+        {
+          playerId: "b",
+          seat: 1,
+          cash: 1500,
+          position: 0,
+          bankrupt: false,
+        },
+      ],
+      phase: "turn_end",
+    });
+
+    const entries = historyEntriesFromDiff(prev, next, names, 7);
+    expect(
+      entries.some((e) => e.text.includes("passed PAYDAY")),
+    ).toBe(false);
+  });
+
+  it("does not record PAYDAY salary when sent to jail", () => {
+    const prev = baseSnapshot({
+      positions: { a: 30, b: 0 },
+      cash: { a: 1500, b: 1500 },
+    });
+    const next = minimalState({
+      players: [
+        {
+          playerId: "a",
+          seat: 0,
+          cash: 1500,
+          position: 10,
+          bankrupt: false,
+        },
+        {
+          playerId: "b",
+          seat: 1,
+          cash: 1500,
+          position: 0,
+          bankrupt: false,
+        },
+      ],
+      jail: {
+        a: { turns: 0 },
+      },
+      phase: "turn_end",
+    });
+
+    const entries = historyEntriesFromDiff(prev, next, names, 8);
+    expect(
+      entries.some((e) => e.text.includes("passed PAYDAY")),
+    ).toBe(false);
   });
 });
 

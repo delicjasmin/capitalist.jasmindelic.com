@@ -114,10 +114,10 @@ export default function RulesPage() {
 
           <h2 className="pt-4 text-lg font-semibold text-white">The Vault</h2>
           <p>
-            Some payments feed the center pot. Landing on <strong>The Vault</strong>:
+            Tax payments feed the center pot. Landing on <strong>The Vault</strong>:
           </p>
           <ul className="list-disc space-y-2 pl-5">
-            <li>50% chance — lose 10% of your cash to a thief.</li>
+            <li>20% chance — lose 10% of your cash to a thief.</li>
             <li>Otherwise — collect the entire pot.</li>
           </ul>
 
@@ -131,7 +131,7 @@ export default function RulesPage() {
           <h2 className="pt-4 text-lg font-semibold text-white">Trades</h2>
           <p>
             Offer cash, streets (no buildings), and Audit release cards. Mortgaged
-            streets may be traded — the receiver pays 10% interest to The Vault.
+            streets may be traded — the receiver pays 10% interest to the bank.
             The other player must accept or reject.
           </p>
         </section>

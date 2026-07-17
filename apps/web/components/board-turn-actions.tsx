@@ -190,7 +190,7 @@ export function BoardTurnActions({
 
       <BoardOverlayShell
         open={showDebt && !!pendingDebt}
-        title="Rent due"
+        title="Payment due"
         subtitle={
           pendingDebt?.spaceId
             ? (BOARD_SPACES.find((s) => s.id === pendingDebt.spaceId)?.name ??
@@ -199,7 +199,7 @@ export function BoardTurnActions({
               ? "Tax"
               : pendingDebt?.reason === "jail"
                 ? "Audit fine"
-                : "Payment due"
+                : ""
         }
         tone="amber"
         footer={
@@ -231,7 +231,10 @@ export function BoardTurnActions({
               />
             ) : null}
             <p className="text-xs text-amber-100/85">
-              You owe ${pendingDebt.amount}
+              {pendingDebt.debtorId === sessionUserId
+                ? "You owe "
+                : `${playerNames.get(pendingDebt.debtorId) ?? "player"} owes `}
+              ${pendingDebt.amount}
               {pendingDebt.creditorId
                 ? ` to ${playerNames.get(pendingDebt.creditorId) ?? "another player"}`
                 : " to the bank"}
@@ -257,7 +260,13 @@ export function BoardTurnActions({
           <>
             <BoardActionButton
               label="Buy"
-              disabled={actionsLocked}
+              disabled={
+                actionsLocked ||
+                (myPlayer &&
+                  myPlayer.cash <
+                    (BOARD_SPACES.find((s) => s.id === pendingSpaceId)?.price ??
+                      0))
+              }
               onClick={() => void dispatchAction({ type: "buy_property" })}
             />
             <BoardActionButton
@@ -307,15 +316,15 @@ export function BoardTurnActions({
                   type="number"
                   min={auction.highBid + 1}
                   value={bidAmount}
-                  onChange={(event) =>
-                    setBidAmount(Number(event.target.value))
-                  }
+                  onChange={(event) => setBidAmount(Number(event.target.value))}
                   className="w-24 rounded border border-amber-200/30 bg-amber-900/50 px-2 py-1 text-amber-50"
                 />
               </label>
               <BoardActionButton
                 label="Place bid"
-                disabled={actionsLocked}
+                disabled={
+                  actionsLocked || (myPlayer && myPlayer.cash < bidAmount)
+                }
                 onClick={() =>
                   void dispatchAction({
                     type: "auction_bid",
@@ -354,28 +363,28 @@ export function BoardTurnActions({
       <BoardOverlayShell
         open={cardVisible}
         title={
-          state.pendingCard?.deck === "wildcard"
-            ? "Wildcard"
-            : "Bailout Fund"
+          state.pendingCard?.deck === "wildcard" ? "Wildcard" : "Bailout Fund"
         }
         tone="paper"
         hideHeader
         className={
           state.pendingCard?.deck === "wildcard"
-            ? "!p-0 overflow-hidden border-[#F97316] shadow-[4px_4px_0_rgba(249,115,22,0.35)]"
-            : "!p-0 overflow-hidden border-[#EC4899] shadow-[4px_4px_0_rgba(236,72,153,0.35)]"
+            ? "overflow-hidden border-[#F97316] p-0! shadow-[4px_4px_0_rgba(249,115,22,0.35)]"
+            : "overflow-hidden border-[#EC4899] p-0! shadow-[4px_4px_0_rgba(236,72,153,0.35)]"
         }
         footer={
           isCardTurn ? (
             <div className="w-full px-3 pb-3">
               <BoardActionButton
-                label={actionsLocked ? "…" : "Continue"}
+                label={"Continue"}
                 disabled={actionsLocked}
-                onClick={() => void dispatchAction({ type: "acknowledge_card" })}
+                onClick={() =>
+                  void dispatchAction({ type: "acknowledge_card" })
+                }
               />
             </div>
           ) : (
-            <p className="w-full px-3 pb-3 text-xs text-ink/60">
+            <p className="text-ink/60 w-full px-3 pb-3 text-xs">
               Waiting for{" "}
               {state.pendingCard
                 ? (playerNames.get(state.pendingCard.playerId ?? "") ??
@@ -387,7 +396,7 @@ export function BoardTurnActions({
         }
       >
         <div
-          className="px-3 py-2.5 text-center font-display text-sm font-black tracking-[0.12em] text-white uppercase"
+          className="font-display px-3 py-2.5 text-center text-sm font-black tracking-[0.12em] text-white uppercase"
           style={{
             backgroundColor:
               state.pendingCard?.deck === "wildcard" ? "#F97316" : "#EC4899",
@@ -395,17 +404,15 @@ export function BoardTurnActions({
               "linear-gradient(135deg, rgba(255,255,255,0.22) 0%, transparent 55%)",
           }}
         >
-          {state.pendingCard?.deck === "wildcard"
-            ? "Wildcard"
-            : "Bailout Fund"}
+          {state.pendingCard?.deck === "wildcard" ? "Wildcard" : "Bailout Fund"}
         </div>
         {state.pendingCard ? (
-          <p className="px-3 pt-2 text-center text-[0.65rem] text-ink/55">
+          <p className="text-ink/55 px-3 pt-2 text-center text-[0.65rem]">
             {playerNames.get(state.pendingCard.playerId ?? "") ?? "Player"} drew
             this card
           </p>
         ) : null}
-        <p className="px-4 py-3 text-left text-sm leading-relaxed text-ink">
+        <p className="text-ink px-4 py-3 text-left text-sm leading-relaxed">
           {state.pendingCard?.text}
         </p>
       </BoardOverlayShell>

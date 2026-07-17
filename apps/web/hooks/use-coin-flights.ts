@@ -22,7 +22,6 @@ export function useCoinFlights(
   const prevCashRef = useRef<Record<string, number>>({});
   const prevVaultRef = useRef(0);
   const prevPositionsRef = useRef<Record<string, number>>({});
-  const prevBuildingsRef = useRef(0);
   const timersRef = useRef<number[]>([]);
 
   const dismissFlight = useCallback((id: string) => {
@@ -48,17 +47,12 @@ export function useCoinFlights(
       cash[player.playerId] = player.cash;
       positions[player.playerId] = player.position;
     }
-    const buildingsTotal = Object.values(state.buildings).reduce(
-      (sum: number, level) => sum + level,
-      0,
-    );
 
     if (!syncedRef.current) {
       syncedRef.current = true;
       prevCashRef.current = cash;
       prevVaultRef.current = state.vaultPot;
       prevPositionsRef.current = positions;
-      prevBuildingsRef.current = buildingsTotal;
       return;
     }
 
@@ -69,14 +63,13 @@ export function useCoinFlights(
       return;
     }
 
-    const buildingsChanged = buildingsTotal !== prevBuildingsRef.current;
     const cashChanged = state.players.some(
       (player) => prevCashRef.current[player.playerId] !== player.cash,
     );
     const vaultChanged = prevVaultRef.current !== state.vaultPot;
 
     const planned =
-      buildingsChanged || (!cashChanged && !vaultChanged)
+      !cashChanged && !vaultChanged
         ? []
         : planCoinFlights(
             prevCashRef.current,
@@ -91,7 +84,6 @@ export function useCoinFlights(
     prevCashRef.current = cash;
     prevVaultRef.current = state.vaultPot;
     prevPositionsRef.current = positions;
-    prevBuildingsRef.current = buildingsTotal;
 
     if (planned.length > 0) {
       const dice = state.lastDiceRoll;
@@ -106,7 +98,7 @@ export function useCoinFlights(
           );
         }
       }
-      // If nobody moved this tick, fire immediately (buy / card settle / etc.).
+      // If nobody moved this tick, fire immediately (build / buy / card settle / etc.).
       const delay =
         landingSettleMs > 0 ? landingSettleMs + LANDING_PAYMENT_GAP_MS : 0;
       const timer = window.setTimeout(() => {

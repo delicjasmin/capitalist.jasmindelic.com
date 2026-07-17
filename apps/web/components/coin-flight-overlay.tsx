@@ -1,10 +1,6 @@
 "use client";
 
-import {
-  moneyAnchorId,
-  moneyNameAnchorId,
-  type CoinFlightPlan,
-} from "@repo/engine/coin-flights";
+import { moneyAnchorId, type CoinFlightPlan } from "@repo/engine/coin-flights";
 import { AnimatePresence, motion } from "framer-motion";
 import { useEffect, useState } from "react";
 
@@ -31,14 +27,16 @@ function readAnchor(
   }
   const c = container.getBoundingClientRect();
   const r = el.getBoundingClientRect();
+  // Convert viewport-relative rects into the scrollable content box that
+  // `position: absolute` children of `container` are laid out against.
   return {
-    x: r.left + r.width / 2 - c.left,
-    y: r.top + r.height / 2 - c.top,
+    x: r.left - c.left + container.scrollLeft + r.width / 2,
+    y: r.top - c.top + container.scrollTop + r.height / 2,
   };
 }
 
 /**
- * Flies coins from payer stack → receiver name (or bank label).
+ * Streams coins one-after-another in a straight line from payer → receiver.
  */
 export function CoinFlightOverlay({
   flights,
@@ -54,66 +52,88 @@ export function CoinFlightOverlay({
       return;
     }
 
-    const next: ResolvedFlight[] = [];
-    for (const flight of flights) {
-      const from = readAnchor(moneyAnchorId(flight.from), container);
-      const to = readAnchor(moneyNameAnchorId(flight.to), container);
-      if (!from || !to) {
-        onFlightDone(flight.id);
-        continue;
+    let cancelled = false;
+
+    // Wait a frame so collapsible layout / scroll have settled before measuring.
+    const frame = window.requestAnimationFrame(() => {
+      if (cancelled) {
+        return;
       }
-      next.push({
-        ...flight,
-        fromX: from.x,
-        fromY: from.y,
-        toX: to.x,
-        toY: to.y,
-      });
-    }
-    setResolved(next);
+
+      const next: ResolvedFlight[] = [];
+      for (const flight of flights) {
+        // Stack → stack so cash leaves and arrives on the amount, not the name.
+        const from = readAnchor(moneyAnchorId(flight.from), container);
+        const to = readAnchor(moneyAnchorId(flight.to), container);
+        if (!from || !to) {
+          onFlightDone(flight.id);
+          continue;
+        }
+        next.push({
+          ...flight,
+          fromX: from.x,
+          fromY: from.y,
+          toX: to.x,
+          toY: to.y,
+        });
+      }
+      setResolved(next);
+    });
+
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(frame);
+    };
   }, [flights, containerRef, onFlightDone]);
 
   return (
     <div className="pointer-events-none absolute inset-0 z-50 overflow-visible">
       <AnimatePresence>
         {resolved.map((flight) => {
-          const midX =
-            (flight.fromX + flight.toX) / 2 + flight.arcOffset * 18;
-          const midY =
-            Math.min(flight.fromY, flight.toY) -
-            36 -
-            Math.abs(flight.arcOffset) * 8;
+          const half = COIN_SIZE / 2;
+          const baseDelay = flight.delayMs / 1000;
+          const fromX = flight.fromX - half;
+          const fromY = flight.fromY - half;
+          const toX = flight.toX - half;
+          const toY = flight.toY - half;
 
           return (
-            <motion.div
-              key={flight.id}
-              className="absolute will-change-transform"
-              initial={{
-                x: flight.fromX - 10,
-                y: flight.fromY - 10,
-                opacity: 1,
-                scale: 0.9,
-              }}
-              animate={{
-                x: [flight.fromX - 10, midX - 10, flight.toX - 10],
-                y: [flight.fromY - 10, midY - 10, flight.toY - 10],
-                opacity: [1, 1, 1, 0],
-                scale: [1, 1.25, 1.1, 0.85],
-              }}
-              transition={{
-                duration: 0.42,
-                delay: flight.delayMs / 1000,
-                ease: "easeOut",
-                times: [0, 0.4, 0.8, 1],
-              }}
-              onAnimationComplete={() => onFlightDone(flight.id)}
-            >
-              <div className="relative drop-shadow-[0_2px_6px_rgba(0,0,0,0.45)]">
-                <CoinGlyph />
-                <CoinGlyph className="absolute top-0 left-3" />
-                <CoinGlyph className="absolute top-2 left-1.5" />
-              </div>
-            </motion.div>
+            <div key={flight.id} className="contents">
+              {COIN_INDICES.map((coinIndex) => (
+                <motion.div
+                  key={`${flight.id}-${coinIndex}`}
+                  className="absolute will-change-transform"
+                  initial={{
+                    x: fromX,
+                    y: fromY,
+                    opacity: 0,
+                  }}
+                  animate={{
+                    x: toX,
+                    y: toY,
+                    opacity: [0, 1, 1, 0],
+                  }}
+                  transition={{
+                    duration: FLIGHT_DURATION_S,
+                    delay: baseDelay + coinIndex * COIN_GAP_S,
+                    ease: "easeInOut",
+                    opacity: {
+                      duration: FLIGHT_DURATION_S,
+                      delay: baseDelay + coinIndex * COIN_GAP_S,
+                      ease: "linear",
+                      times: [0, 0.08, 0.88, 1],
+                    },
+                  }}
+                  onAnimationComplete={() => {
+                    if (coinIndex === COIN_INDICES.length - 1) {
+                      onFlightDone(flight.id);
+                    }
+                  }}
+                >
+                  <CoinGlyph />
+                </motion.div>
+              ))}
+            </div>
           );
         })}
       </AnimatePresence>
@@ -121,10 +141,17 @@ export function CoinFlightOverlay({
   );
 }
 
+const COIN_SIZE = 20;
+const COIN_INDICES = [0, 1, 2] as const;
+/** How long each coin takes to travel. */
+const FLIGHT_DURATION_S = 0.7;
+/** Delay between successive coins — keeps visible spacing along the path. */
+const COIN_GAP_S = 0.12;
+
 function CoinGlyph({ className = "" }: { className?: string }) {
   return (
     <span
-      className={`block h-5 w-5 rounded-full border-2 border-amber-900/60 bg-gradient-to-b from-amber-200 via-amber-400 to-amber-600 shadow-md ${className}`}
+      className={`block h-5 w-5 rounded-full border-2 border-amber-900/60 bg-linear-to-b from-amber-200 via-amber-400 to-amber-600 shadow-[0_2px_6px_rgba(0,0,0,0.45)] ${className}`}
       aria-hidden
     />
   );
@@ -150,10 +177,10 @@ export function CoinStack({
       <span className="relative inline-flex h-5 w-5 items-center justify-center">
         <span className="absolute top-1 left-0 h-3.5 w-3.5 rounded-full border border-amber-800/40 bg-amber-400" />
         <span className="absolute top-0.5 left-1 h-3.5 w-3.5 rounded-full border border-amber-800/40 bg-amber-300" />
-        <span className="absolute top-0 right-0 h-3.5 w-3.5 rounded-full border border-amber-800/50 bg-gradient-to-b from-amber-200 to-amber-500" />
+        <span className="absolute top-0 right-0 h-3.5 w-3.5 rounded-full border border-amber-800/50 bg-linear-to-b from-amber-200 to-amber-500" />
       </span>
       <span
-        className={`font-semibold tabular-nums text-emerald-100/90 ${
+        className={`font-semibold text-emerald-100/90 tabular-nums ${
           compact ? "text-xs" : "text-sm"
         }`}
       >

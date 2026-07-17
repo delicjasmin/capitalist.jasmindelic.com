@@ -216,7 +216,6 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
   const [lastRaceResult, setLastRaceResult] =
     useState<GoRaceFinishResult | null>(null);
   const lastFinishedEventSeqRef = useRef(0);
-  const robberyNotifiedSeqRef = useRef(0);
 
   const handleRaceResultDismissed = useCallback(() => {
     setLastRaceResult(null);
@@ -291,48 +290,6 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
     }
     prevTradeRef.current = toId;
   }, [gameState?.pendingTrade, pushNotification, userId]);
-
-  // Success notification when this player acquires a property (buy, auction, or trade)
-  useEffect(() => {
-    if (!gameState) {
-      return;
-    }
-    const prevOwnership = prevOwnershipRef.current;
-    const acquiredSpace = Object.entries(gameState.ownership).find(
-      ([spaceId, ownerId]) =>
-        ownerId === userId && prevOwnership[spaceId] !== userId,
-    );
-
-    if (acquiredSpace) {
-      pushNotification({
-        type: "success",
-        title: "Property acquired!",
-        durationMs: 3000,
-      });
-    }
-
-    prevOwnershipRef.current = { ...gameState.ownership };
-  }, [gameState, pushNotification, userId]);
-
-  // Personal robbery notification — generic banner still shows for everyone
-  useEffect(() => {
-    if (
-      activeEvent?.type !== "vault_robbery" ||
-      !activeEvent.amount ||
-      activeEvent.playerId !== userId ||
-      activeEvent.seq <= robberyNotifiedSeqRef.current
-    ) {
-      return;
-    }
-
-    robberyNotifiedSeqRef.current = activeEvent.seq;
-    pushNotification({
-      type: "robbery",
-      title: "You were robbed!",
-      message: `A thief stole $${activeEvent.amount} — gone for good.`,
-      durationMs: 5000,
-    });
-  }, [activeEvent, pushNotification, userId]);
 
   const { isLeader: isTabLeader, takeOver } = useGameTabLeader(
     resolvedGameId ?? routeParam,
@@ -573,7 +530,7 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
           isFullscreen
             ? "mx-auto flex min-h-0 w-full max-w-none flex-1 flex-col px-3 py-2 sm:px-4 sm:py-3"
             : game.status === "IN_PROGRESS"
-              ? "mx-auto flex h-[100dvh] w-full max-w-384 flex-col gap-3 overflow-hidden px-4 py-3 sm:px-6 sm:py-4"
+              ? "mx-auto flex h-dvh w-full max-w-384 flex-col gap-3 overflow-hidden px-4 py-3 sm:px-6 sm:py-4"
               : "mx-auto flex w-full max-w-384 flex-1 flex-col gap-6 px-4 py-6 sm:px-6 sm:py-8"
         }
       >
@@ -721,13 +678,13 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
                   sessionUserId={userId}
                   playerNames={playerNameById}
                   isMyTurn={isMyTurn}
-                isActionPending={
-                  isActionPending ||
-                  (isAnimating && state.phase !== "debt_decision")
-                }
-                dispatchAction={dispatchAction}
-              />
-            ) : null}
+                  isActionPending={
+                    isActionPending ||
+                    (isAnimating && state.phase !== "debt_decision")
+                  }
+                  dispatchAction={dispatchAction}
+                />
+              ) : null}
 
               <DevLandingPicker
                 state={state}
@@ -777,9 +734,7 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
                   playerNames={playerNameById}
                   playerSeats={playerSeatById}
                   currentTurnPlayerId={currentTurnPlayerId}
-                  pendingSpaceId={
-                    isAnimating ? null : state.pendingSpaceId
-                  }
+                  pendingSpaceId={isAnimating ? null : state.pendingSpaceId}
                   lastDiceRoll={state.lastDiceRoll}
                   diceRolling={diceRolling}
                   currentTurnName={

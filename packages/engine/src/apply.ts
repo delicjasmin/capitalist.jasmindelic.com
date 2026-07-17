@@ -1,5 +1,12 @@
 import { getSpace, isPurchasable, JAIL_FINE } from "@repo/shared";
-import { EMPTY_AUDIT_CARD_COUNTS, type ActionResult, type CardDeck, type GameAction, type GameState, type RaceColor } from "@repo/types";
+import {
+  EMPTY_AUDIT_CARD_COUNTS,
+  type ActionResult,
+  type CardDeck,
+  type GameAction,
+  type GameState,
+  type RaceColor,
+} from "@repo/types";
 import {
   auctionBid,
   auctionPass,
@@ -37,17 +44,8 @@ import {
 import * as movement from "./movement";
 import { chargePlayer } from "./rent";
 import { canBuyPendingSpace, resolveLanding } from "./resolve";
-import {
-  acceptTrade,
-  cancelTrade,
-  proposeTrade,
-  rejectTrade,
-} from "./trade";
-import {
-  cloneState,
-  getCurrentPlayer,
-  setPlayerPosition,
-} from "./state";
+import { acceptTrade, cancelTrade, proposeTrade, rejectTrade } from "./trade";
+import { cloneState, getCurrentPlayer, setPlayerPosition } from "./state";
 import {
   finishGoRace,
   maybeAutoStartRace,
@@ -63,7 +61,10 @@ function success(state: GameState): ActionResult {
   return { ok: true, state: resolveGameEnd(state) };
 }
 
-function assertCurrentActor(state: GameState, actorId: string): ActionResult | null {
+function assertCurrentActor(
+  state: GameState,
+  actorId: string,
+): ActionResult | null {
   const current = getCurrentPlayer(state);
 
   if (current.playerId !== actorId) {
@@ -197,7 +198,9 @@ function handleUseAuditCard(
     next.phase = "roll";
     return success(next);
   } catch (error) {
-    return failure(error instanceof Error ? error.message : "Audit card failed");
+    return failure(
+      error instanceof Error ? error.message : "Audit card failed",
+    );
   }
 }
 
@@ -305,11 +308,16 @@ function handlePayDebt(state: GameState, actorId: string): ActionResult {
   try {
     return success(payPendingDebt(state, actorId));
   } catch (error) {
-    return failure(error instanceof Error ? error.message : "Debt payment failed");
+    return failure(
+      error instanceof Error ? error.message : "Debt payment failed",
+    );
   }
 }
 
-function handleAcknowledgeCard(state: GameState, actorId: string): ActionResult {
+function handleAcknowledgeCard(
+  state: GameState,
+  actorId: string,
+): ActionResult {
   if (state.phase !== "card_decision" || !state.pendingCard) {
     return failure("No card to acknowledge");
   }
@@ -462,7 +470,10 @@ function handleUnmortgage(
   }
 }
 
-function assertActivePlayer(state: GameState, actorId: string): ActionResult | null {
+function assertActivePlayer(
+  state: GameState,
+  actorId: string,
+): ActionResult | null {
   const player = state.players.find((entry) => entry.playerId === actorId);
 
   if (!player || player.bankrupt) {
@@ -549,7 +560,9 @@ function handleFinishGoRace(state: GameState, actorId: string): ActionResult {
   try {
     return success(finishGoRace(state));
   } catch (error) {
-    return failure(error instanceof Error ? error.message : "Race finish failed");
+    return failure(
+      error instanceof Error ? error.message : "Race finish failed",
+    );
   }
 }
 
@@ -612,6 +625,9 @@ export function applyAction(
     "advance_go_race",
     "finish_go_race",
     "debug_land_on",
+    "sell_house",
+    "mortgage_property",
+    "unmortgage_property",
   ]);
 
   const assetActions = new Set([
@@ -675,8 +691,12 @@ export function applyAction(
             toCash: action.requestCash,
             fromProperties: action.offerProperties,
             toProperties: action.requestProperties,
-            fromAuditCards: action.offerAuditCards ?? { ...EMPTY_AUDIT_CARD_COUNTS },
-            toAuditCards: action.requestAuditCards ?? { ...EMPTY_AUDIT_CARD_COUNTS },
+            fromAuditCards: action.offerAuditCards ?? {
+              ...EMPTY_AUDIT_CARD_COUNTS,
+            },
+            toAuditCards: action.requestAuditCards ?? {
+              ...EMPTY_AUDIT_CARD_COUNTS,
+            },
           }),
         );
       } catch (error) {

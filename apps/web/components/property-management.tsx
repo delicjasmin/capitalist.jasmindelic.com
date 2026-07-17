@@ -540,38 +540,42 @@ function ColorGroupSection({
 
   const groupActions =
     hasStreet && (canBuild || canSell) ? (
-      <div className="flex w-full justify-between gap-1">
-        {canSell ? (
-          <button
-            type="button"
-            disabled={isActionPending}
-            onClick={() =>
-              dispatchAction({
-                type: "sell_house",
-                spaceId: representativeId!,
-              })
-            }
-            className="inline-flex items-center gap-1 rounded-lg border border-emerald-400/30 bg-emerald-900/40 px-2.5 py-1 text-[0.65rem] font-semibold text-emerald-100 transition hover:bg-emerald-900/60 disabled:opacity-50"
-          >
-            Sell · +${sellRefund}
-          </button>
-        ) : null}
-        {allowBuilding && canBuild ? (
-          <button
-            type="button"
-            disabled={isActionPending}
-            onClick={() =>
-              dispatchAction({
-                type: "build_house",
-                spaceId: representativeId!,
-              })
-            }
-            className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[0.65rem] font-semibold text-white transition hover:bg-emerald-500 disabled:opacity-50"
-          >
-            <Building2 className="h-3 w-3" />
-            Build · ${buildCost}
-          </button>
-        ) : null}
+      <div className="flex w-full items-center justify-between gap-1">
+        <div className="flex justify-start">
+          {canSell ? (
+            <button
+              type="button"
+              disabled={isActionPending}
+              onClick={() =>
+                dispatchAction({
+                  type: "sell_house",
+                  spaceId: representativeId!,
+                })
+              }
+              className="inline-flex items-center gap-1 rounded-lg border border-emerald-400/30 bg-emerald-900/40 px-2.5 py-1 text-[0.65rem] font-semibold text-emerald-100 transition hover:bg-emerald-900/60 disabled:opacity-50"
+            >
+              Sell · +${sellRefund}
+            </button>
+          ) : null}
+        </div>
+        <div className="flex justify-end">
+          {allowBuilding && canBuild ? (
+            <button
+              type="button"
+              disabled={isActionPending}
+              onClick={() =>
+                dispatchAction({
+                  type: "build_house",
+                  spaceId: representativeId!,
+                })
+              }
+              className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[0.65rem] font-semibold text-white transition hover:bg-emerald-500 disabled:opacity-50"
+            >
+              <Building2 className="h-3 w-3" />
+              Build · ${buildCost}
+            </button>
+          ) : null}
+        </div>
       </div>
     ) : null;
 
@@ -732,9 +736,7 @@ export function PropertyManagementPanel({
 
   if (ownedSpaceIds.length === 0) {
     if (embedded) {
-      return (
-        <p className="text-xs text-emerald-200/40">No properties yet.</p>
-      );
+      return <p className="text-xs text-emerald-200/40">No properties yet.</p>;
     }
     return (
       <div className="rounded-2xl border border-emerald-400/20 bg-emerald-950/50 p-5">

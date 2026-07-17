@@ -1,4 +1,4 @@
-import { BOARD_SPACES } from "@repo/shared";
+import { AUDIT_OFFICE_INDEX, BOARD_SPACES, GO_SALARY } from "@repo/shared";
 import type { GameState } from "@repo/types";
 
 export interface HistoryEntry {
@@ -13,6 +13,8 @@ export interface HistorySnapshot {
   phase: GameState["phase"] | null;
   ownership: Record<string, string>;
   cash: Record<string, number>;
+  positions: Record<string, number>;
+  jailed: Record<string, boolean>;
   vaultPot: number;
   pendingCardId: string | null;
   auctionActive: boolean;
@@ -24,14 +26,20 @@ export interface HistorySnapshot {
 
 export function snapshotForHistory(state: GameState): HistorySnapshot {
   const cash: Record<string, number> = {};
+  const positions: Record<string, number> = {};
+  const jailed: Record<string, boolean> = {};
   for (const player of state.players) {
     cash[player.playerId] = player.cash;
+    positions[player.playerId] = player.position;
+    jailed[player.playerId] = player.playerId in state.jail;
   }
 
   return {
     phase: state.phase,
     ownership: { ...state.ownership },
     cash,
+    positions,
+    jailed,
     vaultPot: state.vaultPot,
     pendingCardId: state.pendingCard?.cardId ?? null,
     auctionActive: !!state.auction,
@@ -44,6 +52,38 @@ export function snapshotForHistory(state: GameState): HistorySnapshot {
       0,
     ),
   };
+}
+
+/**
+ * Detect PAYDAY salary from position wrap (dice or card advance).
+ * Excludes jail teleports and the go-back-3 card when cash shows no salary.
+ */
+export function didCollectGoSalary(
+  prevPos: number,
+  nextPos: number,
+  cashDelta: number,
+  sentToJail: boolean,
+): boolean {
+  if (sentToJail || prevPos === nextPos) {
+    return false;
+  }
+
+  // Landed on PAYDAY (wrap or advance_to with collectGo).
+  if (nextPos === 0) {
+    return true;
+  }
+
+  // Lower index: forward wrap past PAYDAY, or go_back.
+  if (nextPos < prevPos) {
+    const reverseSteps = prevPos - nextPos;
+    // go_back moves exactly 3 and never pays salary.
+    if (reverseSteps === 3 && cashDelta <= 0) {
+      return false;
+    }
+    return true;
+  }
+
+  return false;
 }
 
 function nameOf(
@@ -129,6 +169,26 @@ export function historyEntriesFromDiff(
   const buildingsChanged =
     Object.values(next.buildings).reduce((s: number, l) => s + l, 0) !==
     prev.buildingsTotal;
+
+  // PAYDAY salary (dice wrap or card advance past Start)
+  for (const player of next.players) {
+    const prevPos = prev.positions[player.playerId];
+    if (prevPos === undefined) {
+      continue;
+    }
+    const beforeCash = prev.cash[player.playerId] ?? player.cash;
+    const cashDelta = player.cash - beforeCash;
+    const sentToJail =
+      player.playerId in next.jail &&
+      !(prev.jailed[player.playerId] ?? false) &&
+      player.position === AUDIT_OFFICE_INDEX;
+
+    if (didCollectGoSalary(prevPos, player.position, cashDelta, sentToJail)) {
+      push(
+        `${nameOf(player.playerId, playerNames)} passed PAYDAY and collected $${GO_SALARY}`,
+      );
+    }
+  }
 
   if (!buildingsChanged) {
     if (gainers.length === 1 && losers.length >= 2) {

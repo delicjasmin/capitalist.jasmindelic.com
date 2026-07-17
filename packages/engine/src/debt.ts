@@ -4,7 +4,7 @@ import { canMortgage, canSellHouse } from "./buildings";
 import { transferDebtPayment } from "./vault";
 import { resolveGameEnd, isGameFinished } from "./game-end";
 import { isInJail, releaseFromJail } from "./jail";
-import { transferCash } from "./rent";
+import { chargePlayer, transferCash } from "./rent";
 import { cloneState, getCurrentPlayer, getNextTurnIndex } from "./state";
 
 export function getDebtActor(state: GameState): string | null {
@@ -175,7 +175,12 @@ function settleDebtPayment(
     return transferCash(state, debt.debtorId, debt.creditorId, amount);
   }
 
-  return transferDebtPayment(state, debt.debtorId, amount);
+  // Only board-tax payments feed The Vault; other bank sinks just leave cash.
+  if (debt.reason === "tax") {
+    return transferDebtPayment(state, debt.debtorId, amount);
+  }
+
+  return chargePlayer(state, debt.debtorId, amount);
 }
 
 function drainQueueHead(state: GameState): GameState {
