@@ -8,7 +8,6 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 interface DiceDisplayProps {
   roll: [number, number] | null;
   rolling?: boolean;
-  /** When true, dice are the roll control for the local player. */
   canRoll?: boolean;
   onRoll?: () => void;
   disabled?: boolean;
@@ -17,12 +16,9 @@ interface DiceDisplayProps {
 const DIE_SIZE = 48;
 const SUM_WIDTH = 44;
 const DICE_GAP = 10;
-/** Extra room so the pulse scale has breathing space inside the box. */
 const STAGE_PAD_X = 10;
 const STAGE_PAD_Y = 10;
-/** Fixed stage: padding + two dice + gaps + sum column. Transform pulse does not change layout. */
-const STAGE_WIDTH =
-  STAGE_PAD_X * 2 + DIE_SIZE * 2 + DICE_GAP * 2 + SUM_WIDTH;
+const STAGE_WIDTH = STAGE_PAD_X * 2 + DIE_SIZE * 2 + DICE_GAP * 2 + SUM_WIDTH;
 const STAGE_HEIGHT = STAGE_PAD_Y * 2 + DIE_SIZE;
 
 const DOT_POSITIONS: Record<number, [number, number][]> = {
@@ -96,23 +92,28 @@ function DieFace({ value, size = DIE_SIZE }: { value: number; size?: number }) {
   );
 }
 
+function nextFace(prev: number): number {
+  let next = Math.floor(Math.random() * 6) + 1;
+  while (next === prev) {
+    next = Math.floor(Math.random() * 6) + 1;
+  }
+  return next;
+}
+
 function RollingDie() {
-  const [face, setFace] = useState(1);
+  const [face, setFace] = useState(() => Math.floor(Math.random() * 6) + 1);
 
   useEffect(() => {
-    const id = setInterval(() => {
-      setFace(Math.floor(Math.random() * 6) + 1);
-    }, 80);
-    return () => clearInterval(id);
+    const id = window.setInterval(() => {
+      setFace((prev) => nextFace(prev));
+    }, 110);
+    return () => window.clearInterval(id);
   }, []);
 
   return (
-    <motion.div
-      animate={{ rotate: [0, 90, 180, 270, 360] }}
-      transition={{ duration: 0.4, repeat: Infinity, ease: "linear" }}
-    >
+    <div className="die-tumble">
       <DieFace value={face} />
-    </motion.div>
+    </div>
   );
 }
 
@@ -272,7 +273,7 @@ export function DiceDisplay({
         type="button"
         onClick={interactive ? onRoll : undefined}
         disabled={!interactive}
-        className="flex w-full items-center justify-center overflow-visible rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-gold disabled:cursor-default"
+        className="focus-visible:ring-gold flex w-full items-center justify-center overflow-visible rounded-lg outline-none focus-visible:ring-2 disabled:cursor-default"
         style={{ minHeight: STAGE_HEIGHT }}
         aria-label="Roll dice"
       >

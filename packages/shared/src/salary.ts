@@ -25,9 +25,7 @@ export const SALARY_OFFERS: readonly SalaryOffer[] = [
   { chanceLabel: "10%", raisePercent: 25, minDiceTotal: 11 },
 ] as const;
 
-export function getSalaryOffer(
-  raisePercent: number,
-): SalaryOffer | undefined {
+export function getSalaryOffer(raisePercent: number): SalaryOffer | undefined {
   return SALARY_OFFERS.find((offer) => offer.raisePercent === raisePercent);
 }
 

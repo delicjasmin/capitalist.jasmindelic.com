@@ -101,3 +101,16 @@ body {
   transform: translate(2px, 2px);
   box-shadow: 1px 1px 0 rgba(28, 26, 36, 1) !important;
 }
+
+@keyframes die-tumble {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.die-tumble {
+  display: flex;
+  will-change: transform;
+  backface-visibility: hidden;
+  animation: die-tumble 0.4s linear infinite;
+}

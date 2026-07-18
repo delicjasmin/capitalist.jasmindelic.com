@@ -70,12 +70,6 @@ export function SalaryNegotiationPanel({
   }, [negotiation?.dice, negotiation?.playerId]);
 
   useEffect(() => {
-    if (rolling && !isActionPending && !hasServerResult) {
-      setRolling(false);
-    }
-  }, [rolling, isActionPending, hasServerResult]);
-
-  useEffect(() => {
     if (!hasServerResult || !negotiation?.dice) {
       return;
     }
@@ -122,7 +116,9 @@ export function SalaryNegotiationPanel({
       return;
     }
     setRolling(true);
-    void dispatchAction({ type: "roll_salary_negotiation" });
+    void dispatchAction({ type: "roll_salary_negotiation" }).catch(() => {
+      setRolling(false);
+    });
   };
 
   const subtitle = outcomeReady
@@ -185,14 +181,8 @@ export function SalaryNegotiationPanel({
             <DiceDisplay
               roll={negotiation?.dice ?? null}
               rolling={rolling}
-              canRoll={
-                isNegotiator &&
-                !locked &&
-                !hasServerResult &&
-                !rolling &&
-                !!selectedOffer
-              }
-              disabled={locked || !selectedOffer || hasServerResult}
+              canRoll={isNegotiator && !hasServerResult && !!selectedOffer}
+              disabled={locked || hasServerResult || rolling}
               onRoll={handleRoll}
             />
             {outcomeReady && negotiation?.dice ? (
