@@ -11,6 +11,7 @@ import {
   BoardOverlayShell,
 } from "./game-board/board-overlay-shell";
 import { PropertyDetailCard } from "./property-detail-card";
+import { SalaryNegotiationPanel } from "./salary-negotiation-panel";
 
 interface BoardTurnActionsProps {
   state: GameState;
@@ -136,6 +137,14 @@ export function BoardTurnActions({
 
   return (
     <>
+      <SalaryNegotiationPanel
+        state={state}
+        sessionUserId={sessionUserId}
+        isActionPending={isActionPending}
+        isAnimating={isAnimating}
+        dispatchAction={dispatchAction}
+      />
+
       <BoardOverlayShell
         open={showJail}
         title="Under audit"

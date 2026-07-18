@@ -24,6 +24,7 @@ export function createInitialState(playerIds: string[]): GameState {
     position: 0,
     cash: STARTING_CASH,
     bankrupt: false,
+    salaryRaisePercent: 0,
   }));
 
   return {
@@ -45,6 +46,7 @@ export function createInitialState(playerIds: string[]): GameState {
     auction: null,
     vaultPot: 0,
     goRace: null,
+    salaryNegotiation: null,
     eventSeq: 0,
     lastEvent: null,
     consecutiveDoubles: 0,
@@ -110,6 +112,14 @@ export function cloneState(state: GameState): GameState {
       ? {
           ...state.goRace,
           bets: { ...state.goRace.bets },
+        }
+      : null,
+    salaryNegotiation: state.salaryNegotiation
+      ? {
+          ...state.salaryNegotiation,
+          dice: state.salaryNegotiation.dice
+            ? [...state.salaryNegotiation.dice]
+            : null,
         }
       : null,
     lastEvent: state.lastEvent ? { ...state.lastEvent } : null,

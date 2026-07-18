@@ -44,6 +44,11 @@ import {
 import * as movement from "./movement";
 import { chargePlayer } from "./rent";
 import { canBuyPendingSpace, resolveLanding } from "./resolve";
+import {
+  acknowledgeSalaryNegotiation,
+  rollSalaryNegotiation,
+  selectSalaryOffer,
+} from "./salary";
 import { acceptTrade, cancelTrade, proposeTrade, rejectTrade } from "./trade";
 import { cloneState, getCurrentPlayer, setPlayerPosition } from "./state";
 import {
@@ -132,7 +137,7 @@ function handleRollDice(state: GameState, actorId: string): ActionResult {
     if (isDoubles) {
       next = releaseFromJail(next, actorId);
       next = movement.movePlayer(next, actorId, dice[0] + dice[1]);
-      next = resolveLanding(next, actorId);
+      next = resolveLanding(next, actorId, { salaryNegotiation: true });
       return success(next);
     }
 
@@ -156,7 +161,7 @@ function handleRollDice(state: GameState, actorId: string): ActionResult {
   }
 
   next = movement.movePlayer(next, actorId, dice[0] + dice[1]);
-  next = resolveLanding(next, actorId);
+  next = resolveLanding(next, actorId, { salaryNegotiation: true });
   return success(next);
 }
 
@@ -594,9 +599,50 @@ function handleDebugLandOn(
   next = cloneState(next);
   next.consecutiveDoubles = 0;
   next.lastDiceRoll = null;
-  next = resolveLanding(next, actorId);
+  next = resolveLanding(next, actorId, { salaryNegotiation: true });
 
   return success(next);
+}
+
+function handleSelectSalaryOffer(
+  state: GameState,
+  actorId: string,
+  raisePercent: number,
+): ActionResult {
+  try {
+    return success(selectSalaryOffer(state, actorId, raisePercent));
+  } catch (error) {
+    return failure(
+      error instanceof Error ? error.message : "Could not select offer",
+    );
+  }
+}
+
+function handleRollSalaryNegotiation(
+  state: GameState,
+  actorId: string,
+): ActionResult {
+  try {
+    const dice = movement.rollDice();
+    return success(rollSalaryNegotiation(state, actorId, dice));
+  } catch (error) {
+    return failure(
+      error instanceof Error ? error.message : "Negotiation roll failed",
+    );
+  }
+}
+
+function handleAcknowledgeSalaryNegotiation(
+  state: GameState,
+  actorId: string,
+): ActionResult {
+  try {
+    return success(acknowledgeSalaryNegotiation(state, actorId));
+  } catch (error) {
+    return failure(
+      error instanceof Error ? error.message : "Could not continue",
+    );
+  }
 }
 
 export function applyAction(
@@ -728,6 +774,12 @@ export function applyAction(
       return handleAdvanceGoRace(state, actorId);
     case "finish_go_race":
       return handleFinishGoRace(state, actorId);
+    case "select_salary_offer":
+      return handleSelectSalaryOffer(state, actorId, action.raisePercent);
+    case "roll_salary_negotiation":
+      return handleRollSalaryNegotiation(state, actorId);
+    case "acknowledge_salary_negotiation":
+      return handleAcknowledgeSalaryNegotiation(state, actorId);
     case "debug_land_on":
       return handleDebugLandOn(state, actorId, action.spaceIndex);
     default:

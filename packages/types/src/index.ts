@@ -17,6 +17,7 @@ export type {
   PropertyGroup,
   RaceColor,
   ResolvedCard,
+  SalaryNegotiationState,
   SpaceDefinition,
   SpaceKind,
   TradeOffer,

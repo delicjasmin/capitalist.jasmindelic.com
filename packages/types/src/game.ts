@@ -42,6 +42,7 @@ export interface PlayerState {
   position: number;
   cash: number;
   bankrupt: boolean;
+  salaryRaisePercent?: number;
 }
 
 export type TurnPhase =
@@ -51,10 +52,18 @@ export type TurnPhase =
   | "auction"
   | "card_decision"
   | "debt_decision"
+  | "salary_negotiation"
   | "go_race_betting"
   | "go_race"
   | "turn_end"
   | "finished";
+
+export interface SalaryNegotiationState {
+  playerId: string;
+  selectedRaisePercent: number | null;
+  dice: [number, number] | null;
+  success: boolean | null;
+}
 
 export type DebtReason = "rent" | "tax" | "card" | "jail" | "player_payment";
 
@@ -88,7 +97,6 @@ export interface ResolvedCard {
   deck: CardDeck;
   cardId: string;
   text: string;
-  /** Player who drew the card; omitted in older saved games. */
   playerId?: string;
 }
 
@@ -149,11 +157,11 @@ export interface GameState {
   pendingCard: ResolvedCard | null;
   pendingTrade: TradeOffer | null;
   pendingDebtQueue: PendingDebt[];
-  /** Phase to resume after debt queue drains (e.g. card_decision) */
   resumePhase: TurnPhase | null;
   auction: AuctionState | null;
   vaultPot: number;
   goRace: GoRaceState | null;
+  salaryNegotiation: SalaryNegotiationState | null;
   eventSeq: number;
   lastEvent: GameEvent | null;
   consecutiveDoubles: number;
@@ -199,6 +207,9 @@ export type GameAction =
   | { type: "pass_race_bet" }
   | { type: "advance_go_race" }
   | { type: "finish_go_race" }
+  | { type: "select_salary_offer"; raisePercent: number }
+  | { type: "roll_salary_negotiation" }
+  | { type: "acknowledge_salary_negotiation" }
   | { type: "debug_land_on"; spaceIndex: number };
 
 export type ActionResult =

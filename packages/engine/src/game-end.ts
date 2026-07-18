@@ -26,6 +26,7 @@ export function resolveGameEnd(state: GameState): GameState {
     next.pendingDebtQueue = [];
     next.resumePhase = null;
     next.goRace = null;
+    next.salaryNegotiation = null;
     return next;
   }
 
@@ -78,6 +79,10 @@ export function normalizeGameState(state: GameState): GameState {
 
   return {
     ...state,
+    players: state.players.map((player) => ({
+      ...player,
+      salaryRaisePercent: player.salaryRaisePercent ?? 0,
+    })),
     ownership: state.ownership ?? {},
     buildings: state.buildings ?? {},
     mortgaged: state.mortgaged ?? {},
@@ -95,6 +100,7 @@ export function normalizeGameState(state: GameState): GameState {
     auction,
     vaultPot: state.vaultPot ?? 0,
     goRace: state.goRace ?? null,
+    salaryNegotiation: state.salaryNegotiation ?? null,
     eventSeq: state.eventSeq ?? 0,
     lastEvent: state.lastEvent ?? null,
     consecutiveDoubles: state.consecutiveDoubles ?? 0,

@@ -81,10 +81,16 @@ Board **tax** payments feed **The Vault**. Landing there:
 
 ### PAYDAY & GO Grand Prix
 
-Landing on **PAYDAY** does not pay a flat salary. Instead, a **GO Grand Prix** starts:
+Landing on **PAYDAY** does not pay a flat salary by itself for the race — you collect salary when you **pass** PAYDAY. Base salary is **$200**; raises from Audit Office salary reviews stack additively up to **+50%**.
+
+Landing on **PAYDAY** (or a card that sends you there) also starts **GO Grand Prix**:
 
 - All players may bet on red, blue, or green for ~15 seconds.
-- A short race runs; winners split the pot proportionally to their bets.
+- A short race runs; winners get 2× their wager.
+
+### Salary review (Audit Office)
+
+Landing on **The Audit Office** by dice (just visiting) opens a salary negotiation. Pick a risk tier, roll 2d6 (higher ask → higher total needed). Cards / jail sends skip this.
 
 ### Trades
 

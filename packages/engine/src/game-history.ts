@@ -1,4 +1,4 @@
-import { AUDIT_OFFICE_INDEX, BOARD_SPACES, GO_SALARY } from "@repo/shared";
+import { AUDIT_OFFICE_INDEX, BOARD_SPACES, paydaySalary } from "@repo/shared";
 import type { GameState } from "@repo/types";
 
 export interface HistoryEntry {
@@ -15,6 +15,8 @@ export interface HistorySnapshot {
   cash: Record<string, number>;
   positions: Record<string, number>;
   jailed: Record<string, boolean>;
+  salaryRaisePercent: Record<string, number>;
+  negotiationSuccess: boolean | null;
   vaultPot: number;
   pendingCardId: string | null;
   auctionActive: boolean;
@@ -28,10 +30,12 @@ export function snapshotForHistory(state: GameState): HistorySnapshot {
   const cash: Record<string, number> = {};
   const positions: Record<string, number> = {};
   const jailed: Record<string, boolean> = {};
+  const salaryRaisePercent: Record<string, number> = {};
   for (const player of state.players) {
     cash[player.playerId] = player.cash;
     positions[player.playerId] = player.position;
     jailed[player.playerId] = player.playerId in state.jail;
+    salaryRaisePercent[player.playerId] = player.salaryRaisePercent ?? 0;
   }
 
   return {
@@ -40,6 +44,8 @@ export function snapshotForHistory(state: GameState): HistorySnapshot {
     cash,
     positions,
     jailed,
+    salaryRaisePercent,
+    negotiationSuccess: state.salaryNegotiation?.success ?? null,
     vaultPot: state.vaultPot,
     pendingCardId: state.pendingCard?.cardId ?? null,
     auctionActive: !!state.auction,
@@ -115,16 +121,13 @@ export function historyEntriesFromDiff(
     entries.push({ id: `hist-${seq}-${entries.length}-${now}`, text, at: now });
   };
 
-  const currentTurnId =
-    next.players[next.currentTurnIndex]?.playerId ?? null;
+  const currentTurnId = next.players[next.currentTurnIndex]?.playerId ?? null;
 
   // Property acquisitions
   for (const [spaceId, ownerId] of Object.entries(next.ownership)) {
     if (prev.ownership[spaceId] !== ownerId) {
       const viaAuction =
-        prev.auctionActive &&
-        !next.auction &&
-        prev.auctionSpaceId === spaceId;
+        prev.auctionActive && !next.auction && prev.auctionSpaceId === spaceId;
       push(
         viaAuction
           ? `${nameOf(ownerId, playerNames)} won ${spaceName(spaceId)} at auction`
@@ -134,10 +137,7 @@ export function historyEntriesFromDiff(
   }
 
   // Card draw
-  if (
-    next.pendingCard &&
-    next.pendingCard.cardId !== prev.pendingCardId
-  ) {
+  if (next.pendingCard && next.pendingCard.cardId !== prev.pendingCardId) {
     const deck =
       next.pendingCard.deck === "wildcard" ? "Wildcard" : "Bailout Fund";
     push(
@@ -184,10 +184,31 @@ export function historyEntriesFromDiff(
       player.position === AUDIT_OFFICE_INDEX;
 
     if (didCollectGoSalary(prevPos, player.position, cashDelta, sentToJail)) {
+      const salary = paydaySalary(player.salaryRaisePercent ?? 0);
       push(
-        `${nameOf(player.playerId, playerNames)} passed PAYDAY and collected $${GO_SALARY}`,
+        `${nameOf(player.playerId, playerNames)} passed PAYDAY and collected $${salary}`,
       );
     }
+  }
+
+  // Salary negotiation outcomes
+  for (const player of next.players) {
+    const beforeRaise = prev.salaryRaisePercent[player.playerId] ?? 0;
+    const afterRaise = player.salaryRaisePercent ?? 0;
+    if (afterRaise > beforeRaise) {
+      const gained = afterRaise - beforeRaise;
+      push(
+        `${nameOf(player.playerId, playerNames)} negotiated a +${gained}% raise (PAYDAY now $${paydaySalary(afterRaise)})`,
+      );
+    }
+  }
+  if (
+    prev.negotiationSuccess === null &&
+    next.salaryNegotiation?.success === false
+  ) {
+    push(
+      `${nameOf(next.salaryNegotiation.playerId, playerNames)}'s raise was declined`,
+    );
   }
 
   if (!buildingsChanged) {
@@ -208,11 +229,7 @@ export function historyEntriesFromDiff(
       push(
         `${nameOf(losers[0]!.playerId, playerNames)} paid $${-losers[0]!.delta} to the bank`,
       );
-    } else if (
-      losers.length === 0 &&
-      gainers.length === 1 &&
-      vaultDelta < 0
-    ) {
+    } else if (losers.length === 0 && gainers.length === 1 && vaultDelta < 0) {
       push(
         `${nameOf(gainers[0]!.playerId, playerNames)} collected $${gainers[0]!.delta} from the bank`,
       );

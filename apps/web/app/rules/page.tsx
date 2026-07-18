@@ -36,9 +36,7 @@ export default function RulesPage() {
           <ol className="list-decimal space-y-2 pl-5">
             <li>Roll the dice and move your token.</li>
             <li>Resolve the space (rent, tax, card, buy, etc.).</li>
-            <li>
-              On an unowned property: buy it, start an auction, or pass.
-            </li>
+            <li>On an unowned property: buy it, start an auction, or pass.</li>
             <li>
               You may build, mortgage, sell buildings, or propose trades while
               it is your turn.
@@ -50,7 +48,9 @@ export default function RulesPage() {
             doubles in one turn sends you to the Audit Office.
           </p>
 
-          <h2 className="pt-4 text-lg font-semibold text-white">Streets & sets</h2>
+          <h2 className="pt-4 text-lg font-semibold text-white">
+            Streets & sets
+          </h2>
           <ul className="list-disc space-y-2 pl-5">
             <li>
               Owning every street in a color set doubles bare-street rent and
@@ -76,20 +76,26 @@ export default function RulesPage() {
             auction leaves the property unowned.
           </p>
 
-          <h2 className="pt-4 text-lg font-semibold text-white">Freight & utilities</h2>
+          <h2 className="pt-4 text-lg font-semibold text-white">
+            Freight & utilities
+          </h2>
           <ul className="list-disc space-y-2 pl-5">
             <li>Freight lines: rent = $25 × lines owned.</li>
             <li>Utilities: rent = dice total × 4 (one) or × 10 (both).</li>
           </ul>
 
-          <h2 className="pt-4 text-lg font-semibold text-white">Wildcard & Bailout Fund</h2>
+          <h2 className="pt-4 text-lg font-semibold text-white">
+            Wildcard & Bailout Fund
+          </h2>
           <p>
             Draw a card and follow its instructions. Audit release cards may be
             kept until you need them. Only the player who drew a card resolves
             it.
           </p>
 
-          <h2 className="pt-4 text-lg font-semibold text-white">The Audit Office</h2>
+          <h2 className="pt-4 text-lg font-semibold text-white">
+            The Audit Office
+          </h2>
           <ul className="list-disc space-y-2 pl-5">
             <li>
               Go to jail via <strong>Audited!</strong>, certain cards, or three
@@ -105,7 +111,9 @@ export default function RulesPage() {
             </li>
           </ul>
 
-          <h2 className="pt-4 text-lg font-semibold text-white">Debt & bankruptcy</h2>
+          <h2 className="pt-4 text-lg font-semibold text-white">
+            Debt & bankruptcy
+          </h2>
           <p>
             If you owe money and cannot pay immediately, sell buildings and
             mortgage streets, then pay. If you still cannot pay and have nothing
@@ -114,25 +122,39 @@ export default function RulesPage() {
 
           <h2 className="pt-4 text-lg font-semibold text-white">The Vault</h2>
           <p>
-            Tax payments feed the center pot. Landing on <strong>The Vault</strong>:
+            Tax payments feed the center pot. Landing on{" "}
+            <strong>The Vault</strong>:
           </p>
           <ul className="list-disc space-y-2 pl-5">
             <li>20% chance — lose 10% of your cash to a thief.</li>
             <li>Otherwise — collect the entire pot.</li>
           </ul>
 
-          <h2 className="pt-4 text-lg font-semibold text-white">GO Grand Prix</h2>
+          <h2 className="pt-4 text-lg font-semibold text-white">
+            Salary review
+          </h2>
           <p>
-            Landing on <strong>PAYDAY</strong> — or drawing a card that sends you
-            there — starts GO Grand Prix: everyone bets on red, blue, or green; a
-            race runs; winners get 2× their wager.
+            Landing on <strong>The Audit Office</strong> by dice (just visiting
+            — not jail) opens a salary negotiation. Pick how hard to push, then
+            roll 2d6 — higher asks need higher totals. Raises stack additively
+            on the $200 base PAYDAY (max +50%). Cards that send you to audit
+            skip this.
+          </p>
+
+          <h2 className="pt-4 text-lg font-semibold text-white">
+            GO Grand Prix
+          </h2>
+          <p>
+            Landing on <strong>PAYDAY</strong> — or drawing a card that sends
+            you there — starts GO Grand Prix: everyone bets on red, blue, or
+            green; a race runs; winners get 2× their wager.
           </p>
 
           <h2 className="pt-4 text-lg font-semibold text-white">Trades</h2>
           <p>
-            Offer cash, streets (no buildings), and Audit release cards. Mortgaged
-            streets may be traded — the receiver pays 10% interest to the bank.
-            The other player must accept or reject.
+            Offer cash, streets (no buildings), and Audit release cards.
+            Mortgaged streets may be traded — the receiver pays 10% interest to
+            the bank. The other player must accept or reject.
           </p>
         </section>
 

@@ -1,5 +1,6 @@
-import { AUDIT_OFFICE_INDEX, BOARD_SIZE, GO_SALARY } from "@repo/shared";
+import { AUDIT_OFFICE_INDEX, BOARD_SIZE } from "@repo/shared";
 import type { GameState } from "@repo/types";
+import { getPlayerPaydaySalary } from "./salary";
 import { cloneState, updatePlayer } from "./state";
 
 export function rollDice(): [number, number] {
@@ -29,7 +30,8 @@ export function movePlayer(
   if (passedGo) {
     const updated = next.players.find((entry) => entry.playerId === playerId);
     if (updated) {
-      next = updatePlayer(next, playerId, { cash: updated.cash + GO_SALARY });
+      const salary = getPlayerPaydaySalary(next, playerId);
+      next = updatePlayer(next, playerId, { cash: updated.cash + salary });
     }
   }
 

@@ -99,6 +99,10 @@ export function playSuccessSound(): void {
   playGameSound("/sounds/success.mp3");
 }
 
+export function playWompWompSound(): void {
+  playGameSound("/sounds/wompwomp.mp3");
+}
+
 export function playWinSound(): void {
   playGameSound("/sounds/win.mp3");
 }

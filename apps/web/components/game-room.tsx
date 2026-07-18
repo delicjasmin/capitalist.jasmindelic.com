@@ -48,6 +48,7 @@ const phaseLabels: Record<TurnPhase, string> = {
   auction: "Auction",
   card_decision: "Card",
   debt_decision: "Pay debt",
+  salary_negotiation: "Salary review",
   go_race_betting: "GO Grand Prix — betting",
   go_race: "GO Grand Prix — racing",
   turn_end: "End turn",

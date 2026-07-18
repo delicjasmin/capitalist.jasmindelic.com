@@ -312,6 +312,7 @@ export function maybeGrantExtraRoll(
     "card_decision",
     "debt_decision",
     "jail_decision",
+    "salary_negotiation",
   ];
 
   if (blockingPhases.includes(state.phase)) {

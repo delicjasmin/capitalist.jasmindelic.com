@@ -281,6 +281,111 @@ describe("applyAction", () => {
     expect(mortgage.state.players[1]?.bankrupt).toBe(false);
   });
 
+  it("opens salary negotiation when landing on audit by dice", () => {
+    vi.spyOn(movement, "rollDice").mockReturnValue([4, 1]);
+
+    let state = createInitialState(["p1", "p2"]);
+    state = {
+      ...state,
+      players: players(state).map((player, index) =>
+        index === 0 ? { ...player, position: 5 } : player,
+      ),
+    };
+
+    const roll = applyAction(state, { type: "roll_dice" }, "p1");
+    expect(roll.ok).toBe(true);
+    if (!roll.ok) return;
+
+    expect(roll.state.players[0]?.position).toBe(10);
+    expect(roll.state.phase).toBe("salary_negotiation");
+    expect(roll.state.salaryNegotiation?.playerId).toBe("p1");
+  });
+
+  it("applies additive salary raise on successful negotiation roll", () => {
+    vi.spyOn(movement, "rollDice").mockReturnValue([5, 6]); // 11
+
+    let state = createInitialState(["p1", "p2"]);
+    state = {
+      ...state,
+      phase: "salary_negotiation",
+      salaryNegotiation: {
+        playerId: "p1",
+        selectedRaisePercent: 25,
+        dice: null,
+        success: null,
+      },
+    };
+
+    const roll = applyAction(state, { type: "roll_salary_negotiation" }, "p1");
+    expect(roll.ok).toBe(true);
+    if (!roll.ok) return;
+
+    expect(roll.state.salaryNegotiation?.success).toBe(true);
+    expect(roll.state.players[0]?.salaryRaisePercent).toBe(25);
+
+    const ack = applyAction(
+      roll.state,
+      { type: "acknowledge_salary_negotiation" },
+      "p1",
+    );
+    expect(ack.ok).toBe(true);
+    if (!ack.ok) return;
+    expect(ack.state.phase).toBe("turn_end");
+    expect(ack.state.salaryNegotiation).toBeNull();
+  });
+
+  it("pays raised PAYDAY salary when passing GO", () => {
+    vi.spyOn(movement, "rollDice").mockReturnValue([3, 2]);
+
+    let state = createInitialState(["p1", "p2"]);
+    state = {
+      ...state,
+      players: players(state).map((player, index) =>
+        index === 0
+          ? { ...player, position: 36, salaryRaisePercent: 20 }
+          : player,
+      ),
+    };
+
+    const roll = applyAction(state, { type: "roll_dice" }, "p1");
+    expect(roll.ok).toBe(true);
+    if (!roll.ok) return;
+
+    // 200 * 1.20 = 240
+    expect(roll.state.players[0]?.cash).toBe(STARTING_CASH + 240);
+  });
+
+  it("hides offers that would exceed the 50% salary cap", () => {
+    let state = createInitialState(["p1", "p2"]);
+    state = {
+      ...state,
+      phase: "salary_negotiation",
+      players: players(state).map((player, index) =>
+        index === 0 ? { ...player, salaryRaisePercent: 45 } : player,
+      ),
+      salaryNegotiation: {
+        playerId: "p1",
+        selectedRaisePercent: null,
+        dice: null,
+        success: null,
+      },
+    };
+
+    const blocked = applyAction(
+      state,
+      { type: "select_salary_offer", raisePercent: 10 },
+      "p1",
+    );
+    expect(blocked.ok).toBe(false);
+
+    const ok = applyAction(
+      state,
+      { type: "select_salary_offer", raisePercent: 5 },
+      "p1",
+    );
+    expect(ok.ok).toBe(true);
+  });
+
   it("enters buy_decision on unowned property and pass ends turn", () => {
     vi.spyOn(movement, "rollDice").mockReturnValue([1, 0]);
 
@@ -1250,6 +1355,8 @@ describe("historyEntriesFromDiff", () => {
       cash: { a: 1500, b: 1500 },
       positions: { a: 0, b: 0 },
       jailed: { a: false, b: false },
+      salaryRaisePercent: { a: 0, b: 0 },
+      negotiationSuccess: null,
       vaultPot: 0,
       pendingCardId: null,
       auctionActive: false,
@@ -1381,9 +1488,9 @@ describe("historyEntriesFromDiff", () => {
     });
 
     const entries = historyEntriesFromDiff(prev, next, names, 3);
-    expect(
-      entries.some((e) => e.text.includes("Alice drew a Wildcard")),
-    ).toBe(true);
+    expect(entries.some((e) => e.text.includes("Alice drew a Wildcard"))).toBe(
+      true,
+    );
   });
 
   it("records auction win", () => {
@@ -1449,9 +1556,7 @@ describe("historyEntriesFromDiff", () => {
     const entries = historyEntriesFromDiff(prev, next, names, 5);
     expect(
       entries.some(
-        (e) =>
-          e.text ===
-          `Alice passed PAYDAY and collected $${GO_SALARY}`,
+        (e) => e.text === `Alice passed PAYDAY and collected $${GO_SALARY}`,
       ),
     ).toBe(true);
   });
@@ -1486,9 +1591,7 @@ describe("historyEntriesFromDiff", () => {
     const entries = historyEntriesFromDiff(prev, next, names, 6);
     expect(
       entries.some(
-        (e) =>
-          e.text ===
-          `Alice passed PAYDAY and collected $${GO_SALARY}`,
+        (e) => e.text === `Alice passed PAYDAY and collected $${GO_SALARY}`,
       ),
     ).toBe(true);
   });
@@ -1519,9 +1622,7 @@ describe("historyEntriesFromDiff", () => {
     });
 
     const entries = historyEntriesFromDiff(prev, next, names, 7);
-    expect(
-      entries.some((e) => e.text.includes("passed PAYDAY")),
-    ).toBe(false);
+    expect(entries.some((e) => e.text.includes("passed PAYDAY"))).toBe(false);
   });
 
   it("does not record PAYDAY salary when sent to jail", () => {
@@ -1553,9 +1654,7 @@ describe("historyEntriesFromDiff", () => {
     });
 
     const entries = historyEntriesFromDiff(prev, next, names, 8);
-    expect(
-      entries.some((e) => e.text.includes("passed PAYDAY")),
-    ).toBe(false);
+    expect(entries.some((e) => e.text.includes("passed PAYDAY"))).toBe(false);
   });
 });
 

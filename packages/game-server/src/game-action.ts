@@ -55,6 +55,18 @@ export const gameActionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("advance_go_race") }),
   z.object({ type: z.literal("finish_go_race") }),
   z.object({
+    type: z.literal("select_salary_offer"),
+    raisePercent: z.union([
+      z.literal(5),
+      z.literal(10),
+      z.literal(15),
+      z.literal(20),
+      z.literal(25),
+    ]),
+  }),
+  z.object({ type: z.literal("roll_salary_negotiation") }),
+  z.object({ type: z.literal("acknowledge_salary_negotiation") }),
+  z.object({
     type: z.literal("debug_land_on"),
     spaceIndex: z.number().int().min(0).max(39),
   }),

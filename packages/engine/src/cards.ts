@@ -5,7 +5,6 @@ import {
   createShuffledDeck,
   getSpaceById,
   GO_RACE_BETTING_MS,
-  GO_SALARY,
   isPurchasable,
 } from "@repo/shared";
 import type { BuildingLevel, CardDeck, GameState, PendingDebt } from "@repo/types";
@@ -13,6 +12,7 @@ import { enqueueDebts, hasPendingDebt, tryChargeDebt } from "./debt";
 import { sendToJail } from "./jail";
 import { creditPlayer } from "./rent";
 import { finalizeTurnPhase, resolveLanding } from "./resolve";
+import { getPlayerPaydaySalary } from "./salary";
 import { cloneState } from "./state";
 
 function drawCardIndex(deck: number[], deckSize: number): [number, number[]] {
@@ -110,13 +110,15 @@ function moveToSpace(
 
   let next = cloneState(state);
   const passedGo = space.index < player.position && space.index !== 0;
+  const salary =
+    collectGo || passedGo ? getPlayerPaydaySalary(state, playerId) : 0;
 
   next.players = next.players.map((entry) =>
     entry.playerId === playerId
       ? {
           ...entry,
           position: space.index,
-          cash: entry.cash + (collectGo || passedGo ? GO_SALARY : 0),
+          cash: entry.cash + salary,
         }
       : entry,
   );

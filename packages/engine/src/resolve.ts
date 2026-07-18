@@ -1,19 +1,18 @@
 import { getSpace, isPurchasable } from "@repo/shared";
 import type { GameState } from "@repo/types";
 import { drawAndApplyCard } from "./cards";
-import {
-  finalizeTurnPhase,
-  tryChargeDebt,
-} from "./debt";
+import { finalizeTurnPhase, tryChargeDebt } from "./debt";
 import { resolveVaultLanding } from "./vault";
 import { beginGoRace } from "./go-race";
 import { isInJail, sendToJail } from "./jail";
 import { computeRent } from "./rent";
+import { beginSalaryNegotiation } from "./salary";
 import { cloneState } from "./state";
 
 interface ResolveOptions {
   rentMultiplier?: number;
   nowMs?: number;
+  salaryNegotiation?: boolean;
 }
 
 function tryPayRent(
@@ -48,6 +47,9 @@ export function resolveLanding(
       return beginGoRace(next, playerId, options.nowMs ?? Date.now());
 
     case "audit_office":
+      if (options.salaryNegotiation && !isInJail(next, playerId)) {
+        return beginSalaryNegotiation(next, playerId);
+      }
       next.phase = "turn_end";
       return finalizeTurnPhase(next);
 
@@ -113,7 +115,10 @@ export function resolveLanding(
   }
 }
 
-export function canBuyPendingSpace(state: GameState, playerId: string): boolean {
+export function canBuyPendingSpace(
+  state: GameState,
+  playerId: string,
+): boolean {
   if (state.phase !== "buy_decision" || !state.pendingSpaceId) {
     return false;
   }
@@ -123,7 +128,8 @@ export function canBuyPendingSpace(state: GameState, playerId: string): boolean 
   }
 
   const space = getSpace(
-    state.players.find((player) => player.playerId === playerId)?.position ?? -1,
+    state.players.find((player) => player.playerId === playerId)?.position ??
+      -1,
   );
 
   if (space.id !== state.pendingSpaceId || !isPurchasable(space)) {

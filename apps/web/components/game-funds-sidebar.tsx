@@ -3,7 +3,7 @@
 import { CoinStack } from "@/components/coin-flight-overlay";
 import { moneyAnchorId, moneyNameAnchorId } from "@repo/engine/coin-flights";
 import type { HistoryEntry } from "@repo/engine/game-history";
-import { BOARD_SPACES } from "@repo/shared";
+import { BOARD_SPACES, paydaySalary } from "@repo/shared";
 import type { GameAction, GameState } from "@repo/types";
 import { ChevronDown, Home, Hotel, Landmark } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -228,6 +228,22 @@ function PlayerCollapsible({
             {name}
             {isCurrent ? " · turn" : ""}
           </span>
+          {(() => {
+            const raise =
+              state.players.find((p) => p.playerId === playerId)
+                ?.salaryRaisePercent ?? 0;
+            if (raise <= 0) {
+              return null;
+            }
+            return (
+              <span
+                className="shrink-0 rounded bg-amber-500/20 px-1.5 py-0.5 text-[0.6rem] font-semibold text-amber-200"
+                title="PAYDAY salary"
+              >
+                ${paydaySalary(raise)}
+              </span>
+            );
+          })()}
         </div>
         <CoinStack
           id={moneyAnchorId({ kind: "player", playerId })}

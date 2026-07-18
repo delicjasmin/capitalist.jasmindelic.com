@@ -33,6 +33,16 @@ export {
   VAULT_ROBBERY_RATE,
 } from "./constants";
 export {
+  MAX_SALARY_RAISE_PERCENT,
+  SALARY_OFFERS,
+  availableSalaryOffers,
+  getSalaryOffer,
+  negotiationSucceeded,
+  paydaySalary,
+  remainingSalaryRaiseRoom,
+  type SalaryOffer,
+} from "./salary";
+export {
   gameLookupFromRouteParam,
   gamePathFromCode,
   generateGameCode,
