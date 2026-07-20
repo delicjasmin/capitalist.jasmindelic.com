@@ -4,14 +4,12 @@ import { ownsStreet } from "@repo/engine/properties";
 import {
   BOARD_SPACES,
   getPropertyMeta,
+  railroadRent,
   UNMORTGAGE_INTEREST,
 } from "@repo/shared";
-import type { GameState, PropertyGroup } from "@repo/types";
+import type { GameState, PropertyGroup, SpaceKind } from "@repo/types";
 import { Hotel, Home } from "lucide-react";
-import {
-  GROUP_COLORS,
-  GROUP_TEXT_COLORS,
-} from "./game-board/board-layout";
+import { GROUP_COLORS, GROUP_TEXT_COLORS } from "./game-board/board-layout";
 
 const RENT_LABELS = [
   "Base rent",
@@ -21,6 +19,19 @@ const RENT_LABELS = [
   "With 4 houses",
   "With hotel",
 ] as const;
+
+const SPACE_DESCRIPTIONS: Partial<Record<SpaceKind, string>> = {
+  payday:
+    "Collect salary when you land here or pass by. Landing also starts a GO Grand Prix race.",
+  audit_office:
+    "If you're being audited, you stay here for up to 3 turns. Just visiting? You can negotiate a salary raise.",
+  vault:
+    "Open the vault and collect the tax pot. However, there's a small chance a thief can steal some of your cash instead.",
+  go_to_audit:
+    "Sent straight to The Audit Office for up to 3 turns. You do not pass PAYDAY or collect salary.",
+  wildcard: "Draw a Wildcard card.",
+  bailout_fund: "Draw a Bailout Fund card.",
+};
 
 function mortgageValue(price: number): number {
   return Math.floor(price / 2);
@@ -96,9 +107,11 @@ export function PropertyDetailCard({
       ? countOwnedInGroup(state, ownerId, "utility")
       : 0;
 
+  const description = SPACE_DESCRIPTIONS[space.kind];
+
   return (
     <div
-      className={`overflow-hidden rounded-xl border-2 border-ink/15 bg-[#FFFCF3] text-ink shadow-sm ${className}`}
+      className={`border-ink/15 text-ink overflow-hidden rounded-xl border-2 bg-[#FFFCF3] shadow-sm ${className}`}
     >
       <div
         className="px-3 py-2.5"
@@ -126,9 +139,11 @@ export function PropertyDetailCard({
               <span className="ml-1 font-bold text-amber-700">· Mortgaged</span>
             ) : null}
           </p>
-        ) : (
+        ) : description ? (
+          <p className="text-xs opacity-80">{description}</p>
+        ) : showFinance ? (
           <p className="text-xs opacity-60">Unowned</p>
-        )}
+        ) : null}
 
         {level > 0 ? (
           <p className="flex items-center gap-1 text-xs font-medium">
@@ -187,7 +202,7 @@ export function PropertyDetailCard({
                 <span>
                   {count} freight line{count === 1 ? "" : "s"}
                 </span>
-                <span className="tabular-nums">${25 * count}</span>
+                <span className="tabular-nums">${railroadRent(count)}</span>
               </li>
             ))}
           </ul>
@@ -215,7 +230,7 @@ export function PropertyDetailCard({
         ) : null}
 
         {showFinance && price > 0 ? (
-          <ul className="mt-1 space-y-1 border-t border-ink/10 pt-2 text-xs">
+          <ul className="border-ink/10 mt-1 space-y-1 border-t pt-2 text-xs">
             {meta && space.kind === "property" ? (
               <>
                 <li className="flex justify-between gap-2">
@@ -250,13 +265,6 @@ export function PropertyDetailCard({
         {space.kind === "tax" && space.taxAmount != null ? (
           <p className="text-xs font-semibold">Tax ${space.taxAmount}</p>
         ) : null}
-
-        {(space.kind === "wildcard" || space.kind === "bailout_fund") && (
-          <p className="text-xs opacity-70">
-            Draw a{" "}
-            {space.kind === "wildcard" ? "Wildcard" : "Bailout Fund"} card
-          </p>
-        )}
       </div>
     </div>
   );

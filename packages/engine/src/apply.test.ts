@@ -451,6 +451,7 @@ describe("applyAction", () => {
       ownership: {
         "ironclad-freight": "p2",
         "continental-cargo": "p2",
+        "harborline-shipping": "p2",
       },
       players: players(state).map((player, index) =>
         index === 0 ? { ...player, position: 4 } : player,
@@ -461,8 +462,8 @@ describe("applyAction", () => {
     expect(roll.ok).toBe(true);
     if (!roll.ok) return;
 
-    expect(roll.state.players[0]?.cash).toBe(STARTING_CASH - 50);
-    expect(roll.state.players[1]?.cash).toBe(STARTING_CASH + 50);
+    expect(roll.state.players[0]?.cash).toBe(STARTING_CASH - 100);
+    expect(roll.state.players[1]?.cash).toBe(STARTING_CASH + 100);
   });
 
   it("skips bankrupt players when advancing turn", () => {

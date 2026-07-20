@@ -1,9 +1,13 @@
-import { BOARD_SPACES, getPropertyMeta } from "@repo/shared";
+import { BOARD_SPACES, getPropertyMeta, railroadRent } from "@repo/shared";
 import type { GameState } from "@repo/types";
 import { ownsStreet } from "./properties";
 import { updatePlayer } from "./state";
 
-function countOwnedInGroup(state: GameState, ownerId: string, group: string): number {
+function countOwnedInGroup(
+  state: GameState,
+  ownerId: string,
+  group: string,
+): number {
   return Object.entries(state.ownership).filter(([spaceId, playerId]) => {
     if (playerId !== ownerId) {
       return false;
@@ -53,7 +57,7 @@ export function computeRent(
 
   if (space.kind === "railroad") {
     const ownedRailroads = countOwnedInGroup(state, ownerId, "railroad");
-    return 25 * ownedRailroads;
+    return railroadRent(ownedRailroads);
   }
 
   if (space.kind === "utility") {
@@ -74,7 +78,9 @@ export function transferCash(
   toPlayerId: string,
   amount: number,
 ): GameState {
-  const payer = state.players.find((player) => player.playerId === fromPlayerId);
+  const payer = state.players.find(
+    (player) => player.playerId === fromPlayerId,
+  );
   const payee = state.players.find((player) => player.playerId === toPlayerId);
 
   if (!payer || !payee) {

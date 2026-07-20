@@ -48,7 +48,7 @@ When you decline to buy, you may **start an auction** so all players can bid. Pa
 ### Rent
 
 - **Streets** — rent rises with buildings; full-set ownership doubles bare-street rent.
-- **Freight lines** — $25 × number of lines you own (1→$25, 2→$50, 3→$100, 4→$200).
+- **Freight lines** — rent doubles with each line owned (1→$25, 2→$50, 3→$100, 4→$200).
 - **Utilities** — dice total × 4 (one utility) or × 10 (both).
 
 ### Cards

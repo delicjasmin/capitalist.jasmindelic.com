@@ -12,6 +12,7 @@ import { ownsStreet } from "@repo/engine/properties";
 import {
   BOARD_SPACES,
   getPropertyMeta,
+  railroadRent,
   UNMORTGAGE_INTEREST,
 } from "@repo/shared";
 import type { GameAction, GameState, PropertyGroup } from "@repo/types";
@@ -95,10 +96,6 @@ function countOwnedInGroup(
   return BOARD_SPACES.filter((space) => space.group === group).filter(
     (space) => state.ownership[space.id] === playerId,
   ).length;
-}
-
-function railroadRent(ownedCount: number): number {
-  return 25 * ownedCount;
 }
 
 function utilityRentDescription(ownedCount: number): string {

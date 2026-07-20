@@ -50,4 +50,5 @@ export {
   getSpaceById,
   isGameCode,
   isPurchasable,
+  railroadRent,
 } from "./utils";

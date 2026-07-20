@@ -84,9 +84,11 @@ function ColorBanner({
           : "h-[16%] min-h-[4px] w-full shrink-0";
 
     if (orientation === "bottom") {
-      borderClass = edge === "inner" ? "border-b border-ink/30" : "border-t border-ink/40";
+      borderClass =
+        edge === "inner" ? "border-b border-ink/30" : "border-t border-ink/40";
     } else {
-      borderClass = edge === "inner" ? "border-t border-ink/30" : "border-b border-ink/40";
+      borderClass =
+        edge === "inner" ? "border-t border-ink/30" : "border-b border-ink/40";
     }
   } else {
     sizeClass =
@@ -97,9 +99,11 @@ function ColorBanner({
           : "h-full w-[16%] min-w-[4px] shrink-0";
 
     if (orientation === "left") {
-      borderClass = edge === "inner" ? "border-l border-ink/30" : "border-r border-ink/40";
+      borderClass =
+        edge === "inner" ? "border-l border-ink/30" : "border-r border-ink/40";
     } else {
-      borderClass = edge === "inner" ? "border-r border-ink/30" : "border-l border-ink/40";
+      borderClass =
+        edge === "inner" ? "border-r border-ink/30" : "border-l border-ink/40";
     }
   }
 
@@ -113,25 +117,29 @@ function ColorBanner({
       }}
     >
       {buildings ? (
-        <div className={`${getBuildingsContainerClass(orientation)} px-0.5 py-0.5`}>
+        <div
+          className={`${getBuildingsContainerClass(orientation)} px-0.5 py-0.5`}
+        >
           {buildings}
         </div>
       ) : null}
       {icon ? (
         <div
           className="flex h-[80%] max-h-5 w-full items-center justify-center px-0.5 [&_svg]:h-full [&_svg]:w-auto"
-          style={{ transform: `rotate(${getBannerIconRotation(orientation)}deg)` }}
+          style={{
+            transform: `rotate(${getBannerIconRotation(orientation)}deg)`,
+          }}
         >
           {icon}
         </div>
       ) : null}
       {showInspectHint && edge === "inner" ? (
         <span
-          className="pointer-events-none absolute inset-0 flex items-center justify-center opacity-0 transition-opacity group-hover/tile:opacity-100 group-focus-within/tile:opacity-100"
+          className="pointer-events-none absolute inset-0 flex items-center justify-center opacity-0 transition-opacity group-focus-within/tile:opacity-100 group-hover/tile:opacity-100"
           aria-hidden
         >
           <span
-            className="flex h-3.5 w-3.5 items-center justify-center rounded-full bg-ink/55 text-[0.55rem] font-black text-white shadow-sm"
+            className="bg-ink/55 flex h-3.5 w-3.5 items-center justify-center rounded-full text-[0.55rem] font-black text-white shadow-sm"
             style={{
               transform: `rotate(${getInspectChevronRotation(orientation)}deg)`,
             }}
@@ -166,7 +174,7 @@ function BuildingDots({
   if (level === 5) {
     return (
       <span
-        className="rounded-sm border border-ink/70 px-0.5 py-px font-black leading-none text-white"
+        className="border-ink/70 rounded-sm border px-0.5 py-px leading-none font-black text-white"
         style={{
           backgroundColor: "#DC2626",
           fontSize: compact
@@ -204,7 +212,15 @@ function BuildingDots({
             stroke="#1c1a24"
             strokeWidth="0.8"
           />
-          <rect x="3.5" y="8" width="2" height="2" fill="#ecfdf5" stroke="#1c1a24" strokeWidth="0.5" />
+          <rect
+            x="3.5"
+            y="8"
+            width="2"
+            height="2"
+            fill="#ecfdf5"
+            stroke="#1c1a24"
+            strokeWidth="0.5"
+          />
         </svg>
       ))}
     </div>
@@ -213,16 +229,19 @@ function BuildingDots({
 
 function PaydayCorner() {
   return (
-    <div className="flex h-full w-full flex-col items-center justify-center gap-0.5 border-b-4 border-gold/50 bg-[#FFFCF3] p-1">
+    <div className="border-gold/50 flex h-full w-full flex-col items-center justify-center gap-0.5 border-b-4 bg-[#FFFCF3] p-1">
       <PaydayIcon className="h-7 w-7 sm:h-9 sm:w-9" />
       <span
-        className="board-tile-text text-center font-display font-black text-ink"
-        style={{ fontSize: "clamp(0.5rem, 1.5vw, 0.75rem)", letterSpacing: "0.04em" }}
+        className="board-tile-text font-display text-ink text-center font-black"
+        style={{
+          fontSize: "clamp(0.5rem, 1.5vw, 0.75rem)",
+          letterSpacing: "0.04em",
+        }}
       >
         PAYDAY
       </span>
       <span
-        className="board-tile-text text-center font-semibold text-ink-soft"
+        className="board-tile-text text-ink-soft text-center font-semibold"
         style={{ fontSize: "clamp(0.34rem, 0.95vw, 0.48rem)" }}
       >
         Collect $200
@@ -233,21 +252,15 @@ function PaydayCorner() {
 
 function AuditCorner() {
   return (
-    <div className="relative flex h-full w-full flex-col items-center justify-center gap-1 overflow-hidden border-r-4 border-sky/40 bg-[#FFFCF3] p-1">
+    <div className="border-sky/40 flex h-full w-full flex-col items-center justify-center gap-1 overflow-hidden border-r-4 bg-[#FFFCF3] p-1">
       <AuditIcon className="h-7 w-7 sm:h-9 sm:w-9" />
       <span
-        className="board-tile-text text-center font-display font-black leading-tight text-ink"
+        className="board-tile-text font-display text-ink text-center leading-tight font-black"
         style={{ fontSize: "clamp(0.38rem, 1.05vw, 0.58rem)" }}
       >
         The Audit
         <br />
         Office
-      </span>
-      <span
-        className="absolute bottom-1 left-1 font-semibold text-ink-soft"
-        style={{ fontSize: "clamp(0.24rem, 0.65vw, 0.36rem)" }}
-      >
-        Just reviewing
       </span>
     </div>
   );
@@ -255,16 +268,16 @@ function AuditCorner() {
 
 function VaultCorner({ jackpot }: { jackpot: number }) {
   return (
-    <div className="flex h-full w-full flex-col items-center justify-center gap-0.5 border-t-4 border-violet/40 bg-[#FFFCF3] p-1">
+    <div className="border-violet/40 flex h-full w-full flex-col items-center justify-center gap-0.5 border-t-4 bg-[#FFFCF3] p-1">
       <VaultIcon className="h-7 w-7 sm:h-9 sm:w-9" />
       <span
-        className="board-tile-text text-center font-display font-black text-ink"
+        className="board-tile-text font-display text-ink text-center font-black"
         style={{ fontSize: "clamp(0.38rem, 1.05vw, 0.58rem)" }}
       >
         The Vault
       </span>
       <span
-        className="board-tile-text font-display font-black text-violet"
+        className="board-tile-text font-display text-violet font-black"
         style={{ fontSize: "clamp(0.55rem, 1.6vw, 0.85rem)" }}
       >
         ${jackpot.toLocaleString()}
@@ -275,11 +288,14 @@ function VaultCorner({ jackpot }: { jackpot: number }) {
 
 function GoToJailCorner() {
   return (
-    <div className="flex h-full w-full flex-col items-center justify-center gap-0.5 border-l-4 border-crimson/40 bg-[#FFFCF3] p-1">
+    <div className="border-crimson/40 flex h-full w-full flex-col items-center justify-center gap-0.5 border-l-4 bg-[#FFFCF3] p-1">
       <GoToJailIcon className="h-8 w-8 sm:h-10 sm:w-10" />
       <span
-        className="board-tile-text text-center font-display font-black leading-tight text-crimson"
-        style={{ fontSize: "clamp(0.34rem, 0.95vw, 0.52rem)", letterSpacing: "0.02em" }}
+        className="board-tile-text font-display text-crimson text-center leading-tight font-black"
+        style={{
+          fontSize: "clamp(0.34rem, 0.95vw, 0.52rem)",
+          letterSpacing: "0.02em",
+        }}
       >
         Go to
         <br />
@@ -503,9 +519,7 @@ function TileContent({
   const layout = getTileContentLayout(orientation);
   const isVerticalEdge = orientation === "left" || orientation === "right";
   const textClass =
-    space.price != null
-      ? layout.textClass
-      : "justify-center items-center";
+    space.price != null ? layout.textClass : "justify-center items-center";
 
   const nameStyle = {
     fontSize: isVerticalEdge
@@ -534,13 +548,20 @@ function TileContent({
         className={`absolute inset-0 z-0 flex flex-col ${textClass} px-0.5 text-center`}
       >
         <div className="flex max-w-full flex-col items-center gap-0.5">
-          <span className="board-tile-text max-w-full font-black" style={nameStyle}>
+          <span
+            className="board-tile-text max-w-full font-black"
+            style={nameStyle}
+          >
             {formatTileName(space.name)}
           </span>
 
           {space.price ? (
             <span className="board-tile-text font-bold" style={priceStyle}>
               ${space.price}
+            </span>
+          ) : space.taxAmount ? (
+            <span className="board-tile-text font-bold" style={priceStyle}>
+              ${space.taxAmount}
             </span>
           ) : null}
 
@@ -594,7 +615,7 @@ export function BoardTile({
           return <GoToJailCorner />;
         default:
           return (
-            <div className="flex h-full w-full items-center justify-center bg-paper">
+            <div className="bg-paper flex h-full w-full items-center justify-center">
               <span className="text-[0.55rem] font-bold">{space.name}</span>
             </div>
           );
@@ -615,7 +636,7 @@ export function BoardTile({
         <button
           type="button"
           onClick={onSelect}
-          className={`group/tile relative h-full w-full overflow-hidden border-2 border-ink shadow-hard-sm transition ${ringClasses}`}
+          className={`group/tile border-ink shadow-hard-sm relative h-full w-full overflow-hidden border-2 transition ${ringClasses}`}
           title={space.name}
           aria-label={`View ${space.name}`}
         >
@@ -626,7 +647,7 @@ export function BoardTile({
 
     return (
       <div
-        className={`relative h-full w-full overflow-hidden border-2 border-ink shadow-hard-sm transition ${ringClasses}`}
+        className={`border-ink shadow-hard-sm relative h-full w-full overflow-hidden border-2 transition ${ringClasses}`}
         title={space.name}
       >
         {cornerInner}
@@ -665,7 +686,7 @@ export function BoardTile({
       <button
         type="button"
         onClick={onSelect}
-        className={`group/tile relative h-full w-full overflow-hidden border-2 border-ink text-left transition ${mortgaged ? "opacity-60 grayscale-25" : ""} ${ringClasses}`}
+        className={`group/tile border-ink relative h-full w-full overflow-hidden border-2 text-left transition ${mortgaged ? "opacity-60 grayscale-25" : ""} ${ringClasses}`}
         style={{ backgroundColor: "#FFFCF3" }}
         title={space.name}
         aria-label={`View ${space.name}`}
@@ -677,7 +698,7 @@ export function BoardTile({
 
   return (
     <div
-      className={`relative h-full w-full overflow-hidden border-2 border-ink transition ${mortgaged ? "opacity-60 grayscale-25" : ""} ${ringClasses}`}
+      className={`border-ink relative h-full w-full overflow-hidden border-2 transition ${mortgaged ? "opacity-60 grayscale-25" : ""} ${ringClasses}`}
       style={{ backgroundColor: "#FFFCF3" }}
       title={space.name}
     >
