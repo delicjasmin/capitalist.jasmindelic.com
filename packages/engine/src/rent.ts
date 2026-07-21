@@ -22,6 +22,7 @@ export function computeRent(
   state: GameState,
   spaceId: string,
   ownerId: string,
+  rentMultiplier = 1,
 ): number {
   const space = BOARD_SPACES.find((entry) => entry.id === spaceId);
 
@@ -57,7 +58,7 @@ export function computeRent(
 
   if (space.kind === "railroad") {
     const ownedRailroads = countOwnedInGroup(state, ownerId, "railroad");
-    return railroadRent(ownedRailroads);
+    return railroadRent(ownedRailroads) * rentMultiplier;
   }
 
   if (space.kind === "utility") {
@@ -65,7 +66,8 @@ export function computeRent(
       ? state.lastDiceRoll[0] + state.lastDiceRoll[1]
       : 0;
     const ownedUtilities = countOwnedInGroup(state, ownerId, "utility");
-    const multiplier = ownedUtilities >= 2 ? 10 : 4;
+    const multiplier =
+      rentMultiplier === 1 ? (ownedUtilities >= 2 ? 10 : 4) : rentMultiplier;
     return diceTotal * multiplier;
   }
 

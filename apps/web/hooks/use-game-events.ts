@@ -25,7 +25,6 @@ import {
   playWinSound,
 } from "@/lib/game-sounds";
 import { getActiveActorId } from "@/lib/turn-event";
-import { ownsStreet } from "@repo/engine/properties";
 import { BOARD_SPACES, getSpace } from "@repo/shared";
 import type { GameEvent, GameEventType, GameState } from "@repo/types";
 import { useEffect, useRef, useState } from "react";
@@ -152,7 +151,31 @@ export function useGameEvents(
   const constructionTimerRef = useRef<number | null>(null);
   const deconstructionTimerRef = useRef<number | null>(null);
   const reminderTimerRef = useRef<number | null>(null);
-  const reminderKeyRef = useRef<string | null>(null);
+  const reminderEnabledRef = useRef(false);
+  const reminderActivityRef = useRef(0);
+
+  const clearReminderTimer = () => {
+    if (reminderTimerRef.current !== null) {
+      window.clearTimeout(reminderTimerRef.current);
+      reminderTimerRef.current = null;
+    }
+  };
+
+  const scheduleReminderTimerRef = useRef<() => void>(() => {});
+  scheduleReminderTimerRef.current = () => {
+    if (!reminderEnabledRef.current) {
+      return;
+    }
+
+    clearReminderTimer();
+    reminderTimerRef.current = window.setTimeout(() => {
+      if (!reminderEnabledRef.current) {
+        return;
+      }
+      playTurnReminderSound();
+      scheduleReminderTimerRef.current();
+    }, TURN_REMINDER_MS);
+  };
 
   const eventSeq = state?.eventSeq ?? 0;
   const lastEvent = state?.lastEvent ?? null;
@@ -165,9 +188,7 @@ export function useGameEvents(
       if (deconstructionTimerRef.current !== null) {
         window.clearTimeout(deconstructionTimerRef.current);
       }
-      if (reminderTimerRef.current !== null) {
-        window.clearTimeout(reminderTimerRef.current);
-      }
+      clearReminderTimer();
     };
   }, []);
 
@@ -570,9 +591,11 @@ export function useGameEvents(
     };
   }, [state, sessionUserId]);
 
-  // Turn reminder after 10s idle while you're the active actor
+  // Turn reminder: repeat every 10s of physical inactivity while it's your turn.
   useEffect(() => {
     if (!state || !sessionUserId || !syncedRef.current) {
+      reminderEnabledRef.current = false;
+      clearReminderTimer();
       return;
     }
 
@@ -583,41 +606,59 @@ export function useGameEvents(
       state.phase !== "go_race" &&
       state.phase !== "go_race_betting";
 
-    const key = actionable
-      ? [
-          state.turnNumber,
-          state.phase,
-          actorId,
-          state.auction?.activeBidderId ?? "",
-          state.pendingDebtQueue[0]?.amount ?? "",
-          state.pendingCard?.cardId ?? "",
-        ].join(":")
-      : null;
+    const wasEnabled = reminderEnabledRef.current;
+    reminderEnabledRef.current = actionable;
 
-    if (!key) {
-      if (reminderTimerRef.current !== null) {
-        window.clearTimeout(reminderTimerRef.current);
-        reminderTimerRef.current = null;
-      }
-      reminderKeyRef.current = null;
+    if (!actionable) {
+      clearReminderTimer();
       return;
     }
 
-    // Same decision window — keep the existing reminder timer.
-    if (reminderKeyRef.current === key && reminderTimerRef.current !== null) {
-      return;
+    if (!wasEnabled) {
+      scheduleReminderTimerRef.current();
     }
-
-    if (reminderTimerRef.current !== null) {
-      window.clearTimeout(reminderTimerRef.current);
-    }
-
-    reminderKeyRef.current = key;
-    reminderTimerRef.current = window.setTimeout(() => {
-      playTurnReminderSound();
-      reminderTimerRef.current = null;
-    }, TURN_REMINDER_MS);
   }, [state, sessionUserId]);
+
+  useEffect(() => {
+    if (!sessionUserId) {
+      return;
+    }
+
+    const resetIdleCountdown = () => {
+      if (!reminderEnabledRef.current) {
+        return;
+      }
+      scheduleReminderTimerRef.current();
+    };
+
+    const onContinuousActivity = () => {
+      const now = Date.now();
+      if (now - reminderActivityRef.current < 500) {
+        return;
+      }
+      reminderActivityRef.current = now;
+      resetIdleCountdown();
+    };
+
+    const discreteEvents = ["pointerdown", "keydown", "touchstart"] as const;
+    const continuousEvents = ["mousemove", "wheel", "touchmove"] as const;
+
+    for (const event of discreteEvents) {
+      window.addEventListener(event, resetIdleCountdown, { passive: true });
+    }
+    for (const event of continuousEvents) {
+      window.addEventListener(event, onContinuousActivity, { passive: true });
+    }
+
+    return () => {
+      for (const event of discreteEvents) {
+        window.removeEventListener(event, resetIdleCountdown);
+      }
+      for (const event of continuousEvents) {
+        window.removeEventListener(event, onContinuousActivity);
+      }
+    };
+  }, [sessionUserId]);
 
   useEffect(() => {
     if (!activeEvent) {

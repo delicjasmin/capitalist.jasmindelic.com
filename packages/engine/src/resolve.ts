@@ -22,7 +22,7 @@ function tryPayRent(
   ownerId: string,
   rentMultiplier = 1,
 ): GameState {
-  const rent = computeRent(state, spaceId, ownerId) * rentMultiplier;
+  const rent = computeRent(state, spaceId, ownerId, rentMultiplier);
 
   return tryChargeDebt(state, playerId, rent, "rent", ownerId, null, spaceId);
 }
