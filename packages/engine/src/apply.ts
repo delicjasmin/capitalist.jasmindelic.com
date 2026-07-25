@@ -120,7 +120,11 @@ function isAssetManagementPhase(state: GameState, actorId: string): boolean {
   return state.phase === "turn_end" || state.phase === "roll";
 }
 
-function handleRollDice(state: GameState, actorId: string): ActionResult {
+function handleRollDice(
+  state: GameState,
+  actorId: string,
+  forcedDice?: [number, number],
+): ActionResult {
   const inJail = isInJail(state, actorId);
 
   if (inJail) {
@@ -135,7 +139,7 @@ function handleRollDice(state: GameState, actorId: string): ActionResult {
     return failure("Dice can only be rolled at the start of a turn");
   }
 
-  const dice = movement.rollDice();
+  const dice = forcedDice ?? movement.rollDice();
   const isDoubles = dice[0] === dice[1];
   let next = movement.setLastDiceRoll(state, dice);
 
@@ -610,6 +614,30 @@ function handleDebugLandOn(
   return success(next);
 }
 
+function handleDebugRollDice(
+  state: GameState,
+  actorId: string,
+  die1: number,
+  die2: number,
+): ActionResult {
+  if (!isDebugActionsEnabled()) {
+    return failure("Debug actions are disabled");
+  }
+
+  if (
+    !Number.isInteger(die1) ||
+    !Number.isInteger(die2) ||
+    die1 < 1 ||
+    die1 > 6 ||
+    die2 < 1 ||
+    die2 > 6
+  ) {
+    return failure("Dice must be integers from 1 to 6");
+  }
+
+  return handleRollDice(state, actorId, [die1, die2]);
+}
+
 function handleSelectSalaryOffer(
   state: GameState,
   actorId: string,
@@ -678,6 +706,7 @@ export function applyAction(
     "advance_go_race",
     "finish_go_race",
     "debug_land_on",
+    "debug_roll_dice",
     "sell_house",
     "mortgage_property",
     "unmortgage_property",
@@ -795,8 +824,12 @@ export function applyAction(
       return handleAcknowledgeSalaryNegotiation(state, actorId);
     case "debug_land_on":
       return handleDebugLandOn(state, actorId, action.spaceIndex);
-    default:
-      return failure("Unknown action");
+    case "debug_roll_dice":
+      return handleDebugRollDice(state, actorId, action.die1, action.die2);
+    default: {
+      const _exhaustive: never = action;
+      return failure(`Unknown action: ${(_exhaustive as GameAction).type}`);
+    }
   }
 }
 

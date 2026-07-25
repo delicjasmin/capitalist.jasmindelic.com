@@ -1320,6 +1320,28 @@ describe("applyAction", () => {
     expect(land.state.phase).toBe("go_race_betting");
     expect(land.state.goRace?.landingPlayerId).toBe("p1");
   });
+
+  it("debug_roll_dice forces dice and walks a normal turn", () => {
+    let state = createInitialState(["p1", "p2"]);
+    state = {
+      ...state,
+      phase: "roll",
+      players: players(state).map((player, index) =>
+        index === 0 ? { ...player, position: 0 } : player,
+      ),
+    };
+
+    const roll = applyAction(
+      state,
+      { type: "debug_roll_dice", die1: 2, die2: 3 },
+      "p1",
+    );
+    expect(roll.ok).toBe(true);
+    if (!roll.ok) return;
+
+    expect(roll.state.lastDiceRoll).toEqual([2, 3]);
+    expect(roll.state.players[0]?.position).toBe(5);
+  });
 });
 
 describe("planCoinFlights", () => {

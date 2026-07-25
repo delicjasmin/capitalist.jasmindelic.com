@@ -29,6 +29,7 @@ export function shouldPgCheckpoint(
 
   if (
     action.type === "roll_dice" ||
+    action.type === "debug_roll_dice" ||
     action.type === "end_turn" ||
     action.type === "advance_go_race" ||
     action.type === "finish_go_race"

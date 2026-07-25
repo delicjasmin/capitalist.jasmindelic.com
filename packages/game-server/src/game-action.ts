@@ -74,6 +74,11 @@ export const gameActionSchema = z.discriminatedUnion("type", [
     type: z.literal("debug_land_on"),
     spaceIndex: z.number().int().min(0).max(39),
   }),
+  z.object({
+    type: z.literal("debug_roll_dice"),
+    die1: z.number().int().min(1).max(6),
+    die2: z.number().int().min(1).max(6),
+  }),
 ]) satisfies z.ZodType<GameAction>;
 
 export function parseGameState(state: unknown): GameState {

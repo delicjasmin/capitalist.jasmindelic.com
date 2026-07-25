@@ -218,7 +218,8 @@ export type GameAction =
   | { type: "select_salary_offer"; raisePercent: number }
   | { type: "roll_salary_negotiation" }
   | { type: "acknowledge_salary_negotiation" }
-  | { type: "debug_land_on"; spaceIndex: number };
+  | { type: "debug_land_on"; spaceIndex: number }
+  | { type: "debug_roll_dice"; die1: number; die2: number };
 
 export type ActionResult =
   { ok: true; state: GameState } | { ok: false; reason: string };
