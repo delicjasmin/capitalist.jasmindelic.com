@@ -58,7 +58,7 @@ When you decline to buy, you may **start an auction** so all players can bid. Pa
 
 ### Jail — The Audit Office
 
-- Land on **Audited!**, draw certain cards, or roll three doubles → sent to the Audit Office.
+- Land on **Go to Audit!**, draw certain cards, or roll three doubles → sent to the Audit Office.
 - While audited: pay **$50**, use an Audit release card, or try to roll doubles.
 - After **three failed rolls**, you must pay the fine or use a card before rolling again.
 - No rent is collected on streets you own while you are in the Audit Office.

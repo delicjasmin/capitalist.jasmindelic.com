@@ -69,6 +69,7 @@ export function advanceToNextTurn(state: GameState): GameState {
   next.lastDiceRoll = null;
   next.pendingSpaceId = null;
   next.consecutiveDoubles = 0;
+  next.tradeDraft = null;
   next.turnNumber += 1;
 
   const current = getCurrentPlayer(next);

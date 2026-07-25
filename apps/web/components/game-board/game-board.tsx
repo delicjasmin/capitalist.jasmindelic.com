@@ -96,8 +96,8 @@ export function GameBoard({
     .filter(Boolean)
     .join(" ");
   const boardClassName = fillHeight
-    ? "border-ink bg-ink shadow-hard mx-auto grid aspect-square h-auto max-h-full w-full max-w-full grid-cols-11 grid-rows-11 gap-px rounded-2xl border-4 p-1"
-    : "border-ink bg-ink shadow-hard grid aspect-square w-full grid-cols-11 grid-rows-11 gap-px rounded-2xl border-4 p-1";
+    ? "border-ink bg-ink mx-auto grid aspect-square h-auto max-h-full w-full max-w-full gap-px overflow-hidden rounded-2xl border-2 p-0.5 [grid-template-columns:repeat(11,minmax(0,1fr))] [grid-template-rows:repeat(11,minmax(0,1fr))]"
+    : "border-ink bg-ink grid aspect-square w-full gap-px overflow-hidden rounded-2xl border-2 p-0.5 [grid-template-columns:repeat(11,minmax(0,1fr))] [grid-template-rows:repeat(11,minmax(0,1fr))]";
 
   return (
     <div className={outerClassName}>
@@ -129,30 +129,32 @@ export function GameBoard({
                 gridColumn: col + 1,
                 gridRow: row + 1,
               }}
-              className="min-h-0 min-w-0"
+              className="relative min-h-0 min-w-0"
             >
-              <BoardTile
-                space={space}
-                orientation={orientation}
-                ownerColor={ownerColors.get(space.id) ?? null}
-                buildingLevel={state.buildings[space.id] ?? 0}
-                mortgaged={!!state.mortgaged[space.id]}
-                occupants={occupants}
-                highlighted={occupants.some(
-                  (o) => o.playerId === currentTurnPlayerId,
-                )}
-                pending={pendingSpaceId === space.id}
-                selected={selectedSpaceId === space.id}
-                vaultPot={state.vaultPot}
-                onSelect={
-                  onSelectSpace ? () => onSelectSpace(space.id) : undefined
-                }
-              />
+              <div className="absolute inset-0 overflow-hidden">
+                <BoardTile
+                  space={space}
+                  orientation={orientation}
+                  ownerColor={ownerColors.get(space.id) ?? null}
+                  buildingLevel={state.buildings[space.id] ?? 0}
+                  mortgaged={!!state.mortgaged[space.id]}
+                  occupants={occupants}
+                  highlighted={occupants.some(
+                    (o) => o.playerId === currentTurnPlayerId,
+                  )}
+                  pending={pendingSpaceId === space.id}
+                  selected={selectedSpaceId === space.id}
+                  vaultPot={state.vaultPot}
+                  onSelect={
+                    onSelectSpace ? () => onSelectSpace(space.id) : undefined
+                  }
+                />
+              </div>
             </div>
           );
         })}
 
-        <div className="bg-dot-grid border-ink bg-paper-dim relative col-start-2 col-end-11 row-start-2 row-end-11 flex flex-col items-center justify-center gap-3 rounded-xl border-2 p-3 text-center sm:gap-4 sm:p-4">
+        <div className="bg-dot-grid border-ink bg-paper-dim relative col-start-2 col-end-11 row-start-2 row-end-11 flex flex-col items-center justify-center gap-3 rounded-sm border p-3 text-center sm:gap-4 sm:p-4">
           <div className="hidden w-full justify-center sm:flex">
             <TurnEventDisplay
               state={state}
@@ -165,10 +167,10 @@ export function GameBoard({
           <CapitalistWordmark />
 
           {/* Turn + dice — band overlay covers this block only */}
-          <div className="relative w-full max-w-[200px]">
+          <div className="relative w-full max-w-50">
             <div
               className={
-                bandOverlay ? "invisible pointer-events-none" : undefined
+                bandOverlay ? "pointer-events-none invisible" : undefined
               }
               aria-hidden={bandOverlay ? true : undefined}
             >
@@ -204,7 +206,7 @@ export function GameBoard({
             ) : null}
           </div>
 
-          <div className="border-ink bg-violet/15 shadow-hard-sm w-full max-w-[160px] rounded-xl border-2 px-3 py-2">
+          <div className="border-ink bg-violet/15 shadow-hard-sm w-full max-w-40 rounded-xl border-2 px-3 py-2">
             <p
               className="text-violet font-semibold tracking-widest uppercase"
               style={{ fontSize: "clamp(0.28rem, 0.7vw, 0.42rem)" }}
@@ -232,9 +234,7 @@ export function GameBoard({
                     player.bankrupt ? "line-through opacity-30" : ""
                   }`}
                   style={{
-                    background: isCurrent
-                      ? "#ffffff"
-                      : "rgba(255,255,255,0.6)",
+                    background: isCurrent ? "#ffffff" : "rgba(255,255,255,0.6)",
                     borderColor: isCurrent ? color : "rgba(28,26,36,0.25)",
                     boxShadow: isCurrent ? `2px 2px 0 ${color}` : "none",
                   }}

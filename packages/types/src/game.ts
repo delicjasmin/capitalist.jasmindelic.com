@@ -93,6 +93,12 @@ export interface TradeOffer {
   toAuditCards: { wildcard: number; bailout_fund: number };
 }
 
+/** Active player is composing a trade (before propose). */
+export interface TradeDraft {
+  fromPlayerId: string;
+  toPlayerId: string;
+}
+
 export interface ResolvedCard {
   deck: CardDeck;
   cardId: string;
@@ -156,6 +162,7 @@ export interface GameState {
   bailoutFundDeck: number[];
   pendingCard: ResolvedCard | null;
   pendingTrade: TradeOffer | null;
+  tradeDraft: TradeDraft | null;
   pendingDebtQueue: PendingDebt[];
   resumePhase: TurnPhase | null;
   auction: AuctionState | null;
@@ -200,6 +207,7 @@ export type GameAction =
       offerAuditCards?: { wildcard: number; bailout_fund: number };
       requestAuditCards?: { wildcard: number; bailout_fund: number };
     }
+  | { type: "draft_trade"; toPlayerId: string }
   | { type: "accept_trade" }
   | { type: "reject_trade" }
   | { type: "cancel_trade" }

@@ -41,6 +41,7 @@ export function createInitialState(playerIds: string[]): GameState {
     bailoutFundDeck: createShuffledDeck(BAILOUT_FUND_CARDS.length),
     pendingCard: null,
     pendingTrade: null,
+    tradeDraft: null,
     pendingDebtQueue: [],
     resumePhase: null,
     auction: null,
@@ -101,6 +102,7 @@ export function cloneState(state: GameState): GameState {
           toAuditCards: { ...state.pendingTrade.toAuditCards },
         }
       : null,
+    tradeDraft: state.tradeDraft ? { ...state.tradeDraft } : null,
     auction: state.auction
       ? {
           ...state.auction,

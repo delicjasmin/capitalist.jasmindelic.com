@@ -30,7 +30,6 @@ import type { GameEvent, GameEventType, GameState } from "@repo/types";
 import { useEffect, useRef, useState } from "react";
 
 const TRANSIENT_EVENT_MS: Partial<Record<GameEventType, number>> = {
-  vault_robbery: 4000,
   go_race_finished: 3500,
 };
 

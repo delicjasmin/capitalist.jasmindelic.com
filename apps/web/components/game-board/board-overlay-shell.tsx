@@ -45,7 +45,7 @@ export function BoardOverlayShell({
   hideHeader = false,
   size = "default",
 }: BoardOverlayShellProps) {
-  const panelClass = `pointer-events-auto overflow-y-auto rounded-xl border-2 p-3 shadow-[4px_4px_0_rgba(28,26,36,0.35)] sm:p-4 ${TONE_CLASSES[tone]} ${className}`;
+  const panelClass = `pointer-events-auto overflow-y-auto rounded-xl border-2 p-3 shadow-[4px_4px_0_rgba(28,26,36,0.35)] sm:p-4 ${TONE_CLASSES[tone]}`;
 
   if (size === "band") {
     return (
@@ -55,7 +55,7 @@ export function BoardOverlayShell({
             role="dialog"
             aria-modal="true"
             aria-label={title}
-            className={`${panelClass} flex h-full w-full flex-col justify-center`}
+            className={`${panelClass} flex h-full w-full flex-col justify-center ${className}`}
             initial={{ opacity: 0, scale: 0.97 }}
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.98 }}
@@ -105,7 +105,7 @@ export function BoardOverlayShell({
             role="dialog"
             aria-modal="true"
             aria-label={title}
-            className={`${panelClass} max-h-[90%] w-full max-w-[min(100%,18rem)] sm:max-w-[20rem]`}
+            className={`${panelClass} max-h-[90%] w-full max-w-[min(100%,18rem)] sm:max-w-[20rem] ${className}`}
             initial={{ scale: 0.92, y: 8 }}
             animate={{ scale: 1, y: 0 }}
             exit={{ scale: 0.96, y: 6, opacity: 0 }}

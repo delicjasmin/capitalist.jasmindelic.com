@@ -75,6 +75,32 @@ export function describeTurnEvent(
     ? BOARD_SPACES.find((space) => space.id === state.pendingSpaceId)
     : null;
 
+  if (state.pendingTrade) {
+    const fromId = state.pendingTrade.fromPlayerId;
+    const toId = state.pendingTrade.toPlayerId;
+    const fromName = formatActorName(fromId, playerNames, sessionUserId);
+    const toName = formatActorName(toId, playerNames, sessionUserId);
+    return {
+      actorId: fromId,
+      actorName: playerNames.get(fromId) ?? "A player",
+      headline: `${fromName} proposed a trade`,
+      detail: `Waiting on ${toName}.`,
+    };
+  }
+
+  if (state.tradeDraft) {
+    const fromId = state.tradeDraft.fromPlayerId;
+    const toId = state.tradeDraft.toPlayerId;
+    const fromName = formatActorName(fromId, playerNames, sessionUserId);
+    const toName = formatActorName(toId, playerNames, sessionUserId);
+    return {
+      actorId: fromId,
+      actorName: playerNames.get(fromId) ?? "A player",
+      headline: `${fromName} ${fromName === "You" ? "are" : "is"} considering a trade`,
+      detail: "Please hold while they compose their offer.",
+    };
+  }
+
   switch (state.phase) {
     case "roll": {
       const inJail = actorId ? actorId in state.jail : false;

@@ -5,11 +5,20 @@ import { moneyAnchorId, moneyNameAnchorId } from "@repo/engine/coin-flights";
 import type { HistoryEntry } from "@repo/engine/game-history";
 import { BOARD_SPACES, paydaySalary } from "@repo/shared";
 import type { GameAction, GameState } from "@repo/types";
-import { ChevronDown, Home, Hotel, Landmark } from "lucide-react";
+import {
+  ArrowRightLeft,
+  ChevronDown,
+  Home,
+  Hotel,
+  Landmark,
+} from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { getPlayerColor, GROUP_COLORS } from "./game-board/board-layout";
 import { PlayerPawn } from "./game-board/player-pawn";
-import { PropertyManagementPanel } from "./property-management";
+import {
+  COLOR_GROUP_ORDER,
+  PropertyManagementPanel,
+} from "./property-management";
 
 interface GameFundsSidebarProps {
   state: GameState;
@@ -38,6 +47,11 @@ export function GameFundsSidebar({
 }: GameFundsSidebarProps) {
   const [historyOpen, setHistoryOpen] = useState(true);
   const historyListRef = useRef<HTMLUListElement>(null);
+  const canDraftTrade =
+    sessionUserId === currentTurnPlayerId &&
+    (state.phase === "roll" || state.phase === "turn_end") &&
+    !state.pendingTrade &&
+    !state.players.find((p) => p.playerId === sessionUserId)?.bankrupt;
 
   useEffect(() => {
     const list = historyListRef.current;
@@ -144,6 +158,7 @@ export function GameFundsSidebar({
                 state={state}
                 inJail={player.playerId in state.jail}
                 canManage={isSelf && canManageOwnProperties}
+                canOfferTrade={canDraftTrade && !isSelf && !player.bankrupt}
                 allowBuilding={allowBuilding}
                 isActionPending={isActionPending}
                 dispatchAction={dispatchAction}
@@ -168,6 +183,7 @@ function PlayerCollapsible({
   state,
   inJail,
   canManage,
+  canOfferTrade,
   allowBuilding,
   isActionPending,
   dispatchAction,
@@ -183,6 +199,7 @@ function PlayerCollapsible({
   state: GameState;
   inJail: boolean;
   canManage: boolean;
+  canOfferTrade: boolean;
   allowBuilding: boolean;
   isActionPending: boolean;
   dispatchAction: (action: GameAction) => Promise<void>;
@@ -193,7 +210,13 @@ function PlayerCollapsible({
     return Object.entries(state.ownership)
       .filter(([, ownerId]) => ownerId === playerId)
       .map(([spaceId]) => BOARD_SPACES.find((s) => s.id === spaceId))
-      .filter(Boolean);
+      .filter((space): space is NonNullable<typeof space> => space != null)
+      .sort((a, b) => {
+        const byGroup =
+          COLOR_GROUP_ORDER.indexOf(a.group!) -
+          COLOR_GROUP_ORDER.indexOf(b.group!);
+        return byGroup !== 0 ? byGroup : a.index - b.index;
+      });
   }, [state.ownership, playerId]);
 
   const jailCards = state.auditCards[playerId];
@@ -283,38 +306,51 @@ function PlayerCollapsible({
                 isActionPending={isActionPending || !canManage}
                 allowBuilding={allowBuilding && canManage}
                 dispatchAction={dispatchAction}
-                embedded
               />
             </div>
           ) : (
-            <div className="mt-2 flex flex-wrap gap-1">
-              {properties.length === 0 ? (
-                <span className="text-xs text-emerald-200/40">
-                  No properties
-                </span>
-              ) : (
-                properties.map((space) => {
-                  if (!space) {
-                    return null;
+            <div className="mt-2 space-y-2.5">
+              {canOfferTrade ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    void dispatchAction({
+                      type: "draft_trade",
+                      toPlayerId: playerId,
+                    })
                   }
-                  const groupColor =
-                    space.group && space.group in GROUP_COLORS
-                      ? GROUP_COLORS[space.group]
-                      : "#64748b";
-                  return (
-                    <span
-                      key={space.id}
-                      className="rounded px-1.5 py-0.5 text-[0.65rem] font-medium text-white"
-                      style={{ backgroundColor: groupColor }}
-                      title={space.name}
-                    >
-                      {space.name.length > 14
-                        ? `${space.name.slice(0, 12)}…`
-                        : space.name}
-                      {state.mortgaged[space.id] ? " (M)" : ""}
-                    </span>
-                  );
-                })
+                  disabled={isActionPending}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-sky-300/35 bg-sky-400/15 px-2.5 py-1.5 text-[0.7rem] font-semibold text-sky-50 transition hover:border-sky-200/50 hover:bg-sky-400/25 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <ArrowRightLeft className="h-3 w-3 shrink-0 text-sky-200" />
+                  Propose trade
+                </button>
+              ) : null}
+
+              {properties.length === 0 ? (
+                <p className="text-xs text-emerald-200/40">No properties</p>
+              ) : (
+                <div className="flex flex-wrap gap-1">
+                  {properties.map((space) => {
+                    const groupColor =
+                      space.group && space.group in GROUP_COLORS
+                        ? GROUP_COLORS[space.group]
+                        : "#64748b";
+                    return (
+                      <span
+                        key={space.id}
+                        className="rounded px-1.5 py-0.5 text-[0.65rem] font-medium text-white"
+                        style={{ backgroundColor: groupColor }}
+                        title={space.name}
+                      >
+                        {space.name.length > 14
+                          ? `${space.name.slice(0, 12)}…`
+                          : space.name}
+                        {state.mortgaged[space.id] ? " (M)" : ""}
+                      </span>
+                    );
+                  })}
+                </div>
               )}
             </div>
           )}

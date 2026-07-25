@@ -9,12 +9,12 @@ import { useGameSocket } from "@/hooks/use-game-socket";
 import { useGameTabLeader } from "@/hooks/use-game-tab-leader";
 import { usePresentationFreeze } from "@/hooks/use-presentation-freeze";
 import { useTRPC } from "@/trpc/client";
-import type { GameAction, TurnPhase } from "@repo/types";
 import {
   gameLookupFromRouteParam,
   gamePathFromCode,
   isGameCode,
 } from "@repo/shared";
+import type { GameAction, TurnPhase } from "@repo/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, LayoutGroup, motion } from "framer-motion";
 import { Maximize2, Minimize2 } from "lucide-react";
@@ -22,15 +22,13 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BoardTurnActions, BoardEndTurnBand } from "./board-turn-actions";
+import { BoardEndTurnBand, BoardTurnActions } from "./board-turn-actions";
 import { CoinFlightOverlay } from "./coin-flight-overlay";
 import { DevLandingPicker } from "./dev-landing-picker";
-import { VaultRobberyToast } from "./vault-robbery-toast";
-import { GameActionsPanel } from "./game-actions-panel";
-import { GameFundsSidebar } from "./game-funds-sidebar";
 import { getPlayerColor } from "./game-board/board-layout";
 import { GameBoard } from "./game-board/game-board";
 import { PlayerPawn } from "./game-board/player-pawn";
+import { GameFundsSidebar } from "./game-funds-sidebar";
 import { GameNotifications, useNotifications } from "./game-notifications";
 import { GameRoomHeader } from "./game-room-header";
 import { GoRaceOverlay, type GoRaceFinishResult } from "./go-race-overlay";
@@ -212,8 +210,6 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
   const history = useGameHistory(gameState, playerNamesForHooks);
   const [selectedSpaceId, setSelectedSpaceId] = useState<string | null>(null);
   const sidebarRef = useRef<HTMLElement | null>(null);
-  const [raceUiReady, setRaceUiReady] = useState(true);
-
   const [lastRaceResult, setLastRaceResult] =
     useState<GoRaceFinishResult | null>(null);
   const lastFinishedEventSeqRef = useRef(0);
@@ -222,46 +218,12 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
     setLastRaceResult(null);
   }, []);
 
-  // Track trade offers to fire notification
-  const prevTradeRef = useRef<string | null>(null);
-  const prevOwnershipRef = useRef<Record<string, string>>({});
-  const ownershipSyncedRef = useRef(false);
-
-  useEffect(() => {
-    if (!gameState || ownershipSyncedRef.current) {
-      return;
-    }
-
-    ownershipSyncedRef.current = true;
-    prevOwnershipRef.current = { ...gameState.ownership };
-  }, [gameState]);
-
   useEffect(() => {
     if (gameState?.phase === "go_race_betting" && gameState.goRace) {
       setLastRaceResult(null);
       lastFinishedEventSeqRef.current = 0;
     }
   }, [gameState?.goRace?.bettingDeadlineMs, gameState?.phase]);
-
-  // Hold race / vault landing UI until the pawn finishes walking onto the space.
-  useEffect(() => {
-    const racePhase =
-      gameState?.phase === "go_race_betting" ||
-      gameState?.phase === "go_race" ||
-      !!lastRaceResult;
-
-    if (!racePhase) {
-      setRaceUiReady(true);
-      return;
-    }
-
-    if (isAnimating) {
-      setRaceUiReady(false);
-      return;
-    }
-
-    setRaceUiReady(true);
-  }, [gameState?.phase, isAnimating, lastRaceResult]);
 
   useEffect(() => {
     if (
@@ -276,21 +238,6 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
       });
     }
   }, [activeEvent]);
-
-  // Trade-offer notification
-  useEffect(() => {
-    if (!gameState?.pendingTrade) return;
-    const toId = gameState.pendingTrade.toPlayerId;
-    if (toId === userId && toId !== prevTradeRef.current) {
-      pushNotification({
-        type: "trade_offer",
-        title: "Trade Offer Received",
-        message: "Someone wants to make a deal!",
-        durationMs: 6000,
-      });
-    }
-    prevTradeRef.current = toId;
-  }, [gameState?.pendingTrade, pushNotification, userId]);
 
   const { isLeader: isTabLeader, takeOver } = useGameTabLeader(
     resolvedGameId ?? routeParam,
@@ -355,7 +302,8 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
 
   const dispatchAction = useCallback(
     async (action: GameAction) => {
-      const isDiceRoll = action.type === "roll_dice";
+      const isDiceRoll =
+        action.type === "roll_dice" || action.type === "debug_roll_dice";
       if (isDiceRoll) {
         diceRollBaselineRef.current = gameState?.lastDiceRoll
           ? [...gameState.lastDiceRoll]
@@ -493,10 +441,6 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
 
   const state = game.state;
   const displayState = presentationState ?? state;
-  const panelState =
-    state && isAnimating && state.pendingCard
-      ? { ...state, pendingCard: null }
-      : state;
   const currentTurnPlayerId = state
     ? state.players[state.currentTurnIndex]?.playerId
     : null;
@@ -673,20 +617,6 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
                 dispatchAction={dispatchAction}
               />
 
-              {panelState ? (
-                <GameActionsPanel
-                  state={panelState}
-                  sessionUserId={userId}
-                  playerNames={playerNameById}
-                  isMyTurn={isMyTurn}
-                  isActionPending={
-                    isActionPending ||
-                    (isAnimating && state.phase !== "debt_decision")
-                  }
-                  dispatchAction={dispatchAction}
-                />
-              ) : null}
-
               <DevLandingPicker
                 state={state}
                 isMyTurn={isMyTurn}
@@ -729,6 +659,7 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
                   )}
                 </button>
               ) : null}
+
               <LayoutGroup>
                 <GameBoard
                   state={displayState ?? state}
@@ -765,6 +696,8 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
                     isMyTurn &&
                     !isAnimating &&
                     state.phase === "turn_end" &&
+                    !state.tradeDraft &&
+                    !state.pendingTrade &&
                     state.players.some((p) => p.playerId === userId) ? (
                       <BoardEndTurnBand
                         open
@@ -781,18 +714,21 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
                       isMyTurn={isMyTurn}
                       isActionPending={isActionPending}
                       isAnimating={isAnimating}
+                      activeEvent={activeEvent}
                       dispatchAction={dispatchAction}
                     />
                   }
                 />
               </LayoutGroup>
+
               <PropertyInspectSheet
                 spaceId={selectedSpaceId}
                 state={displayState ?? state}
                 playerNames={playerNameById}
                 onClose={() => setSelectedSpaceId(null)}
               />
-              {raceUiReady &&
+
+              {!isAnimating &&
               (state.phase === "go_race_betting" ||
                 state.phase === "go_race" ||
                 lastRaceResult) ? (
@@ -957,20 +893,6 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
             </motion.section>
           </AnimatePresence>
         ) : null}
-
-        {/* Legacy robbery toast (full-width banner style) */}
-        <AnimatePresence>
-          {activeEvent?.type === "vault_robbery" &&
-          activeEvent.playerId &&
-          playerNameById.size > 0 ? (
-            <VaultRobberyToast
-              event={activeEvent}
-              playerName={
-                playerNameById.get(activeEvent.playerId) ?? "A player"
-              }
-            />
-          ) : null}
-        </AnimatePresence>
       </div>
     </div>
   );

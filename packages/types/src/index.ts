@@ -20,6 +20,7 @@ export type {
   SalaryNegotiationState,
   SpaceDefinition,
   SpaceKind,
+  TradeDraft,
   TradeOffer,
   TurnPhase,
 } from "./game";

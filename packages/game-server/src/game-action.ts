@@ -44,6 +44,10 @@ export const gameActionSchema = z.discriminatedUnion("type", [
     offerAuditCards: auditCardCountsSchema.optional(),
     requestAuditCards: auditCardCountsSchema.optional(),
   }),
+  z.object({
+    type: z.literal("draft_trade"),
+    toPlayerId: z.string().min(1),
+  }),
   z.object({ type: z.literal("accept_trade") }),
   z.object({ type: z.literal("reject_trade") }),
   z.object({ type: z.literal("cancel_trade") }),

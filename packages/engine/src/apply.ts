@@ -49,7 +49,13 @@ import {
   rollSalaryNegotiation,
   selectSalaryOffer,
 } from "./salary";
-import { acceptTrade, cancelTrade, proposeTrade, rejectTrade } from "./trade";
+import {
+  acceptTrade,
+  cancelTrade,
+  draftTrade,
+  proposeTrade,
+  rejectTrade,
+} from "./trade";
 import { cloneState, getCurrentPlayer, setPlayerPosition } from "./state";
 import {
   finishGoRace,
@@ -655,6 +661,7 @@ export function applyAction(
   }
 
   const skipTurnCheck = new Set([
+    "draft_trade",
     "accept_trade",
     "reject_trade",
     "cancel_trade",
@@ -745,6 +752,12 @@ export function applyAction(
             },
           }),
         );
+      } catch (error) {
+        return failure(error instanceof Error ? error.message : "Trade failed");
+      }
+    case "draft_trade":
+      try {
+        return success(draftTrade(state, actorId, action.toPlayerId));
       } catch (error) {
         return failure(error instanceof Error ? error.message : "Trade failed");
       }

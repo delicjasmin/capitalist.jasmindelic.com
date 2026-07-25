@@ -35,7 +35,7 @@ interface PropertyManagementPanelProps {
   dispatchAction: (action: GameAction) => Promise<void>;
 }
 
-const COLOR_GROUP_ORDER = [
+export const COLOR_GROUP_ORDER = [
   "brown",
   "light_blue",
   "pink",
@@ -44,6 +44,8 @@ const COLOR_GROUP_ORDER = [
   "yellow",
   "green",
   "dark_blue",
+  "railroad",
+  "utility",
 ] as const satisfies readonly PropertyGroup[];
 
 const GROUP_DISPLAY_NAMES: Partial<Record<PropertyGroup, string>> = {
@@ -720,8 +722,7 @@ export function PropertyManagementPanel({
   isActionPending,
   allowBuilding,
   dispatchAction,
-  embedded = false,
-}: PropertyManagementPanelProps & { embedded?: boolean }) {
+}: PropertyManagementPanelProps) {
   const ownedSpaceIds = Object.entries(state.ownership)
     .filter(([, ownerId]) => ownerId === sessionUserId)
     .map(([spaceId]) => spaceId)
@@ -732,17 +733,7 @@ export function PropertyManagementPanel({
     );
 
   if (ownedSpaceIds.length === 0) {
-    if (embedded) {
-      return <p className="text-xs text-emerald-200/40">No properties yet.</p>;
-    }
-    return (
-      <div className="rounded-2xl border border-emerald-400/20 bg-emerald-950/50 p-5">
-        <h3 className="text-sm font-semibold text-white">Properties</h3>
-        <p className="mt-2 text-xs text-emerald-200/60">
-          You don&apos;t own any properties yet.
-        </p>
-      </div>
-    );
+    return <p className="text-xs text-emerald-200/40">No properties yet.</p>;
   }
 
   const byGroup = new Map<PropertyGroup, string[]>();
@@ -757,70 +748,48 @@ export function PropertyManagementPanel({
     byGroup.set(space.group, [...existing, spaceId]);
   }
 
-  const body = (
-    <>
-      {!embedded ? (
-        <p className="mt-1 text-xs text-emerald-200/50">
-          Building adds one level to every property in a color set at once.
-        </p>
-      ) : null}
+  return (
+    <div className="space-y-2">
+      {COLOR_GROUP_ORDER.map((group) => {
+        const spaceIds = byGroup.get(group);
+        if (!spaceIds?.length) {
+          return null;
+        }
 
-      <div className={embedded ? "space-y-2" : "mt-4 space-y-2"}>
-        {COLOR_GROUP_ORDER.map((group) => {
-          const spaceIds = byGroup.get(group);
-          if (!spaceIds?.length) {
-            return null;
-          }
-
+        if (group === "railroad" || group === "utility") {
           return (
-            <ColorGroupSection
+            <SpecialGroupSection
               key={group}
               group={group}
               spaceIds={spaceIds}
               state={state}
               sessionUserId={sessionUserId}
               isActionPending={isActionPending}
-              allowBuilding={allowBuilding}
               dispatchAction={dispatchAction}
+              icon={
+                group === "railroad" ? (
+                  <Landmark className="h-4 w-4 text-emerald-300" />
+                ) : (
+                  <Zap className="h-4 w-4 text-emerald-300" />
+                )
+              }
             />
           );
-        })}
+        }
 
-        {byGroup.get("railroad")?.length ? (
-          <SpecialGroupSection
-            group="railroad"
-            spaceIds={byGroup.get("railroad")!}
+        return (
+          <ColorGroupSection
+            key={group}
+            group={group}
+            spaceIds={spaceIds}
             state={state}
             sessionUserId={sessionUserId}
             isActionPending={isActionPending}
+            allowBuilding={allowBuilding}
             dispatchAction={dispatchAction}
-            icon={<Landmark className="h-4 w-4 text-emerald-300" />}
           />
-        ) : null}
-
-        {byGroup.get("utility")?.length ? (
-          <SpecialGroupSection
-            group="utility"
-            spaceIds={byGroup.get("utility")!}
-            state={state}
-            sessionUserId={sessionUserId}
-            isActionPending={isActionPending}
-            dispatchAction={dispatchAction}
-            icon={<Zap className="h-4 w-4 text-emerald-300" />}
-          />
-        ) : null}
-      </div>
-    </>
-  );
-
-  if (embedded) {
-    return body;
-  }
-
-  return (
-    <div className="rounded-2xl border border-emerald-400/20 bg-emerald-950/50 p-5">
-      <h3 className="text-sm font-semibold text-white">Properties</h3>
-      {body}
+        );
+      })}
     </div>
   );
 }

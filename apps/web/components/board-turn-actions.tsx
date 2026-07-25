@@ -1,6 +1,6 @@
 "use client";
 
-import type { GameAction, GameState } from "@repo/types";
+import type { GameAction, GameEvent, GameState } from "@repo/types";
 import { canRaiseCashForDebt } from "@repo/engine/debt";
 import { BOARD_SPACES } from "@repo/shared";
 import { canResolvePendingCard } from "@/lib/turn-event";
@@ -12,6 +12,7 @@ import {
 } from "./game-board/board-overlay-shell";
 import { PropertyDetailCard } from "./property-detail-card";
 import { SalaryNegotiationPanel } from "./salary-negotiation-panel";
+import { TradeOfferPanel } from "./trade-offer-panel";
 
 interface BoardTurnActionsProps {
   state: GameState;
@@ -20,6 +21,7 @@ interface BoardTurnActionsProps {
   isMyTurn: boolean;
   isActionPending: boolean;
   isAnimating: boolean;
+  activeEvent: GameEvent | null;
   dispatchAction: (action: GameAction) => Promise<void>;
 }
 
@@ -42,7 +44,7 @@ export function BoardEndTurnBand({
       size="band"
       footer={
         <BoardActionButton
-          label={isActionPending ? "Ending…" : "End turn"}
+          label="End turn"
           disabled={isActionPending}
           onClick={() => void dispatchAction({ type: "end_turn" })}
         />
@@ -58,16 +60,18 @@ export function BoardTurnActions({
   isMyTurn,
   isActionPending,
   isAnimating,
+  activeEvent,
   dispatchAction,
 }: BoardTurnActionsProps) {
   const [bidAmount, setBidAmount] = useState(1);
+  const [dismissThief, setDismissThief] = useState<number | null>(null);
   const myPlayer = state.players.find((p) => p.playerId === sessionUserId);
   const inJail = sessionUserId in state.jail;
   const jailCards = state.auditCards[sessionUserId];
-  // Keep decision overlays visible while the pawn walks; most actions lock until
-  // settle. Debt pay stays available so a wedged animation can't soft-lock you.
   const actionsLocked = isActionPending || isAnimating;
+  const landed = !isAnimating;
   const showJail =
+    landed &&
     inJail &&
     isMyTurn &&
     (state.phase === "jail_decision" || state.phase === "roll") &&
@@ -81,6 +85,7 @@ export function BoardTurnActions({
 
   const pendingSpaceId = state.pendingSpaceId;
   const showBuy =
+    landed &&
     isMyTurn &&
     state.phase === "buy_decision" &&
     !!pendingSpaceId &&
@@ -90,10 +95,11 @@ export function BoardTurnActions({
   const auction = state.auction;
   const isAuctionTurn =
     state.phase === "auction" && auction?.activeBidderId === sessionUserId;
-  const showAuction = state.phase === "auction" && !!auction;
+  const showAuction = landed && state.phase === "auction" && !!auction;
 
   const isCardTurn = canResolvePendingCard(state, sessionUserId);
-  const cardVisible = state.phase === "card_decision" && !!state.pendingCard;
+  const cardVisible =
+    landed && state.phase === "card_decision" && !!state.pendingCard;
 
   const debtAmount = pendingDebt?.amount ?? 0;
   const needsToRaiseCash =
@@ -137,9 +143,55 @@ export function BoardTurnActions({
 
   return (
     <>
+      <BoardOverlayShell
+        open={
+          !isAnimating &&
+          activeEvent?.type === "vault_robbery" &&
+          !!activeEvent.playerId &&
+          activeEvent.seq !== dismissThief
+        }
+        title="The Vault"
+        subtitle="A thief emptied the vault on someone."
+        tone="amber"
+        footer={
+          <BoardActionButton
+            label="Continue"
+            onClick={() => {
+              if (activeEvent?.seq != null) {
+                setDismissThief(activeEvent.seq);
+              }
+            }}
+          />
+        }
+      >
+        <p className="text-sm font-semibold">
+          A thief stole{" "}
+          <span className="tabular-nums">
+            ${(activeEvent?.amount ?? 0).toLocaleString()}
+          </span>{" "}
+          from{" "}
+          {activeEvent?.playerId
+            ? (playerNames.get(activeEvent.playerId) ?? "A player")
+            : "A player"}
+          .
+        </p>
+        <p className="mt-1.5 text-xs opacity-70">
+          The stolen cash is gone for good.
+        </p>
+      </BoardOverlayShell>
+
       <SalaryNegotiationPanel
         state={state}
         sessionUserId={sessionUserId}
+        isActionPending={isActionPending}
+        isAnimating={isAnimating}
+        dispatchAction={dispatchAction}
+      />
+
+      <TradeOfferPanel
+        state={state}
+        sessionUserId={sessionUserId}
+        playerNames={playerNames}
         isActionPending={isActionPending}
         isAnimating={isAnimating}
         dispatchAction={dispatchAction}

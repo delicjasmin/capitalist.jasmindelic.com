@@ -328,7 +328,7 @@ export const BOARD_SPACES: SpaceDefinition[] = [
   {
     id: "audited",
     index: 30,
-    name: "Audited!",
+    name: "Go to Audit!",
     kind: "go_to_audit",
     price: null,
     baseRent: null,

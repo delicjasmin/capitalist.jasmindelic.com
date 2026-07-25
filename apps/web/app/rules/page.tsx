@@ -98,8 +98,8 @@ export default function RulesPage() {
           </h2>
           <ul className="list-disc space-y-2 pl-5">
             <li>
-              Go to jail via <strong>Audited!</strong>, certain cards, or three
-              doubles.
+              Go to the Audit Office via <strong>Go to Audit!</strong>, certain
+              cards, or three doubles.
             </li>
             <li>
               While there: pay $50, use an Audit release card, or roll doubles

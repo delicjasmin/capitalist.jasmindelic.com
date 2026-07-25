@@ -1,8 +1,12 @@
 import { getSpaceById, UNMORTGAGE_INTEREST } from "@repo/shared";
-import { EMPTY_AUDIT_CARD_COUNTS, type GameState, type TradeOffer } from "@repo/types";
+import {
+  EMPTY_AUDIT_CARD_COUNTS,
+  type GameState,
+  type TradeOffer,
+} from "@repo/types";
 import { getPlayerProperties, ownsProperty } from "./properties";
 import { transferCash } from "./rent";
-import { cloneState, updatePlayer } from "./state";
+import { cloneState, getCurrentPlayer, updatePlayer } from "./state";
 
 function computeMortgageInterest(spaceId: string): number {
   const space = getSpaceById(spaceId);
@@ -192,24 +196,35 @@ export function proposeTrade(
     throw new Error(toError);
   }
 
-  const recipientAssumeCost = computeMortgageAssumeCost(state, offer.fromProperties);
-  const proposerAssumeCost = computeMortgageAssumeCost(state, offer.toProperties);
+  const recipientAssumeCost = computeMortgageAssumeCost(
+    state,
+    offer.fromProperties,
+  );
+  const proposerAssumeCost = computeMortgageAssumeCost(
+    state,
+    offer.toProperties,
+  );
 
   if (offer.toCash + toPlayer.cash < recipientAssumeCost) {
     throw new Error("Recipient cannot cover mortgaged property interest");
   }
 
-  const proposer = state.players.find((player) => player.playerId === fromPlayerId);
+  const proposer = state.players.find(
+    (player) => player.playerId === fromPlayerId,
+  );
 
   if (!proposer) {
     throw new Error("Invalid trade proposer");
   }
 
   if (proposer.cash + offer.toCash < proposerAssumeCost) {
-    throw new Error("You cannot cover mortgaged property interest you would receive");
+    throw new Error(
+      "You cannot cover mortgaged property interest you would receive",
+    );
   }
 
   const next = cloneState(state);
+  next.tradeDraft = null;
   next.pendingTrade = {
     fromPlayerId,
     toPlayerId: offer.toPlayerId,
@@ -224,10 +239,39 @@ export function proposeTrade(
   return next;
 }
 
-export function acceptTrade(
+export function draftTrade(
   state: GameState,
   actorId: string,
+  toPlayerId: string,
 ): GameState {
+  if (state.pendingTrade) {
+    throw new Error("A trade is already pending");
+  }
+
+  if (state.phase !== "roll" && state.phase !== "turn_end") {
+    throw new Error("Cannot start a trade now");
+  }
+
+  const current = getCurrentPlayer(state);
+  if (current.playerId !== actorId || current.bankrupt) {
+    throw new Error("Not your turn");
+  }
+
+  if (actorId === toPlayerId) {
+    throw new Error("Cannot trade with yourself");
+  }
+
+  const target = state.players.find((player) => player.playerId === toPlayerId);
+  if (!target || target.bankrupt) {
+    throw new Error("Invalid trade partner");
+  }
+
+  const next = cloneState(state);
+  next.tradeDraft = { fromPlayerId: actorId, toPlayerId };
+  return next;
+}
+
+export function acceptTrade(state: GameState, actorId: string): GameState {
   const trade = state.pendingTrade;
 
   if (!trade) {
@@ -262,7 +306,10 @@ export function acceptTrade(
     throw new Error(toError);
   }
 
-  const recipientInterest = computeMortgageAssumeCost(state, trade.fromProperties);
+  const recipientInterest = computeMortgageAssumeCost(
+    state,
+    trade.fromProperties,
+  );
   const proposerInterest = computeMortgageAssumeCost(state, trade.toProperties);
 
   const recipient = state.players.find((p) => p.playerId === trade.toPlayerId);
@@ -283,11 +330,21 @@ export function acceptTrade(
   let next = cloneState(state);
 
   if (trade.fromCash > 0) {
-    next = transferCash(next, trade.fromPlayerId, trade.toPlayerId, trade.fromCash);
+    next = transferCash(
+      next,
+      trade.fromPlayerId,
+      trade.toPlayerId,
+      trade.fromCash,
+    );
   }
 
   if (trade.toCash > 0) {
-    next = transferCash(next, trade.toPlayerId, trade.fromPlayerId, trade.toCash);
+    next = transferCash(
+      next,
+      trade.toPlayerId,
+      trade.fromPlayerId,
+      trade.toCash,
+    );
   }
 
   for (const spaceId of trade.fromProperties) {
@@ -326,7 +383,10 @@ export function acceptTrade(
     });
   }
 
-  if (trade.fromAuditCards.wildcard > 0 || trade.fromAuditCards.bailout_fund > 0) {
+  if (
+    trade.fromAuditCards.wildcard > 0 ||
+    trade.fromAuditCards.bailout_fund > 0
+  ) {
     next = transferAuditCardsBetweenPlayers(
       next,
       trade.fromPlayerId,
@@ -345,6 +405,7 @@ export function acceptTrade(
   }
 
   next.pendingTrade = null;
+  next.tradeDraft = null;
   return next;
 }
 
@@ -361,10 +422,21 @@ export function rejectTrade(state: GameState, actorId: string): GameState {
 
   const next = cloneState(state);
   next.pendingTrade = null;
+  next.tradeDraft = null;
   return next;
 }
 
 export function cancelTrade(state: GameState, actorId: string): GameState {
+  if (state.tradeDraft && !state.pendingTrade) {
+    if (actorId !== state.tradeDraft.fromPlayerId) {
+      throw new Error("Only the proposer can cancel a trade draft");
+    }
+
+    const next = cloneState(state);
+    next.tradeDraft = null;
+    return next;
+  }
+
   const trade = state.pendingTrade;
 
   if (!trade) {
@@ -377,6 +449,7 @@ export function cancelTrade(state: GameState, actorId: string): GameState {
 
   const next = cloneState(state);
   next.pendingTrade = null;
+  next.tradeDraft = null;
   return next;
 }
 

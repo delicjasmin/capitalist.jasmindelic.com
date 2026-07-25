@@ -23,6 +23,7 @@ export function resolveGameEnd(state: GameState): GameState {
     next.pendingSpaceId = null;
     next.pendingCard = null;
     next.pendingTrade = null;
+    next.tradeDraft = null;
     next.pendingDebtQueue = [];
     next.resumePhase = null;
     next.goRace = null;
@@ -95,6 +96,7 @@ export function normalizeGameState(state: GameState): GameState {
     bailoutFundDeck: state.bailoutFundDeck ?? [],
     pendingCard: state.pendingCard ?? null,
     pendingTrade: normalizeTrade(state.pendingTrade ?? null),
+    tradeDraft: state.tradeDraft ?? null,
     pendingDebtQueue,
     resumePhase: state.resumePhase ?? null,
     auction,

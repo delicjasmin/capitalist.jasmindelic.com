@@ -771,6 +771,53 @@ describe("applyAction", () => {
     expect(accept.state.players[1]?.cash).toBe(STARTING_CASH - 3);
   });
 
+  it("sets tradeDraft when drafting a trade and clears it on cancel or propose", () => {
+    let state = createInitialState(["p1", "p2"]);
+    state = { ...state, phase: "turn_end" };
+
+    const draft = applyAction(
+      state,
+      { type: "draft_trade", toPlayerId: "p2" },
+      "p1",
+    );
+    expect(draft.ok).toBe(true);
+    if (!draft.ok) return;
+    expect(draft.state.tradeDraft).toEqual({
+      fromPlayerId: "p1",
+      toPlayerId: "p2",
+    });
+
+    const cancel = applyAction(draft.state, { type: "cancel_trade" }, "p1");
+    expect(cancel.ok).toBe(true);
+    if (!cancel.ok) return;
+    expect(cancel.state.tradeDraft).toBeNull();
+
+    const draftAgain = applyAction(
+      state,
+      { type: "draft_trade", toPlayerId: "p2" },
+      "p1",
+    );
+    expect(draftAgain.ok).toBe(true);
+    if (!draftAgain.ok) return;
+
+    const propose = applyAction(
+      draftAgain.state,
+      {
+        type: "propose_trade",
+        toPlayerId: "p2",
+        offerCash: 50,
+        requestCash: 0,
+        offerProperties: [],
+        requestProperties: [],
+      },
+      "p1",
+    );
+    expect(propose.ok).toBe(true);
+    if (!propose.ok) return;
+    expect(propose.state.tradeDraft).toBeNull();
+    expect(propose.state.pendingTrade?.fromCash).toBe(50);
+  });
+
   it("transfers jail cards in a trade", () => {
     let state = createInitialState(["p1", "p2"]);
     state = {
