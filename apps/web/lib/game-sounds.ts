@@ -66,6 +66,13 @@ export function playGameEventSound(
     return;
   }
 
+  if (event.type === "tax_bribe") {
+    playGameSound(
+      event.caught ? "/sounds/wompwomp.mp3" : "/sounds/cash.mp3",
+    );
+    return;
+  }
+
   const path = EVENT_SOUND_PATHS[event.type];
 
   if (path) {

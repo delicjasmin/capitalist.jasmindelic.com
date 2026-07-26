@@ -48,6 +48,8 @@ export function createInitialState(playerIds: string[]): GameState {
     vaultPot: 0,
     goRace: null,
     salaryNegotiation: null,
+    taxBribe: null,
+    pendingTaxJail: null,
     eventSeq: 0,
     lastEvent: null,
     consecutiveDoubles: 0,
@@ -124,6 +126,7 @@ export function cloneState(state: GameState): GameState {
             : null,
         }
       : null,
+    taxBribe: state.taxBribe ? { ...state.taxBribe } : null,
     lastEvent: state.lastEvent ? { ...state.lastEvent } : null,
     lastDiceRoll: state.lastDiceRoll ? [...state.lastDiceRoll] : null,
   };

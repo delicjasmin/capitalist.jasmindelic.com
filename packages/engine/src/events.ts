@@ -10,6 +10,7 @@ import { cloneState } from "./state";
 interface EmitGameEventOptions {
   playerId?: string;
   amount?: number;
+  caught?: boolean;
   winnerColor?: RaceColor;
   raceBets?: Record<string, GoRaceBet | "passed">;
 }
@@ -27,6 +28,7 @@ export function emitGameEvent(
     type,
     ...(options.playerId !== undefined ? { playerId: options.playerId } : {}),
     ...(options.amount !== undefined ? { amount: options.amount } : {}),
+    ...(options.caught !== undefined ? { caught: options.caught } : {}),
     ...(options.winnerColor !== undefined
       ? { winnerColor: options.winnerColor }
       : {}),

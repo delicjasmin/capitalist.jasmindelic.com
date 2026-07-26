@@ -94,6 +94,17 @@ export default function RulesPage() {
           </p>
 
           <h2 className="pt-4 text-lg font-semibold text-white">
+            Taxes & bribes
+          </h2>
+          <p>
+            Landing on a tax space opens a choice: pay the full amount, or
+            attempt a bribe for <strong>half</strong>. About{" "}
+            <strong>1 in 3</strong> bribes are caught — then you still pay the
+            full tax and go straight to the Audit Office. Successful bribes (and
+            honest tax) feed <strong>The Vault</strong>.
+          </p>
+
+          <h2 className="pt-4 text-lg font-semibold text-white">
             The Audit Office
           </h2>
           <ul className="list-disc space-y-2 pl-5">

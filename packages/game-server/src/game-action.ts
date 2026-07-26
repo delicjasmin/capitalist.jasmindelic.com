@@ -23,6 +23,8 @@ export const gameActionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("auction_pass") }),
   z.object({ type: z.literal("pay_debt") }),
   z.object({ type: z.literal("pay_rent") }),
+  z.object({ type: z.literal("pay_tax") }),
+  z.object({ type: z.literal("attempt_tax_bribe") }),
   z.object({ type: z.literal("end_turn") }),
   z.object({ type: z.literal("acknowledge_card") }),
   z.object({ type: z.literal("pay_jail_fine") }),

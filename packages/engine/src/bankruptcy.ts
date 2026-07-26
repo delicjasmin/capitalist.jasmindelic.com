@@ -78,6 +78,13 @@ export function declareBankruptcy(
 
   next = updatePlayer(next, playerId, { bankrupt: true, cash: 0 });
 
+  if (next.pendingTaxJail === playerId) {
+    next.pendingTaxJail = null;
+  }
+  if (next.taxBribe?.playerId === playerId) {
+    next.taxBribe = null;
+  }
+
   return next;
 }
 

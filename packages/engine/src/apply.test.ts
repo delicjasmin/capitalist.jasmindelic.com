@@ -644,7 +644,84 @@ describe("applyAction", () => {
     expect(roll.ok).toBe(true);
     if (!roll.ok) return;
 
-    expect(roll.state.vaultPot).toBe(200);
+    expect(roll.state.phase).toBe("tax_decision");
+    expect(roll.state.taxBribe?.taxAmount).toBe(200);
+    expect(roll.state.vaultPot).toBe(0);
+
+    const pay = applyAction(roll.state, { type: "pay_tax" }, "p1");
+    expect(pay.ok).toBe(true);
+    if (!pay.ok) return;
+
+    expect(pay.state.vaultPot).toBe(200);
+    expect(pay.state.players[0]?.cash).toBe(STARTING_CASH - 200);
+    expect(pay.state.taxBribe).toBeNull();
+    expect(pay.state.phase).toBe("turn_end");
+  });
+
+  it("lets a successful tax bribe pay half into the vault", () => {
+    vi.spyOn(movement, "rollDice").mockReturnValue([1, 0]);
+    vi.spyOn(Math, "random").mockReturnValue(0.5);
+
+    let state = createInitialState(["p1", "p2"]);
+    state = {
+      ...state,
+      players: players(state).map((player, index) =>
+        index === 0 ? { ...player, position: 3 } : player,
+      ),
+    };
+
+    const roll = applyAction(state, { type: "roll_dice" }, "p1");
+    expect(roll.ok).toBe(true);
+    if (!roll.ok) return;
+
+    const bribe = applyAction(roll.state, { type: "attempt_tax_bribe" }, "p1");
+    expect(bribe.ok).toBe(true);
+    if (!bribe.ok) return;
+
+    expect(bribe.state.vaultPot).toBe(100);
+    expect(bribe.state.players[0]?.cash).toBe(STARTING_CASH - 100);
+    expect(bribe.state.jail["p1"]).toBeUndefined();
+    expect(bribe.state.taxBribe).toBeNull();
+    expect(bribe.state.pendingTaxJail).toBeNull();
+    expect(bribe.state.lastEvent).toMatchObject({
+      type: "tax_bribe",
+      playerId: "p1",
+      amount: 100,
+      caught: false,
+    });
+    expect(bribe.state.phase).toBe("turn_end");
+  });
+
+  it("charges full tax and sends to jail when a bribe is caught", () => {
+    vi.spyOn(movement, "rollDice").mockReturnValue([1, 0]);
+    vi.spyOn(Math, "random").mockReturnValue(0);
+
+    let state = createInitialState(["p1", "p2"]);
+    state = {
+      ...state,
+      players: players(state).map((player, index) =>
+        index === 0 ? { ...player, position: 3 } : player,
+      ),
+    };
+
+    const roll = applyAction(state, { type: "roll_dice" }, "p1");
+    expect(roll.ok).toBe(true);
+    if (!roll.ok) return;
+
+    const bribe = applyAction(roll.state, { type: "attempt_tax_bribe" }, "p1");
+    expect(bribe.ok).toBe(true);
+    if (!bribe.ok) return;
+
+    expect(bribe.state.vaultPot).toBe(200);
+    expect(bribe.state.players[0]?.cash).toBe(STARTING_CASH - 200);
+    expect(bribe.state.jail["p1"]).toBeDefined();
+    expect(bribe.state.players[0]?.position).toBe(10);
+    expect(bribe.state.lastEvent).toMatchObject({
+      type: "tax_bribe",
+      caught: true,
+      amount: 200,
+    });
+    expect(bribe.state.phase).toBe("turn_end");
   });
 
   it("does not add jail fines to the vault pot", () => {
@@ -711,9 +788,61 @@ describe("applyAction", () => {
     expect(roll.ok).toBe(true);
     if (!roll.ok) return;
 
-    expect(roll.state.phase).toBe("debt_decision");
-    expect(roll.state.pendingDebtQueue[0]?.amount).toBe(200);
-    expect(roll.state.pendingDebtQueue[0]?.reason).toBe("tax");
+    expect(roll.state.phase).toBe("tax_decision");
+
+    const pay = applyAction(roll.state, { type: "pay_tax" }, "p1");
+    expect(pay.ok).toBe(true);
+    if (!pay.ok) return;
+
+    expect(pay.state.phase).toBe("debt_decision");
+    expect(pay.state.pendingDebtQueue[0]?.amount).toBe(200);
+    expect(pay.state.pendingDebtQueue[0]?.reason).toBe("tax");
+  });
+
+  it("jails after paying debt from a failed tax bribe", () => {
+    vi.spyOn(Math, "random").mockReturnValue(0);
+
+    let state = createInitialState(["p1", "p2"]);
+    state = {
+      ...state,
+      phase: "tax_decision",
+      pendingSpaceId: "income-tax",
+      taxBribe: {
+        playerId: "p1",
+        spaceId: "income-tax",
+        taxAmount: 200,
+        caught: null,
+      },
+      players: players(state).map((player, index) =>
+        index === 0 ? { ...player, position: 4, cash: 50 } : player,
+      ),
+    };
+
+    const bribe = applyAction(state, { type: "attempt_tax_bribe" }, "p1");
+    expect(bribe.ok).toBe(true);
+    if (!bribe.ok) return;
+
+    expect(bribe.state.phase).toBe("debt_decision");
+    expect(bribe.state.pendingTaxJail).toBe("p1");
+    expect(bribe.state.pendingDebtQueue[0]?.amount).toBe(200);
+
+    state = {
+      ...bribe.state,
+      players: players(bribe.state).map((player, index) =>
+        index === 0 ? { ...player, cash: 200 } : player,
+      ),
+    };
+
+    const pay = applyAction(state, { type: "pay_debt" }, "p1");
+    expect(pay.ok).toBe(true);
+    if (!pay.ok) return;
+
+    expect(pay.state.vaultPot).toBe(200);
+    expect(pay.state.jail["p1"]).toBeDefined();
+    expect(pay.state.players[0]?.position).toBe(10);
+    expect(pay.state.pendingTaxJail).toBeNull();
+    expect(pay.state.taxBribe).toBeNull();
+    expect(pay.state.phase).toBe("turn_end");
   });
 
   it("runs an auction starting with the player after the initiator", () => {

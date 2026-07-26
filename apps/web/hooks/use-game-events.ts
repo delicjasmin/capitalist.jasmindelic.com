@@ -31,6 +31,7 @@ import { useEffect, useRef, useState } from "react";
 
 const TRANSIENT_EVENT_MS: Partial<Record<GameEventType, number>> = {
   go_race_finished: 3500,
+  tax_bribe: 2800,
 };
 
 /** Landing-triggered events — hold until the pawn finishes walking. */

@@ -7,6 +7,7 @@ import { beginGoRace } from "./go-race";
 import { isInJail, sendToJail } from "./jail";
 import { computeRent } from "./rent";
 import { beginSalaryNegotiation } from "./salary";
+import { beginTaxDecision } from "./tax";
 import { cloneState } from "./state";
 
 interface ResolveOptions {
@@ -70,15 +71,8 @@ export function resolveLanding(
       next.phase = "turn_end";
       return finalizeTurnPhase(next);
 
-    case "tax": {
-      const amount = space.taxAmount ?? 0;
-      next = tryChargeDebt(next, playerId, amount, "tax", null);
-      if (next.phase !== "debt_decision") {
-        next.phase = "turn_end";
-        return finalizeTurnPhase(next);
-      }
-      return next;
-    }
+    case "tax":
+      return beginTaxDecision(next, playerId);
 
     case "property":
     case "railroad":

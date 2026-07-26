@@ -3,7 +3,7 @@ import { declareBankruptcy } from "./bankruptcy";
 import { canMortgage, canSellHouse } from "./buildings";
 import { transferDebtPayment } from "./vault";
 import { resolveGameEnd, isGameFinished } from "./game-end";
-import { isInJail, releaseFromJail } from "./jail";
+import { isInJail, releaseFromJail, sendToJail } from "./jail";
 import { chargePlayer, transferCash } from "./rent";
 import { cloneState, getCurrentPlayer, getNextTurnIndex } from "./state";
 
@@ -13,6 +13,28 @@ export function getDebtActor(state: GameState): string | null {
 
 export function hasPendingDebt(state: GameState): boolean {
   return state.pendingDebtQueue.length > 0;
+}
+
+export function applyPendingTaxJail(state: GameState): GameState {
+  if (state.pendingDebtQueue.length > 0) {
+    return state;
+  }
+
+  if (!state.pendingTaxJail && !state.taxBribe) {
+    return state;
+  }
+
+  let next = cloneState(state);
+  const jailPlayerId = next.pendingTaxJail;
+  next.pendingTaxJail = null;
+  next.taxBribe = null;
+
+  if (jailPlayerId) {
+    next = sendToJail(next, jailPlayerId);
+  }
+
+  next.phase = "turn_end";
+  return finalizeTurnPhase(next);
 }
 
 export function enqueueDebts(
@@ -62,7 +84,6 @@ function canRaiseCashForDebt(state: GameState, playerId: string): boolean {
 
 export { canRaiseCashForDebt };
 
-/** Advance to the next non-bankrupt player and start their turn. */
 export function advanceToNextTurn(state: GameState): GameState {
   let next = cloneState(state);
   next.currentTurnIndex = getNextTurnIndex(state);
@@ -70,6 +91,8 @@ export function advanceToNextTurn(state: GameState): GameState {
   next.pendingSpaceId = null;
   next.consecutiveDoubles = 0;
   next.tradeDraft = null;
+  next.taxBribe = null;
+  next.pendingTaxJail = null;
   next.turnNumber += 1;
 
   const current = getCurrentPlayer(next);
@@ -127,7 +150,9 @@ export function resolveUnpayableDebtState(state: GameState): GameState {
     return state;
   }
 
-  const player = state.players.find((entry) => entry.playerId === debt.debtorId);
+  const player = state.players.find(
+    (entry) => entry.playerId === debt.debtorId,
+  );
 
   if (!player || player.bankrupt || player.cash >= debt.amount) {
     return state;
@@ -198,6 +223,14 @@ function resumeAfterDebt(state: GameState): GameState {
     return next;
   }
 
+  if (next.pendingTaxJail) {
+    return applyPendingTaxJail(next);
+  }
+
+  if (next.taxBribe?.caught === false) {
+    return applyPendingTaxJail(next);
+  }
+
   const resume = next.resumePhase;
   next.resumePhase = null;
 
@@ -217,7 +250,9 @@ export function processDebtQueueHead(state: GameState): GameState {
     return state;
   }
 
-  const player = state.players.find((entry) => entry.playerId === debt.debtorId);
+  const player = state.players.find(
+    (entry) => entry.playerId === debt.debtorId,
+  );
 
   if (!player || player.bankrupt) {
     return resumeAfterDebt(state);
@@ -312,6 +347,7 @@ export function maybeGrantExtraRoll(
     "auction",
     "card_decision",
     "debt_decision",
+    "tax_decision",
     "jail_decision",
     "salary_negotiation",
   ];

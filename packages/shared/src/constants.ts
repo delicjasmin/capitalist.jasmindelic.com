@@ -11,6 +11,12 @@ export const GAME_CODE_LENGTH = 6;
 
 export const VAULT_ROBBERY_CHANCE = 0.2;
 export const VAULT_ROBBERY_RATE = 0.1;
+export const TAX_BRIBE_RATE = 0.5;
+export const TAX_BRIBE_CATCH_CHANCE = 1 / 3;
+
+export function taxBribeAmount(taxAmount: number): number {
+  return Math.floor(taxAmount * TAX_BRIBE_RATE);
+}
 export const GO_RACE_BETTING_MS = 15_000;
 /** Time until cars reach the finish line (accelerating). */
 export const GO_RACE_MOTION_MS = 3_000;
@@ -20,10 +26,6 @@ export const GO_RACE_FINISH_HOLD_MS = 2_000;
 export const GO_RACE_DURATION_MS = GO_RACE_MOTION_MS + GO_RACE_FINISH_HOLD_MS;
 export const RACE_COLORS = ["red", "blue", "green"] as const;
 
-/**
- * Board content uses wholly original names. Space ids are URL-safe slugs
- * derived from those display names (not classic property-trading labels).
- */
 export const BOARD_SPACES: SpaceDefinition[] = [
   {
     id: "payday",

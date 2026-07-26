@@ -29,6 +29,9 @@ export {
   MIN_PLAYERS,
   RACE_COLORS,
   STARTING_CASH,
+  TAX_BRIBE_CATCH_CHANCE,
+  TAX_BRIBE_RATE,
+  taxBribeAmount,
   VAULT_ROBBERY_CHANCE,
   VAULT_ROBBERY_RATE,
 } from "./constants";

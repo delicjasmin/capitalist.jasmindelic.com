@@ -164,6 +164,19 @@ export function describeTurnEvent(
         detail: debt ? `Amount due: $${debt.amount}` : undefined,
       };
     }
+    case "tax_decision": {
+      const taxAmount = state.taxBribe?.taxAmount;
+      return {
+        actorId,
+        actorName,
+        headline: `${name} ${name === "You" ? "are" : "is"} facing a tax bill`,
+        detail: pendingSpace?.name
+          ? `${pendingSpace.name}${taxAmount != null ? ` — $${taxAmount}` : ""}`
+          : taxAmount != null
+            ? `$${taxAmount} due`
+            : undefined,
+      };
+    }
     case "go_race_betting": {
       const hostId = state.goRace?.landingPlayerId ?? actorId;
       const hostName = formatActorName(hostId, playerNames, sessionUserId);

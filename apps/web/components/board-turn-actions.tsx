@@ -2,7 +2,7 @@
 
 import type { GameAction, GameEvent, GameState } from "@repo/types";
 import { canRaiseCashForDebt } from "@repo/engine/debt";
-import { BOARD_SPACES } from "@repo/shared";
+import { BOARD_SPACES, taxBribeAmount } from "@repo/shared";
 import { canResolvePendingCard } from "@/lib/turn-event";
 import { useEffect, useState } from "react";
 import { DiceIcon } from "./game-board/board-icons";
@@ -65,6 +65,7 @@ export function BoardTurnActions({
 }: BoardTurnActionsProps) {
   const [bidAmount, setBidAmount] = useState(1);
   const [dismissThief, setDismissThief] = useState<number | null>(null);
+  const [dismissTaxBribe, setDismissTaxBribe] = useState<number | null>(null);
   const myPlayer = state.players.find((p) => p.playerId === sessionUserId);
   const inJail = sessionUserId in state.jail;
   const jailCards = state.auditCards[sessionUserId];
@@ -91,6 +92,24 @@ export function BoardTurnActions({
     !!pendingSpaceId &&
     !!myPlayer &&
     !myPlayer.bankrupt;
+
+  const taxBribe = state.taxBribe;
+  const showTaxDecision =
+    landed &&
+    state.phase === "tax_decision" &&
+    !!taxBribe &&
+    taxBribe.caught === null;
+  const showTax =
+    showTaxDecision &&
+    isMyTurn &&
+    taxBribe.playerId === sessionUserId &&
+    !!myPlayer &&
+    !myPlayer.bankrupt;
+  const taxAmount = taxBribe?.taxAmount ?? 0;
+  const bribeAmount = taxBribeAmount(taxAmount);
+  const taxSpaceName =
+    taxBribe &&
+    (BOARD_SPACES.find((s) => s.id === taxBribe.spaceId)?.name ?? "Tax");
 
   const auction = state.auction;
   const isAuctionTurn =
@@ -180,6 +199,83 @@ export function BoardTurnActions({
         </p>
       </BoardOverlayShell>
 
+      <BoardOverlayShell
+        open={
+          !isAnimating &&
+          activeEvent?.type === "tax_bribe" &&
+          activeEvent.seq !== dismissTaxBribe &&
+          activeEvent.caught === false
+        }
+        title="Bribe accepted"
+        subtitle="The auditor looked the other way."
+        tone="emerald"
+        footer={
+          <BoardActionButton
+            label="Continue"
+            onClick={() => {
+              if (activeEvent?.seq != null) {
+                setDismissTaxBribe(activeEvent.seq);
+              }
+            }}
+          />
+        }
+      >
+        <p className="text-sm font-semibold">
+          Paid{" "}
+          <span className="tabular-nums">
+            ${(activeEvent?.amount ?? 0).toLocaleString()}
+          </span>{" "}
+          instead of the full tax.
+        </p>
+      </BoardOverlayShell>
+
+      <BoardOverlayShell
+        open={showTaxDecision}
+        title="Tax due"
+        subtitle={taxSpaceName ? String(taxSpaceName) : undefined}
+        tone="amber"
+        footer={
+          showTax ? (
+            <>
+              <BoardActionButton
+                label={`Pay $${taxAmount}`}
+                disabled={actionsLocked}
+                onClick={() => void dispatchAction({ type: "pay_tax" })}
+              />
+              <BoardActionButton
+                label={`Bribe $${bribeAmount}`}
+                variant="secondary"
+                disabled={actionsLocked}
+                onClick={() =>
+                  void dispatchAction({ type: "attempt_tax_bribe" })
+                }
+              />
+            </>
+          ) : (
+            <p className="w-full text-xs text-amber-900/75">
+              Waiting for{" "}
+              {taxBribe
+                ? (playerNames.get(taxBribe.playerId) ?? "player")
+                : "player"}{" "}
+              to pay or bribe…
+            </p>
+          )
+        }
+      >
+        {showTax ? (
+          <p className="text-xs text-amber-900/80">
+            Pay the full ${taxAmount}, or slip the auditor ${bribeAmount}{" "}
+            (half). About 1 in 3 bribes get caught — then you pay the full tax
+            and go straight to the Audit Office.
+          </p>
+        ) : (
+          <p className="text-xs text-amber-900/80">
+            ${taxAmount} tax due
+            {taxBribe ? ` · bribe option $${bribeAmount}` : ""}.
+          </p>
+        )}
+      </BoardOverlayShell>
+
       <SalaryNegotiationPanel
         state={state}
         sessionUserId={sessionUserId}
@@ -244,7 +340,7 @@ export function BoardTurnActions({
           </>
         }
       >
-        <p className="text-xs text-amber-100/80">
+        <p className="text-xs text-amber-900/75">
           Doubles get you out. Three failed attempts and you must pay.
         </p>
       </BoardOverlayShell>
@@ -257,7 +353,9 @@ export function BoardTurnActions({
             ? (BOARD_SPACES.find((s) => s.id === pendingDebt.spaceId)?.name ??
               "Property")
             : pendingDebt?.reason === "tax"
-              ? "Tax"
+              ? state.taxBribe?.caught
+                ? "Bribe failed — full tax due"
+                : "Tax"
               : pendingDebt?.reason === "jail"
                 ? "Audit fine"
                 : ""
@@ -271,7 +369,7 @@ export function BoardTurnActions({
               onClick={() => void dispatchAction({ type: "pay_debt" })}
             />
           ) : (
-            <p className="w-full text-xs text-amber-100/80">
+            <p className="w-full text-xs text-amber-900/75">
               Waiting for{" "}
               {pendingDebt
                 ? (playerNames.get(pendingDebt.debtorId) ?? "player")
@@ -291,7 +389,7 @@ export function BoardTurnActions({
                 compact
               />
             ) : null}
-            <p className="text-xs text-amber-100/85">
+            <p className="text-xs text-amber-900/80">
               {pendingDebt.debtorId === sessionUserId
                 ? "You owe "
                 : `${playerNames.get(pendingDebt.debtorId) ?? "player"} owes `}
@@ -401,7 +499,7 @@ export function BoardTurnActions({
               />
             </>
           ) : (
-            <p className="w-full text-xs text-amber-100/80">
+            <p className="w-full text-xs text-amber-900/75">
               Waiting for{" "}
               {auction
                 ? (playerNames.get(auction.activeBidderId) ?? "bidder")

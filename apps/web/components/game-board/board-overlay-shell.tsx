@@ -26,9 +26,9 @@ const TONE_CLASSES: Record<
   string
 > = {
   paper: "border-ink bg-[#FFFCF3] text-ink",
-  emerald: "border-emerald-400/40 bg-emerald-950 text-emerald-50",
-  sky: "border-sky-400/40 bg-sky-950 text-sky-50",
-  amber: "border-amber-400/40 bg-amber-950 text-amber-50",
+  emerald: "border-emerald-700/40 bg-emerald-100 text-emerald-950",
+  sky: "border-sky-700/40 bg-sky-100 text-sky-950",
+  amber: "border-amber-700/40 bg-amber-100 text-amber-950",
 };
 
 /**
@@ -80,7 +80,9 @@ export function BoardOverlayShell({
               </>
             ) : null}
             {children ? (
-              <div className={hideHeader ? undefined : "mt-1.5"}>{children}</div>
+              <div className={hideHeader ? undefined : "mt-1.5"}>
+                {children}
+              </div>
             ) : null}
             {footer ? (
               <div className="mt-2 flex flex-wrap gap-2">{footer}</div>
@@ -160,7 +162,7 @@ export function BoardActionButton({
       ? "inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-ink px-3 py-2 text-xs font-semibold text-white transition hover:bg-ink/90 disabled:opacity-50 sm:text-sm"
       : variant === "danger"
         ? "inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-crimson px-3 py-2 text-xs font-semibold text-white transition hover:opacity-90 disabled:opacity-50 sm:text-sm"
-        : "inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border-2 border-ink/25 bg-white/80 px-3 py-2 text-xs font-medium text-ink transition hover:bg-white disabled:opacity-50 sm:text-sm";
+        : "inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border-2 border-ink/20 bg-white px-3 py-2 text-xs font-medium text-ink transition hover:bg-white/90 disabled:opacity-50 sm:text-sm";
 
   return (
     <button

@@ -52,11 +52,19 @@ export type TurnPhase =
   | "auction"
   | "card_decision"
   | "debt_decision"
+  | "tax_decision"
   | "salary_negotiation"
   | "go_race_betting"
   | "go_race"
   | "turn_end"
   | "finished";
+
+export interface TaxBribeState {
+  playerId: string;
+  spaceId: string;
+  taxAmount: number;
+  caught: boolean | null;
+}
 
 export interface SalaryNegotiationState {
   playerId: string;
@@ -123,13 +131,14 @@ export interface AuctionState {
 export type RaceColor = "red" | "blue" | "green";
 
 export type GameEventType =
-  "vault_robbery" | "go_race_started" | "go_race_finished";
+  "vault_robbery" | "go_race_started" | "go_race_finished" | "tax_bribe";
 
 export interface GameEvent {
   seq: number;
   type: GameEventType;
   playerId?: string;
   amount?: number;
+  caught?: boolean;
   winnerColor?: RaceColor;
   raceBets?: Record<string, GoRaceBet | "passed">;
 }
@@ -169,6 +178,8 @@ export interface GameState {
   vaultPot: number;
   goRace: GoRaceState | null;
   salaryNegotiation: SalaryNegotiationState | null;
+  taxBribe: TaxBribeState | null;
+  pendingTaxJail: string | null;
   eventSeq: number;
   lastEvent: GameEvent | null;
   consecutiveDoubles: number;
@@ -189,6 +200,8 @@ export type GameAction =
   | { type: "auction_pass" }
   | { type: "pay_debt" }
   | { type: "pay_rent" }
+  | { type: "pay_tax" }
+  | { type: "attempt_tax_bribe" }
   | { type: "end_turn" }
   | { type: "acknowledge_card" }
   | { type: "pay_jail_fine" }

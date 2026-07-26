@@ -49,6 +49,7 @@ import {
   rollSalaryNegotiation,
   selectSalaryOffer,
 } from "./salary";
+import { attemptTaxBribe, payTax } from "./tax";
 import {
   acceptTrade,
   cancelTrade,
@@ -638,6 +639,25 @@ function handleDebugRollDice(
   return handleRollDice(state, actorId, [die1, die2]);
 }
 
+function handlePayTax(state: GameState, actorId: string): ActionResult {
+  try {
+    return success(payTax(state, actorId));
+  } catch (error) {
+    return failure(error instanceof Error ? error.message : "Tax failed");
+  }
+}
+
+function handleAttemptTaxBribe(
+  state: GameState,
+  actorId: string,
+): ActionResult {
+  try {
+    return success(attemptTaxBribe(state, actorId));
+  } catch (error) {
+    return failure(error instanceof Error ? error.message : "Bribe failed");
+  }
+}
+
 function handleSelectSalaryOffer(
   state: GameState,
   actorId: string,
@@ -752,6 +772,10 @@ export function applyAction(
     case "pay_debt":
     case "pay_rent":
       return handlePayDebt(state, actorId);
+    case "pay_tax":
+      return handlePayTax(state, actorId);
+    case "attempt_tax_bribe":
+      return handleAttemptTaxBribe(state, actorId);
     case "acknowledge_card":
       return handleAcknowledgeCard(state, actorId);
     case "end_turn":

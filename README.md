@@ -72,6 +72,10 @@ If you cannot pay rent, taxes, or fines:
 
 Bankrupt players leave the game. Last solvent player wins.
 
+### Taxes & bribes
+
+Landing on a tax space: pay in full, or bribe for **half**. About **1 in 3** bribes fail — you pay the **full tax** and go to the **Audit Office**. Tax (and successful bribes) feed **The Vault**.
+
 ### The Vault (center pot)
 
 Board **tax** payments feed **The Vault**. Landing there:

@@ -20,6 +20,7 @@ export type {
   SalaryNegotiationState,
   SpaceDefinition,
   SpaceKind,
+  TaxBribeState,
   TradeDraft,
   TradeOffer,
   TurnPhase,
