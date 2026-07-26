@@ -23,6 +23,16 @@ export {
 export { ownsStreet, ownsProperty, getPlayerProperties } from "./properties";
 export { computeRent } from "./rent";
 export {
+  borrowLoan,
+  canBorrowLoan,
+  canRepayLoan,
+  getLoanBalance,
+  loanBorrowRoom,
+  loanCollateralValue,
+  loanCreditLimit,
+  repayLoan,
+} from "./loan";
+export {
   acceptTrade,
   cancelTrade,
   getTradableProperties,

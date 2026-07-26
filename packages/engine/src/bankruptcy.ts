@@ -84,6 +84,7 @@ export function declareBankruptcy(
   if (next.taxBribe?.playerId === playerId) {
     next.taxBribe = null;
   }
+  delete next.loans[playerId];
 
   return next;
 }

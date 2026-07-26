@@ -51,6 +51,12 @@ import {
 } from "./salary";
 import { attemptTaxBribe, payTax } from "./tax";
 import {
+  borrowLoan,
+  canBorrowLoan,
+  canRepayLoan,
+  repayLoan,
+} from "./loan";
+import {
   acceptTrade,
   cancelTrade,
   draftTrade,
@@ -639,6 +645,56 @@ function handleDebugRollDice(
   return handleRollDice(state, actorId, [die1, die2]);
 }
 
+function handleBorrowLoan(
+  state: GameState,
+  actorId: string,
+  amount: number,
+): ActionResult {
+  if (state.phase !== "turn_end" && state.phase !== "roll") {
+    return failure("Borrow only during your turn");
+  }
+
+  const actorError = assertCurrentActor(state, actorId);
+  if (actorError) {
+    return actorError;
+  }
+
+  if (!canBorrowLoan(state, actorId, amount)) {
+    return failure("Cannot borrow that amount");
+  }
+
+  try {
+    return success(borrowLoan(state, actorId, amount));
+  } catch (error) {
+    return failure(error instanceof Error ? error.message : "Borrow failed");
+  }
+}
+
+function handleRepayLoan(
+  state: GameState,
+  actorId: string,
+  amount: number,
+): ActionResult {
+  if (state.phase !== "turn_end" && state.phase !== "roll") {
+    return failure("Repay only during your turn");
+  }
+
+  const actorError = assertCurrentActor(state, actorId);
+  if (actorError) {
+    return actorError;
+  }
+
+  if (!canRepayLoan(state, actorId, amount)) {
+    return failure("Cannot repay that amount");
+  }
+
+  try {
+    return success(repayLoan(state, actorId, amount));
+  } catch (error) {
+    return failure(error instanceof Error ? error.message : "Repay failed");
+  }
+}
+
 function handlePayTax(state: GameState, actorId: string): ActionResult {
   try {
     return success(payTax(state, actorId));
@@ -788,6 +844,10 @@ export function applyAction(
       return handleMortgage(state, actorId, action.spaceId);
     case "unmortgage_property":
       return handleUnmortgage(state, actorId, action.spaceId);
+    case "borrow_loan":
+      return handleBorrowLoan(state, actorId, action.amount);
+    case "repay_loan":
+      return handleRepayLoan(state, actorId, action.amount);
     case "propose_trade":
       try {
         return success(

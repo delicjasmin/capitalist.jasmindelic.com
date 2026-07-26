@@ -1,5 +1,6 @@
 import { AUDIT_OFFICE_INDEX, BOARD_SIZE } from "@repo/shared";
 import type { GameState } from "@repo/types";
+import { applyPaydayWithLoanInterest } from "./loan";
 import { getPlayerPaydaySalary } from "./salary";
 import { cloneState, updatePlayer } from "./state";
 
@@ -28,11 +29,8 @@ export function movePlayer(
   let next = updatePlayer(state, playerId, { position: nextPosition });
 
   if (passedGo) {
-    const updated = next.players.find((entry) => entry.playerId === playerId);
-    if (updated) {
-      const salary = getPlayerPaydaySalary(next, playerId);
-      next = updatePlayer(next, playerId, { cash: updated.cash + salary });
-    }
+    const salary = getPlayerPaydaySalary(next, playerId);
+    next = applyPaydayWithLoanInterest(next, playerId, salary);
   }
 
   return next;

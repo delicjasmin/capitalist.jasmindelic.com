@@ -37,6 +37,14 @@ export const gameActionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("mortgage_property"), spaceId: spaceIdSchema }),
   z.object({ type: z.literal("unmortgage_property"), spaceId: spaceIdSchema }),
   z.object({
+    type: z.literal("borrow_loan"),
+    amount: z.number().int().positive(),
+  }),
+  z.object({
+    type: z.literal("repay_loan"),
+    amount: z.number().int().positive(),
+  }),
+  z.object({
     type: z.literal("propose_trade"),
     toPlayerId: z.string().min(1),
     offerCash: z.number().int().min(0),

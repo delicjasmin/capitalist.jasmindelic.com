@@ -3,10 +3,12 @@
 import { CoinStack } from "@/components/coin-flight-overlay";
 import { moneyAnchorId, moneyNameAnchorId } from "@repo/engine/coin-flights";
 import type { HistoryEntry } from "@repo/engine/game-history";
+import { getLoanBalance } from "@repo/engine/loan";
 import { BOARD_SPACES, paydaySalary } from "@repo/shared";
 import type { GameAction, GameState } from "@repo/types";
 import {
   ArrowRightLeft,
+  Banknote,
   ChevronDown,
   Home,
   Hotel,
@@ -30,6 +32,7 @@ interface GameFundsSidebarProps {
   isActionPending: boolean;
   canManageOwnProperties: boolean;
   allowBuilding: boolean;
+  onOpenLoan: () => void;
   dispatchAction: (action: GameAction) => Promise<void>;
 }
 
@@ -43,6 +46,7 @@ export function GameFundsSidebar({
   isActionPending,
   canManageOwnProperties,
   allowBuilding,
+  onOpenLoan,
   dispatchAction,
 }: GameFundsSidebarProps) {
   const [historyOpen, setHistoryOpen] = useState(true);
@@ -160,6 +164,7 @@ export function GameFundsSidebar({
                 canManage={isSelf && canManageOwnProperties}
                 canOfferTrade={canDraftTrade && !isSelf && !player.bankrupt}
                 allowBuilding={allowBuilding}
+                onOpenLoan={onOpenLoan}
                 isActionPending={isActionPending}
                 dispatchAction={dispatchAction}
               />
@@ -185,6 +190,7 @@ function PlayerCollapsible({
   canManage,
   canOfferTrade,
   allowBuilding,
+  onOpenLoan,
   isActionPending,
   dispatchAction,
 }: {
@@ -201,10 +207,12 @@ function PlayerCollapsible({
   canManage: boolean;
   canOfferTrade: boolean;
   allowBuilding: boolean;
+  onOpenLoan: () => void;
   isActionPending: boolean;
   dispatchAction: (action: GameAction) => Promise<void>;
 }) {
   const [expanded, setExpanded] = useState(defaultExpanded);
+  const loanBalance = getLoanBalance(state, playerId);
 
   const properties = useMemo(() => {
     return Object.entries(state.ownership)
@@ -283,6 +291,9 @@ function PlayerCollapsible({
           {inJail ? (
             <p className="text-xs text-amber-200/80">In audit</p>
           ) : null}
+          {!isSelf && loanBalance > 0 ? (
+            <p className="text-xs text-amber-200/70">Loan ${loanBalance}</p>
+          ) : null}
           {jailCards &&
           (jailCards.wildcard > 0 || jailCards.bailout_fund > 0) ? (
             <p className="mt-1 text-xs text-emerald-200/70">
@@ -299,7 +310,22 @@ function PlayerCollapsible({
           ) : null}
 
           {isSelf ? (
-            <div className="mt-2">
+            <div className="mt-2 space-y-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={onOpenLoan}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-amber-300/35 bg-amber-400/15 px-2.5 py-1.5 text-[0.7rem] font-semibold text-amber-50 transition hover:border-amber-200/50 hover:bg-amber-400/25"
+                >
+                  <Banknote className="h-3 w-3 shrink-0 text-amber-200" />
+                  {loanBalance > 0 ? `Loan · $${loanBalance}` : "Bank loan"}
+                </button>
+                {loanBalance > 0 ? (
+                  <span className="text-[0.65rem] text-amber-200/70">
+                    10% interest each PAYDAY
+                  </span>
+                ) : null}
+              </div>
               <PropertyManagementPanel
                 state={state}
                 sessionUserId={playerId}

@@ -30,6 +30,7 @@ export function resolveGameEnd(state: GameState): GameState {
     next.salaryNegotiation = null;
     next.taxBribe = null;
     next.pendingTaxJail = null;
+    next.loans = {};
     return next;
   }
 
@@ -107,6 +108,7 @@ export function normalizeGameState(state: GameState): GameState {
     salaryNegotiation: state.salaryNegotiation ?? null,
     taxBribe: state.taxBribe ?? null,
     pendingTaxJail: state.pendingTaxJail ?? null,
+    loans: state.loans ?? {},
     eventSeq: state.eventSeq ?? 0,
     lastEvent: state.lastEvent ?? null,
     consecutiveDoubles: state.consecutiveDoubles ?? 0,

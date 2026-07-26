@@ -299,6 +299,7 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
   );
 
   const [diceRolling, setDiceRolling] = useState(false);
+  const [loanOpen, setLoanOpen] = useState(false);
   const diceRollBaselineRef = useRef<[number, number] | null>(null);
 
   const dispatchAction = useCallback(
@@ -615,6 +616,7 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
                   isMyTurn &&
                   (state.phase === "turn_end" || state.phase === "roll")
                 }
+                onOpenLoan={() => setLoanOpen(true)}
                 dispatchAction={dispatchAction}
               />
 
@@ -716,6 +718,12 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
                       isActionPending={isActionPending}
                       isAnimating={isAnimating}
                       activeEvent={activeEvent}
+                      loanOpen={loanOpen}
+                      onCloseLoan={() => setLoanOpen(false)}
+                      canUseLoan={
+                        isMyTurn &&
+                        (state.phase === "turn_end" || state.phase === "roll")
+                      }
                       dispatchAction={dispatchAction}
                     />
                   }

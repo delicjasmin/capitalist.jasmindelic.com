@@ -7,9 +7,15 @@ import {
   GO_RACE_BETTING_MS,
   isPurchasable,
 } from "@repo/shared";
-import type { BuildingLevel, CardDeck, GameState, PendingDebt } from "@repo/types";
+import type {
+  BuildingLevel,
+  CardDeck,
+  GameState,
+  PendingDebt,
+} from "@repo/types";
 import { enqueueDebts, hasPendingDebt, tryChargeDebt } from "./debt";
 import { sendToJail } from "./jail";
+import { applyPaydayWithLoanInterest } from "./loan";
 import { creditPlayer } from "./rent";
 import { finalizeTurnPhase, resolveLanding } from "./resolve";
 import { getPlayerPaydaySalary } from "./salary";
@@ -118,10 +124,13 @@ function moveToSpace(
       ? {
           ...entry,
           position: space.index,
-          cash: entry.cash + salary,
         }
       : entry,
   );
+
+  if (salary > 0) {
+    next = applyPaydayWithLoanInterest(next, playerId, salary);
+  }
 
   return resolveLanding(next, playerId, { rentMultiplier });
 }
@@ -160,9 +169,7 @@ function applyCardEffect(
 
     case "collect_from_all": {
       const debts: PendingDebt[] = state.players
-        .filter(
-          (player) => player.playerId !== playerId && !player.bankrupt,
-        )
+        .filter((player) => player.playerId !== playerId && !player.bankrupt)
         .map((player) => ({
           debtorId: player.playerId,
           creditorId: playerId,
@@ -175,9 +182,7 @@ function applyCardEffect(
 
     case "pay_all": {
       const debts: PendingDebt[] = state.players
-        .filter(
-          (player) => player.playerId !== playerId && !player.bankrupt,
-        )
+        .filter((player) => player.playerId !== playerId && !player.bankrupt)
         .map((player) => ({
           debtorId: playerId,
           creditorId: player.playerId,
@@ -336,8 +341,7 @@ export function drawAndApplyCard(
   playerId: string,
   deck: CardDeck,
 ): GameState {
-  const definitions =
-    deck === "wildcard" ? WILDCARD_CARDS : BAILOUT_FUND_CARDS;
+  const definitions = deck === "wildcard" ? WILDCARD_CARDS : BAILOUT_FUND_CARDS;
   const [cardIndex, remainingDeck] = drawCardIndex(
     deck === "wildcard" ? state.wildcardDeck : state.bailoutFundDeck,
     definitions.length,
@@ -402,6 +406,11 @@ export function acknowledgeCard(
     return next;
   }
 
+  if (next.taxBribe && next.taxBribe.caught === null) {
+    next.phase = "tax_decision";
+    return next;
+  }
+
   const spaceId = next.pendingSpaceId;
 
   if (spaceId && !next.ownership[spaceId]) {
@@ -418,7 +427,6 @@ export function acknowledgeCard(
 }
 
 export function getCardDefinition(deck: CardDeck, cardId: string) {
-  const definitions =
-    deck === "wildcard" ? WILDCARD_CARDS : BAILOUT_FUND_CARDS;
+  const definitions = deck === "wildcard" ? WILDCARD_CARDS : BAILOUT_FUND_CARDS;
   return definitions.find((card) => card.id === cardId);
 }

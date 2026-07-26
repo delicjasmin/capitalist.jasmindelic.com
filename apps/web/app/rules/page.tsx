@@ -105,6 +105,19 @@ export default function RulesPage() {
           </p>
 
           <h2 className="pt-4 text-lg font-semibold text-white">
+            Bank loans
+          </h2>
+          <p>
+            On your turn, borrow against your estate (unmortgaged properties and
+            buildings) up to their collateral value (mortgage value of
+            unmortgaged deeds plus half of building costs), capped at{" "}
+            <strong>$500</strong>. You keep one loan balance — top up or repay
+            any amount. Passing <strong>PAYDAY</strong> takes{" "}
+            <strong>10%</strong> of the balance from your salary. No interest
+            while you are in the Audit Office.
+          </p>
+
+          <h2 className="pt-4 text-lg font-semibold text-white">
             The Audit Office
           </h2>
           <ul className="list-disc space-y-2 pl-5">

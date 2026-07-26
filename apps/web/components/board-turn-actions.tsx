@@ -11,6 +11,7 @@ import {
   BoardOverlayShell,
 } from "./game-board/board-overlay-shell";
 import { PropertyDetailCard } from "./property-detail-card";
+import { LoanPanel } from "./loan-panel";
 import { SalaryNegotiationPanel } from "./salary-negotiation-panel";
 import { TradeOfferPanel } from "./trade-offer-panel";
 
@@ -22,6 +23,9 @@ interface BoardTurnActionsProps {
   isActionPending: boolean;
   isAnimating: boolean;
   activeEvent: GameEvent | null;
+  loanOpen: boolean;
+  onCloseLoan: () => void;
+  canUseLoan: boolean;
   dispatchAction: (action: GameAction) => Promise<void>;
 }
 
@@ -61,6 +65,9 @@ export function BoardTurnActions({
   isActionPending,
   isAnimating,
   activeEvent,
+  loanOpen,
+  onCloseLoan,
+  canUseLoan,
   dispatchAction,
 }: BoardTurnActionsProps) {
   const [bidAmount, setBidAmount] = useState(1);
@@ -281,6 +288,17 @@ export function BoardTurnActions({
         sessionUserId={sessionUserId}
         isActionPending={isActionPending}
         isAnimating={isAnimating}
+        dispatchAction={dispatchAction}
+      />
+
+      <LoanPanel
+        open={loanOpen}
+        onClose={onCloseLoan}
+        state={state}
+        sessionUserId={sessionUserId}
+        isActionPending={isActionPending}
+        isAnimating={isAnimating}
+        canAct={canUseLoan}
         dispatchAction={dispatchAction}
       />
 

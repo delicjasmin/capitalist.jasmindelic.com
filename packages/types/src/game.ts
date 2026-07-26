@@ -180,6 +180,7 @@ export interface GameState {
   salaryNegotiation: SalaryNegotiationState | null;
   taxBribe: TaxBribeState | null;
   pendingTaxJail: string | null;
+  loans: Record<string, number>;
   eventSeq: number;
   lastEvent: GameEvent | null;
   consecutiveDoubles: number;
@@ -210,6 +211,8 @@ export type GameAction =
   | { type: "sell_house"; spaceId: string }
   | { type: "mortgage_property"; spaceId: string }
   | { type: "unmortgage_property"; spaceId: string }
+  | { type: "borrow_loan"; amount: number }
+  | { type: "repay_loan"; amount: number }
   | {
       type: "propose_trade";
       toPlayerId: string;

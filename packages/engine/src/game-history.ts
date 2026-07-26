@@ -1,4 +1,4 @@
-import { AUDIT_OFFICE_INDEX, BOARD_SPACES, paydaySalary } from "@repo/shared";
+import { AUDIT_OFFICE_INDEX, BOARD_SPACES, loanInterestDue, paydaySalary } from "@repo/shared";
 import type { GameState } from "@repo/types";
 
 export interface HistoryEntry {
@@ -17,6 +17,7 @@ export interface HistorySnapshot {
   jailed: Record<string, boolean>;
   salaryRaisePercent: Record<string, number>;
   negotiationSuccess: boolean | null;
+  loans: Record<string, number>;
   vaultPot: number;
   pendingCardId: string | null;
   auctionActive: boolean;
@@ -31,11 +32,13 @@ export function snapshotForHistory(state: GameState): HistorySnapshot {
   const positions: Record<string, number> = {};
   const jailed: Record<string, boolean> = {};
   const salaryRaisePercent: Record<string, number> = {};
+  const loans: Record<string, number> = {};
   for (const player of state.players) {
     cash[player.playerId] = player.cash;
     positions[player.playerId] = player.position;
     jailed[player.playerId] = player.playerId in state.jail;
     salaryRaisePercent[player.playerId] = player.salaryRaisePercent ?? 0;
+    loans[player.playerId] = state.loans[player.playerId] ?? 0;
   }
 
   return {
@@ -46,6 +49,7 @@ export function snapshotForHistory(state: GameState): HistorySnapshot {
     jailed,
     salaryRaisePercent,
     negotiationSuccess: state.salaryNegotiation?.success ?? null,
+    loans,
     vaultPot: state.vaultPot,
     pendingCardId: state.pendingCard?.cardId ?? null,
     auctionActive: !!state.auction,
@@ -185,9 +189,16 @@ export function historyEntriesFromDiff(
 
     if (didCollectGoSalary(prevPos, player.position, cashDelta, sentToJail)) {
       const salary = paydaySalary(player.salaryRaisePercent ?? 0);
-      push(
-        `${nameOf(player.playerId, playerNames)} passed PAYDAY and collected $${salary}`,
-      );
+      const interest = loanInterestDue(prev.loans?.[player.playerId] ?? 0);
+      if (interest > 0) {
+        push(
+          `${nameOf(player.playerId, playerNames)} passed PAYDAY (+$${salary - interest} after $${interest} loan interest)`,
+        );
+      } else {
+        push(
+          `${nameOf(player.playerId, playerNames)} passed PAYDAY and collected $${salary}`,
+        );
+      }
     }
   }
 
@@ -212,6 +223,9 @@ export function historyEntriesFromDiff(
   }
 
   if (!buildingsChanged) {
+    const loanTouched = (playerId: string) =>
+      (prev.loans?.[playerId] ?? 0) !== (next.loans?.[playerId] ?? 0);
+
     if (gainers.length === 1 && losers.length >= 2) {
       const gainer = gainers[0]!;
       push(
@@ -225,13 +239,42 @@ export function historyEntriesFromDiff(
           `${nameOf(loser.playerId, playerNames)} paid $${gainer.delta} to ${nameOf(gainer.playerId, playerNames)}`,
         );
       }
-    } else if (losers.length === 1 && gainers.length === 0 && vaultDelta > 0) {
+    } else if (
+      losers.length === 1 &&
+      gainers.length === 0 &&
+      vaultDelta > 0
+    ) {
       push(
         `${nameOf(losers[0]!.playerId, playerNames)} paid $${-losers[0]!.delta} to the bank`,
       );
-    } else if (losers.length === 0 && gainers.length === 1 && vaultDelta < 0) {
+    } else if (
+      losers.length === 0 &&
+      gainers.length === 1 &&
+      vaultDelta < 0
+    ) {
       push(
         `${nameOf(gainers[0]!.playerId, playerNames)} collected $${gainers[0]!.delta} from the bank`,
+      );
+    } else if (
+      losers.length === 1 &&
+      gainers.length === 0 &&
+      vaultDelta === 0 &&
+      loanTouched(losers[0]!.playerId)
+    ) {
+      const loser = losers[0]!;
+      push(
+        `${nameOf(loser.playerId, playerNames)} repaid $${-loser.delta} on their loan`,
+      );
+    } else if (
+      losers.length === 0 &&
+      gainers.length === 1 &&
+      vaultDelta === 0 &&
+      loanTouched(gainers[0]!.playerId)
+    ) {
+      const gainer = gainers[0]!;
+      const balance = next.loans?.[gainer.playerId] ?? 0;
+      push(
+        `${nameOf(gainer.playerId, playerNames)} borrowed $${gainer.delta} (loan $${balance})`,
       );
     }
   }

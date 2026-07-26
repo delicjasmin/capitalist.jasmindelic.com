@@ -32,6 +32,10 @@ export {
   TAX_BRIBE_CATCH_CHANCE,
   TAX_BRIBE_RATE,
   taxBribeAmount,
+  LOAN_CEILING,
+  LOAN_INTEREST_RATE,
+  LOAN_LTV,
+  loanInterestDue,
   VAULT_ROBBERY_CHANCE,
   VAULT_ROBBERY_RATE,
 } from "./constants";

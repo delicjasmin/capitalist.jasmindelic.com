@@ -8,6 +8,7 @@
     "./debt": "./src/debt.ts",
     "./buildings": "./src/buildings.ts",
     "./properties": "./src/properties.ts",
+    "./loan": "./src/loan.ts",
     "./game-end": "./src/game-end.ts",
     "./go-race": "./src/go-race.ts",
     "./coin-flights": "./src/coin-flights.ts",

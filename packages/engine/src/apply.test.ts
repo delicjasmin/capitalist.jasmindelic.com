@@ -606,6 +606,43 @@ describe("applyAction", () => {
     expect(ack.ok).toBe(true);
   });
 
+  it("restores tax_decision after acknowledging go_back onto income tax", () => {
+    // wildcard-9 = go_back 3 (index 8). From Chance Row (7) → Income Tax (4).
+    vi.spyOn(movement, "rollDice").mockReturnValue([7, 0]);
+
+    let state = createInitialState(["p1", "p2"]);
+    state = {
+      ...state,
+      wildcardDeck: [8, 0, 1, 2],
+      players: players(state).map((player, index) =>
+        index === 0 ? { ...player, position: 0, cash: STARTING_CASH } : player,
+      ),
+    };
+
+    const roll = applyAction(state, { type: "roll_dice" }, "p1");
+    expect(roll.ok).toBe(true);
+    if (!roll.ok) return;
+
+    expect(roll.state.players[0]?.position).toBe(4);
+    expect(roll.state.pendingSpaceId).toBe("income-tax");
+    expect(roll.state.taxBribe?.taxAmount).toBe(200);
+    expect(roll.state.phase).toBe("card_decision");
+
+    const ack = applyAction(roll.state, { type: "acknowledge_card" }, "p1");
+    expect(ack.ok).toBe(true);
+    if (!ack.ok) return;
+
+    expect(ack.state.phase).toBe("tax_decision");
+    expect(ack.state.taxBribe?.caught).toBeNull();
+
+    const pay = applyAction(ack.state, { type: "pay_tax" }, "p1");
+    expect(pay.ok).toBe(true);
+    if (!pay.ok) return;
+
+    expect(pay.state.vaultPot).toBe(200);
+    expect(pay.state.players[0]?.cash).toBe(STARTING_CASH - 200);
+  });
+
   it("sends player to jail on three consecutive doubles", () => {
     vi.spyOn(movement, "rollDice").mockReturnValue([1, 1]);
 
@@ -843,6 +880,121 @@ describe("applyAction", () => {
     expect(pay.state.pendingTaxJail).toBeNull();
     expect(pay.state.taxBribe).toBeNull();
     expect(pay.state.phase).toBe("turn_end");
+  });
+
+  it("borrows against unmortgaged collateral up to the ceiling", () => {
+    let state = createInitialState(["p1", "p2"]);
+    state = {
+      ...state,
+      phase: "turn_end",
+      ownership: { "scrap-yard": "p1", "rustbelt-foundry": "p1" },
+    };
+
+    // mortgage values 30+30 = 60; LTV 1 → limit 60
+    const tooMuch = applyAction(state, { type: "borrow_loan", amount: 61 }, "p1");
+    expect(tooMuch.ok).toBe(false);
+
+    const exact = applyAction(state, { type: "borrow_loan", amount: 60 }, "p1");
+    expect(exact.ok).toBe(true);
+    if (!exact.ok) return;
+    expect(exact.state.loans.p1).toBe(60);
+
+    state = {
+      ...state,
+      ownership: {
+        "scrap-yard": "p1",
+        "rustbelt-foundry": "p1",
+        "ironclad-freight": "p1",
+        "corner-bodega": "p1",
+        "laundromat-row": "p1",
+        "pawn-shop-plaza": "p1",
+      },
+      loans: {},
+      players: players(state).map((player) => ({
+        ...player,
+        cash: STARTING_CASH,
+      })),
+    };
+    // prices 60+60+200+100+100+120 = 640; mortgage 320; LTV 1 → limit 320
+    const borrow = applyAction(state, { type: "borrow_loan", amount: 300 }, "p1");
+    expect(borrow.ok).toBe(true);
+    if (!borrow.ok) return;
+
+    expect(borrow.state.loans.p1).toBe(300);
+    expect(borrow.state.players[0]?.cash).toBe(STARTING_CASH + 300);
+
+    const topUp = applyAction(borrow.state, { type: "borrow_loan", amount: 20 }, "p1");
+    expect(topUp.ok).toBe(true);
+    if (!topUp.ok) return;
+    expect(topUp.state.loans.p1).toBe(320);
+
+    const over = applyAction(topUp.state, { type: "borrow_loan", amount: 1 }, "p1");
+    expect(over.ok).toBe(false);
+  });
+
+  it("tops up a single loan and garnishes interest on PAYDAY", () => {
+    vi.spyOn(movement, "rollDice").mockReturnValue([2, 1]);
+
+    let state = createInitialState(["p1", "p2"]);
+    state = {
+      ...state,
+      phase: "turn_end",
+      ownership: {
+        "zenith-tower": "p1",
+        "the-summit": "p1",
+      },
+    };
+    // 350+400 → mortgage 175+200=375; LTV 1 → room 375
+
+    const borrow = applyAction(state, { type: "borrow_loan", amount: 100 }, "p1");
+    expect(borrow.ok).toBe(true);
+    if (!borrow.ok) return;
+
+    const more = applyAction(borrow.state, { type: "borrow_loan", amount: 50 }, "p1");
+    expect(more.ok).toBe(true);
+    if (!more.ok) return;
+    expect(more.state.loans.p1).toBe(150);
+
+    state = {
+      ...more.state,
+      phase: "roll",
+      players: players(more.state).map((player, index) =>
+        index === 0 ? { ...player, position: 38 } : player,
+      ),
+    };
+
+    const roll = applyAction(state, { type: "roll_dice" }, "p1");
+    expect(roll.ok).toBe(true);
+    if (!roll.ok) return;
+
+    // position 38 + 3 = 41 → wrap to 1, pass GO; salary 200 - interest 15
+    expect(roll.state.players[0]?.position).toBe(1);
+    expect(roll.state.loans.p1).toBe(150);
+    expect(roll.state.players[0]?.cash).toBe(STARTING_CASH + 150 + GO_SALARY - 15);
+  });
+
+  it("allows partial loan repayment of any amount", () => {
+    let state = createInitialState(["p1", "p2"]);
+    state = {
+      ...state,
+      phase: "turn_end",
+      loans: { p1: 200 },
+      players: players(state).map((player, index) =>
+        index === 0 ? { ...player, cash: STARTING_CASH } : player,
+      ),
+    };
+
+    const repay = applyAction(state, { type: "repay_loan", amount: 50 }, "p1");
+    expect(repay.ok).toBe(true);
+    if (!repay.ok) return;
+
+    expect(repay.state.loans.p1).toBe(150);
+    expect(repay.state.players[0]?.cash).toBe(STARTING_CASH - 50);
+
+    const clear = applyAction(repay.state, { type: "repay_loan", amount: 150 }, "p1");
+    expect(clear.ok).toBe(true);
+    if (!clear.ok) return;
+    expect(clear.state.loans.p1).toBeUndefined();
   });
 
   it("runs an auction starting with the player after the initiator", () => {
@@ -1556,6 +1708,7 @@ describe("historyEntriesFromDiff", () => {
       jailed: { a: false, b: false },
       salaryRaisePercent: { a: 0, b: 0 },
       negotiationSuccess: null,
+      loans: { a: 0, b: 0 },
       vaultPot: 0,
       pendingCardId: null,
       auctionActive: false,
@@ -1590,6 +1743,7 @@ describe("historyEntriesFromDiff", () => {
       auction: null,
       vaultPot: 0,
       goRace: null,
+      loans: {},
       eventSeq: 0,
       lastEvent: null,
       consecutiveDoubles: 0,

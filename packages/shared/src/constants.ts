@@ -14,8 +14,19 @@ export const VAULT_ROBBERY_RATE = 0.1;
 export const TAX_BRIBE_RATE = 0.5;
 export const TAX_BRIBE_CATCH_CHANCE = 1 / 3;
 
+export const LOAN_CEILING = 500;
+export const LOAN_LTV = 1;
+export const LOAN_INTEREST_RATE = 0.1;
+
 export function taxBribeAmount(taxAmount: number): number {
   return Math.floor(taxAmount * TAX_BRIBE_RATE);
+}
+
+export function loanInterestDue(balance: number): number {
+  if (balance <= 0) {
+    return 0;
+  }
+  return Math.ceil(balance * LOAN_INTEREST_RATE);
 }
 export const GO_RACE_BETTING_MS = 15_000;
 /** Time until cars reach the finish line (accelerating). */
