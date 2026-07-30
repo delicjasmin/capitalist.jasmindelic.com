@@ -72,7 +72,6 @@ export function BoardTurnActions({
 }: BoardTurnActionsProps) {
   const [bidAmount, setBidAmount] = useState(1);
   const [dismissThief, setDismissThief] = useState<number | null>(null);
-  const [dismissTaxBribe, setDismissTaxBribe] = useState<number | null>(null);
   const myPlayer = state.players.find((p) => p.playerId === sessionUserId);
   const inJail = sessionUserId in state.jail;
   const jailCards = state.auditCards[sessionUserId];
@@ -210,22 +209,11 @@ export function BoardTurnActions({
         open={
           !isAnimating &&
           activeEvent?.type === "tax_bribe" &&
-          activeEvent.seq !== dismissTaxBribe &&
           activeEvent.caught === false
         }
         title="Bribe accepted"
         subtitle="The auditor looked the other way."
         tone="emerald"
-        footer={
-          <BoardActionButton
-            label="Continue"
-            onClick={() => {
-              if (activeEvent?.seq != null) {
-                setDismissTaxBribe(activeEvent.seq);
-              }
-            }}
-          />
-        }
       >
         <p className="text-sm font-semibold">
           Paid{" "}
@@ -320,7 +308,7 @@ export function BoardTurnActions({
           <>
             <BoardActionButton
               label="Roll for doubles"
-              disabled={actionsLocked}
+              disabled={actionsLocked || state.jail[sessionUserId]?.turns >= 3}
               onClick={() => void dispatchAction({ type: "roll_dice" })}
               icon={<DiceIcon className="h-4 w-4" />}
             />

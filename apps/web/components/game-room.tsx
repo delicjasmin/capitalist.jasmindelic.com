@@ -431,6 +431,25 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
     );
   }
 
+  if (game.status === "IN_PROGRESS" && !game.isMember) {
+    return (
+      <div className="mx-auto flex h-screen max-w-3xl flex-col items-center justify-center px-6 py-20 text-center">
+        <h1 className="font-display text-3xl font-bold text-white">
+          Game is already in progress
+        </h1>
+        <p className="mt-4 text-emerald-100/90">
+          This game is already in progress. Only current players can join.
+        </p>
+        <Link
+          href="/"
+          className="mt-4 inline-block text-sm text-emerald-300 underline-offset-4 hover:underline"
+        >
+          Back to home
+        </Link>
+      </div>
+    );
+  }
+
   const currentLobbyPlayer = game.players.find(
     (player) => player.userId === userId,
   );

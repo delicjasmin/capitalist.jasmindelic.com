@@ -20,9 +20,9 @@ export function TurnEventDisplay({
 
   if (variant === "board") {
     return (
-      <div className="border-ink/20 bg-paper/80 mb-1 w-full max-w-[280px] rounded-lg border px-3 py-2 text-center shadow-sm">
+      <div className="border-ink/20 bg-paper/80 mb-1 w-full max-w-70 rounded-lg border px-3 py-2 text-center shadow-sm">
         <p
-          className="text-ink font-semibold leading-snug"
+          className="text-ink leading-snug font-semibold"
           style={{ fontSize: "clamp(0.45rem, 1.1vw, 0.7rem)" }}
         >
           {event.headline}

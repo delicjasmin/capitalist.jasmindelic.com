@@ -1,12 +1,5 @@
 import type { CardEffect } from "@repo/shared";
-import {
-  BAILOUT_FUND_CARDS,
-  WILDCARD_CARDS,
-  createShuffledDeck,
-  getSpaceById,
-  GO_RACE_BETTING_MS,
-  isPurchasable,
-} from "@repo/shared";
+import { BAILOUT_FUND_CARDS, WILDCARD_CARDS, getSpaceById } from "@repo/shared";
 import type {
   BuildingLevel,
   CardDeck,
@@ -21,13 +14,64 @@ import { finalizeTurnPhase, resolveLanding } from "./resolve";
 import { getPlayerPaydaySalary } from "./salary";
 import { cloneState } from "./state";
 
-function drawCardIndex(deck: number[], deckSize: number): [number, number[]] {
-  if (deck.length === 0) {
-    return [0, createShuffledDeck(deckSize)];
+function heldAuditCardIndices(state: GameState, deck: CardDeck): Set<number> {
+  const held = new Set<number>();
+
+  for (const inventory of Object.values(state.auditCardInventory ?? {})) {
+    for (const cardIndex of inventory[deck]) {
+      held.add(cardIndex);
+    }
   }
 
-  const [index, ...rest] = deck;
-  return [index ?? 0, rest.length === 0 ? createShuffledDeck(deckSize) : rest];
+  return held;
+}
+
+/** Reshuffle draw pile, excluding get-out cards players are holding. */
+function reshuffleDeckExcludingHeld(
+  state: GameState,
+  deck: CardDeck,
+  deckSize: number,
+): number[] {
+  const held = heldAuditCardIndices(state, deck);
+  const available = Array.from(
+    { length: deckSize },
+    (_, index) => index,
+  ).filter((index) => !held.has(index));
+
+  for (let i = available.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [available[i], available[j]] = [available[j]!, available[i]!];
+  }
+
+  return available;
+}
+
+function takeTopCard(
+  state: GameState,
+  deck: CardDeck,
+  currentDeck: number[],
+  deckSize: number,
+): { cardIndex: number; remaining: number[] } {
+  const pile =
+    currentDeck.length > 0
+      ? currentDeck
+      : reshuffleDeckExcludingHeld(state, deck, deckSize);
+
+  if (pile.length === 0) {
+    throw new Error("No cards left to draw (all get-out cards are held)");
+  }
+
+  const [cardIndex, ...remaining] = pile;
+  return { cardIndex: cardIndex!, remaining };
+}
+
+function isMovementEffect(effect: CardEffect): boolean {
+  return (
+    effect.type === "advance_to" ||
+    effect.type === "advance_to_nearest" ||
+    effect.type === "go_back" ||
+    effect.type === "go_to_audit"
+  );
 }
 
 function countPlayerBuildings(state: GameState, playerId: string) {
@@ -101,6 +145,7 @@ function moveToSpace(
   spaceId: string,
   collectGo: boolean,
   rentMultiplier?: number,
+  nowMs = Date.now(),
 ): GameState {
   const space = getSpaceById(spaceId);
 
@@ -132,13 +177,14 @@ function moveToSpace(
     next = applyPaydayWithLoanInterest(next, playerId, salary);
   }
 
-  return resolveLanding(next, playerId, { rentMultiplier });
+  return resolveLanding(next, playerId, { rentMultiplier, nowMs });
 }
 
 function applyCardEffect(
   state: GameState,
   playerId: string,
   effect: CardEffect,
+  nowMs = Date.now(),
 ): GameState {
   switch (effect.type) {
     case "collect":
@@ -199,6 +245,8 @@ function applyCardEffect(
         playerId,
         effect.spaceId,
         effect.collectGo ?? false,
+        undefined,
+        nowMs,
       );
 
     case "advance_to_nearest": {
@@ -219,6 +267,7 @@ function applyCardEffect(
         targetId,
         false,
         effect.rentMultiplier,
+        nowMs,
       );
     }
 
@@ -238,7 +287,7 @@ function applyCardEffect(
           : entry,
       );
 
-      return resolveLanding(next, playerId);
+      return resolveLanding(next, playerId, { nowMs });
     }
 
     case "go_to_audit": {
@@ -342,8 +391,12 @@ export function drawAndApplyCard(
   deck: CardDeck,
 ): GameState {
   const definitions = deck === "wildcard" ? WILDCARD_CARDS : BAILOUT_FUND_CARDS;
-  const [cardIndex, remainingDeck] = drawCardIndex(
-    deck === "wildcard" ? state.wildcardDeck : state.bailoutFundDeck,
+  const currentDeck =
+    deck === "wildcard" ? state.wildcardDeck : state.bailoutFundDeck;
+  const { cardIndex, remaining } = takeTopCard(
+    state,
+    deck,
+    currentDeck,
     definitions.length,
   );
 
@@ -352,14 +405,15 @@ export function drawAndApplyCard(
   let next = cloneState(state);
 
   if (deck === "wildcard") {
-    next.wildcardDeck = remainingDeck;
+    next.wildcardDeck = remaining;
   } else {
-    next.bailoutFundDeck = remainingDeck;
+    next.bailoutFundDeck = remaining;
   }
 
   if (card.effect.type === "get_out_of_audit_free") {
     next = addAuditCardToInventory(next, playerId, deck, cardIndex);
-  } else {
+  } else if (!isMovementEffect(card.effect)) {
+    // Cash / debt effects apply immediately; movement waits for Continue.
     next = applyCardEffect(next, playerId, card.effect);
   }
 
@@ -370,8 +424,6 @@ export function drawAndApplyCard(
     playerId,
   };
 
-  // Show the card UI even when the effect started a GO race; acknowledgeCard
-  // restores go_race_betting afterward.
   if (next.phase !== "debt_decision") {
     next.phase = "card_decision";
   }
@@ -383,10 +435,16 @@ export function acknowledgeCard(
   state: GameState,
   nowMs = Date.now(),
 ): GameState {
-  const next = cloneState(state);
+  const pending = state.pendingCard;
+  const cardPlayerId =
+    pending?.playerId ??
+    state.players[state.currentTurnIndex]?.playerId ??
+    null;
+
+  let next = cloneState(state);
   next.pendingCard = null;
 
-  if (next.phase !== "card_decision") {
+  if (state.phase !== "card_decision") {
     return next;
   }
 
@@ -395,31 +453,12 @@ export function acknowledgeCard(
     return next;
   }
 
-  // Cards that advance to PAYDAY begin a race, but the card must be
-  // acknowledged first — restore betting and refresh the deadline.
-  if (next.goRace?.stage === "betting") {
-    next.goRace = {
-      ...next.goRace,
-      bettingDeadlineMs: nowMs + GO_RACE_BETTING_MS,
-    };
-    next.phase = "go_race_betting";
-    return next;
-  }
+  const card = pending
+    ? getCardDefinition(pending.deck, pending.cardId)
+    : undefined;
 
-  if (next.taxBribe && next.taxBribe.caught === null) {
-    next.phase = "tax_decision";
-    return next;
-  }
-
-  const spaceId = next.pendingSpaceId;
-
-  if (spaceId && !next.ownership[spaceId]) {
-    const space = getSpaceById(spaceId);
-
-    if (space && isPurchasable(space)) {
-      next.phase = "buy_decision";
-      return next;
-    }
+  if (card && isMovementEffect(card.effect) && cardPlayerId) {
+    return applyCardEffect(next, cardPlayerId, card.effect, nowMs);
   }
 
   next.phase = "turn_end";

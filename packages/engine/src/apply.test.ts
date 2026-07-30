@@ -606,7 +606,7 @@ describe("applyAction", () => {
     expect(ack.ok).toBe(true);
   });
 
-  it("restores tax_decision after acknowledging go_back onto income tax", () => {
+  it("opens tax_decision after acknowledging go_back onto income tax", () => {
     // wildcard-9 = go_back 3 (index 8). From Chance Row (7) → Income Tax (4).
     vi.spyOn(movement, "rollDice").mockReturnValue([7, 0]);
 
@@ -623,15 +623,17 @@ describe("applyAction", () => {
     expect(roll.ok).toBe(true);
     if (!roll.ok) return;
 
-    expect(roll.state.players[0]?.position).toBe(4);
-    expect(roll.state.pendingSpaceId).toBe("income-tax");
-    expect(roll.state.taxBribe?.taxAmount).toBe(200);
+    // Movement waits for Continue — still on the wildcard space.
+    expect(roll.state.players[0]?.position).toBe(7);
     expect(roll.state.phase).toBe("card_decision");
+    expect(roll.state.taxBribe).toBeNull();
 
     const ack = applyAction(roll.state, { type: "acknowledge_card" }, "p1");
     expect(ack.ok).toBe(true);
     if (!ack.ok) return;
 
+    expect(ack.state.players[0]?.position).toBe(4);
+    expect(ack.state.pendingSpaceId).toBe("income-tax");
     expect(ack.state.phase).toBe("tax_decision");
     expect(ack.state.taxBribe?.caught).toBeNull();
 
@@ -641,6 +643,177 @@ describe("applyAction", () => {
 
     expect(pay.state.vaultPot).toBe(200);
     expect(pay.state.players[0]?.cash).toBe(STARTING_CASH - 200);
+  });
+
+  it("draws a bailout fund after acknowledging go_back onto Bailout Fund", () => {
+    // From Wildcard (36) go_back 3 → Bailout Fund (33).
+    vi.spyOn(movement, "rollDice").mockReturnValue([1, 0]);
+
+    let state = createInitialState(["p1", "p2"]);
+    state = {
+      ...state,
+      wildcardDeck: [8, 0, 1],
+      bailoutFundDeck: [15, 0, 1], // bailout-16 collect $10
+      players: players(state).map((player, index) =>
+        index === 0 ? { ...player, position: 35, cash: STARTING_CASH } : player,
+      ),
+    };
+
+    const roll = applyAction(state, { type: "roll_dice" }, "p1");
+    expect(roll.ok).toBe(true);
+    if (!roll.ok) return;
+
+    expect(roll.state.players[0]?.position).toBe(36);
+    expect(roll.state.pendingCard?.deck).toBe("wildcard");
+    expect(roll.state.phase).toBe("card_decision");
+
+    const ack = applyAction(roll.state, { type: "acknowledge_card" }, "p1");
+    expect(ack.ok).toBe(true);
+    if (!ack.ok) return;
+
+    expect(ack.state.players[0]?.position).toBe(33);
+    expect(ack.state.pendingCard?.deck).toBe("bailout_fund");
+    expect(ack.state.phase).toBe("card_decision");
+    expect(ack.state.players[0]?.cash).toBe(STARTING_CASH + 10);
+
+    const ackBailout = applyAction(ack.state, { type: "acknowledge_card" }, "p1");
+    expect(ackBailout.ok).toBe(true);
+    if (!ackBailout.ok) return;
+    expect(ackBailout.state.phase).toBe("turn_end");
+  });
+
+  it("offers buy after go_back onto an unowned street", () => {
+    // From Wildcard (22) go_back 3 → Discount Depot (19).
+    vi.spyOn(movement, "rollDice").mockReturnValue([1, 0]);
+
+    let state = createInitialState(["p1", "p2"]);
+    state = {
+      ...state,
+      wildcardDeck: [8, 0, 1],
+      players: players(state).map((player, index) =>
+        index === 0 ? { ...player, position: 21, cash: STARTING_CASH } : player,
+      ),
+    };
+
+    const roll = applyAction(state, { type: "roll_dice" }, "p1");
+    expect(roll.ok).toBe(true);
+    if (!roll.ok) return;
+
+    expect(roll.state.players[0]?.position).toBe(22);
+    expect(roll.state.phase).toBe("card_decision");
+
+    const ack = applyAction(roll.state, { type: "acknowledge_card" }, "p1");
+    expect(ack.ok).toBe(true);
+    if (!ack.ok) return;
+
+    expect(ack.state.players[0]?.position).toBe(19);
+    expect(ack.state.pendingSpaceId).toBe("discount-depot");
+    expect(ack.state.phase).toBe("buy_decision");
+  });
+
+  it("charges rent after go_back onto an opponent street", () => {
+    vi.spyOn(movement, "rollDice").mockReturnValue([1, 0]);
+
+    let state = createInitialState(["p1", "p2"]);
+    state = {
+      ...state,
+      wildcardDeck: [8, 0, 1],
+      ownership: { "discount-depot": "p2" },
+      players: players(state).map((player, index) =>
+        index === 0 ? { ...player, position: 21, cash: STARTING_CASH } : player,
+      ),
+    };
+
+    const roll = applyAction(state, { type: "roll_dice" }, "p1");
+    expect(roll.ok).toBe(true);
+    if (!roll.ok) return;
+
+    expect(roll.state.players[0]?.position).toBe(22);
+    expect(roll.state.players[0]?.cash).toBe(STARTING_CASH);
+
+    const ack = applyAction(roll.state, { type: "acknowledge_card" }, "p1");
+    expect(ack.ok).toBe(true);
+    if (!ack.ok) return;
+
+    expect(ack.state.players[0]?.position).toBe(19);
+    expect(ack.state.players[0]?.cash).toBe(STARTING_CASH - 16);
+    expect(ack.state.players[1]?.cash).toBe(STARTING_CASH + 16);
+    expect(ack.state.phase).toBe("turn_end");
+  });
+
+  it("ends turn after go_back onto own street", () => {
+    vi.spyOn(movement, "rollDice").mockReturnValue([1, 0]);
+
+    let state = createInitialState(["p1", "p2"]);
+    state = {
+      ...state,
+      wildcardDeck: [8, 0, 1],
+      ownership: { "discount-depot": "p1" },
+      players: players(state).map((player, index) =>
+        index === 0 ? { ...player, position: 21, cash: STARTING_CASH } : player,
+      ),
+    };
+
+    const roll = applyAction(state, { type: "roll_dice" }, "p1");
+    expect(roll.ok).toBe(true);
+    if (!roll.ok) return;
+
+    expect(roll.state.players[0]?.position).toBe(22);
+    expect(roll.state.players[0]?.cash).toBe(STARTING_CASH);
+
+    const ack = applyAction(roll.state, { type: "acknowledge_card" }, "p1");
+    expect(ack.ok).toBe(true);
+    if (!ack.ok) return;
+
+    expect(ack.state.players[0]?.position).toBe(19);
+    expect(ack.state.players[0]?.cash).toBe(STARTING_CASH);
+    expect(ack.state.phase).toBe("turn_end");
+  });
+
+  it("keeps get-out-of-audit cards out of the deck until returned", () => {
+    vi.spyOn(movement, "rollDice").mockReturnValue([7, 0]);
+
+    let state = createInitialState(["p1", "p2"]);
+    // wildcard-8 = get out free (index 7) is the only card left — drawing it empties the deck.
+    state = {
+      ...state,
+      wildcardDeck: [7],
+      players: players(state).map((player, index) =>
+        index === 0 ? { ...player, position: 0 } : player,
+      ),
+    };
+
+    const roll = applyAction(state, { type: "roll_dice" }, "p1");
+    expect(roll.ok).toBe(true);
+    if (!roll.ok) return;
+
+    expect(roll.state.auditCards.p1?.wildcard).toBe(1);
+    expect(roll.state.auditCardInventory.p1?.wildcard).toEqual([7]);
+    expect(roll.state.wildcardDeck).toEqual([]);
+    expect(roll.state.wildcardDeck.includes(7)).toBe(false);
+
+    const ack = applyAction(roll.state, { type: "acknowledge_card" }, "p1");
+    expect(ack.ok).toBe(true);
+    if (!ack.ok) return;
+
+    // Force a reshuffle by landing on wildcard again with an empty deck.
+    state = {
+      ...ack.state,
+      phase: "roll",
+      consecutiveDoubles: 0,
+      players: players(ack.state).map((player, index) =>
+        index === 0 ? { ...player, position: 0 } : player,
+      ),
+    };
+
+    const reshuffled = applyAction(state, { type: "roll_dice" }, "p1");
+    expect(reshuffled.ok).toBe(true);
+    if (!reshuffled.ok) return;
+
+    expect(reshuffled.state.auditCardInventory.p1?.wildcard).toEqual([7]);
+    expect(reshuffled.state.wildcardDeck.includes(7)).toBe(false);
+    // Held card must not reappear as a duplicate draw either.
+    expect(reshuffled.state.pendingCard?.cardId).not.toBe("wildcard-8");
   });
 
   it("sends player to jail on three consecutive doubles", () => {
@@ -1389,16 +1562,18 @@ describe("applyAction", () => {
     if (!roll.ok) return;
 
     expect(roll.state.phase).toBe("card_decision");
-    expect(roll.state.players[0]?.position).toBe(0);
-    expect(roll.state.players[0]?.cash).toBe(STARTING_CASH + GO_SALARY);
-    expect(roll.state.goRace?.landingPlayerId).toBe("p1");
-    expect(roll.state.goRace?.stage).toBe("betting");
+    expect(roll.state.players[0]?.position).toBe(7);
+    expect(roll.state.players[0]?.cash).toBe(STARTING_CASH);
+    expect(roll.state.goRace).toBeNull();
 
     const ack = applyAction(roll.state, { type: "acknowledge_card" }, "p1");
     expect(ack.ok).toBe(true);
     if (!ack.ok) return;
 
+    expect(ack.state.players[0]?.position).toBe(0);
+    expect(ack.state.players[0]?.cash).toBe(STARTING_CASH + GO_SALARY);
     expect(ack.state.phase).toBe("go_race_betting");
+    expect(ack.state.goRace?.landingPlayerId).toBe("p1");
     expect(ack.state.goRace?.stage).toBe("betting");
     expect(ack.state.goRace?.bettingDeadlineMs).toBe(now + GO_RACE_BETTING_MS);
     expect(ack.state.pendingCard).toBeNull();
