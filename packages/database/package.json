@@ -15,15 +15,15 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@prisma/adapter-pg": "^7.8.0",
-    "@prisma/client": "^7.8.0",
+    "@prisma/adapter-pg": "^7.9.1",
+    "@prisma/client": "^7.9.1",
     "pg": "^8.16.3"
   },
   "devDependencies": {
     "@repo/config": "workspace:*",
     "@types/pg": "^8.15.6",
     "dotenv": "^17.4.2",
-    "prisma": "^7.8.0",
+    "prisma": "^7.9.1",
     "tsx": "^4.22.5",
     "typescript": "^6.0.3"
   }

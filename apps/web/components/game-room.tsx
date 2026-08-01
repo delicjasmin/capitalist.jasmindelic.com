@@ -314,8 +314,9 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
       return;
     }
 
-    const activeCount = gameState.players.filter((player) => !player.bankrupt)
-      .length;
+    const activeCount = gameState.players.filter(
+      (player) => !player.bankrupt,
+    ).length;
     if (activeCount === 2) {
       setGiveUpConfirmOpen(true);
       return;
@@ -766,7 +767,7 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
 
         {/* In Progress */}
         {game.status === "IN_PROGRESS" && state ? (
-          <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 md:grid-cols-[minmax(0,17rem)_minmax(0,1fr)] md:gap-4">
+          <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 md:grid-cols-[minmax(0,18.5rem)_minmax(0,1fr)] md:gap-4">
             <section
               ref={sidebarRef}
               className="relative order-2 min-h-0 space-y-4 overflow-y-auto overscroll-contain pr-1 md:order-1"
