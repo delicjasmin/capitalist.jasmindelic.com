@@ -13,7 +13,9 @@
     "db:generate": "pnpm --filter @repo/database generate",
     "db:migrate": "pnpm --filter @repo/database migrate",
     "db:push": "pnpm --filter @repo/database push",
-    "db:studio": "pnpm --filter @repo/database studio"
+    "db:studio": "pnpm --filter @repo/database studio",
+    "redis:up": "docker compose up -d redis",
+    "redis:down": "docker compose down"
   },
   "keywords": [],
   "author": "",

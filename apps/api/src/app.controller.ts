@@ -12,4 +12,10 @@ export class AppController {
   getHello(): string {
     return this.appService.getHello();
   }
+
+  /** Liveness for load balancers — does not wait on Redis. */
+  @Get("health")
+  getHealth(): { ok: true } {
+    return this.appService.getHealth();
+  }
 }

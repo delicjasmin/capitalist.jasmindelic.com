@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { getRedisClient } from "./client";
+import { withRedisTimeout } from "./timeout";
 
 const RELEASE_LOCK_SCRIPT = `
 if redis.call("get", KEYS[1]) == ARGV[1] then
@@ -29,19 +30,36 @@ export async function withRedisLock<T>(
   const token = randomUUID();
 
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
-    const acquired = await redis.set(key, token, {
-      NX: true,
-      EX: ttlSeconds,
-    });
+    let acquired: string | null;
+
+    try {
+      acquired = await withRedisTimeout(
+        redis.set(key, token, {
+          NX: true,
+          EX: ttlSeconds,
+        }),
+        { label: `lock.acquire:${key}` },
+      );
+    } catch (error) {
+      console.error("Redis lock acquire failed; running without lock", error);
+      return fn();
+    }
 
     if (acquired) {
       try {
         return await fn();
       } finally {
-        await redis.eval(RELEASE_LOCK_SCRIPT, {
-          keys: [key],
-          arguments: [token],
-        });
+        try {
+          await withRedisTimeout(
+            redis.eval(RELEASE_LOCK_SCRIPT, {
+              keys: [key],
+              arguments: [token],
+            }),
+            { label: `lock.release:${key}` },
+          );
+        } catch (error) {
+          console.error("Redis lock release failed", error);
+        }
       }
     }
 

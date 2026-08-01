@@ -12,13 +12,15 @@ async function bootstrap() {
     origin: process.env.WEB_URL ?? "http://localhost:3000",
     credentials: true,
   });
+  app.enableShutdownHooks();
 
   const redisIoAdapter = new RedisIoAdapter(app);
   await redisIoAdapter.connectToRedis();
   app.useWebSocketAdapter(redisIoAdapter);
 
-  await app.listen(process.env.PORT ?? 3001);
-  logger.log(`API listening on port ${process.env.PORT ?? 3001}`);
+  const port = process.env.PORT ?? 3001;
+  await app.listen(port);
+  logger.log(`API listening on port ${port}`);
 }
 
 void bootstrap();

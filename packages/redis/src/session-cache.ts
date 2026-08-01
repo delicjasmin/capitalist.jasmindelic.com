@@ -1,4 +1,5 @@
 import { getRedisClient } from "./client";
+import { withRedisTimeout } from "./timeout";
 
 const SESSION_PREFIX = "session:";
 const SESSION_TTL_SECONDS = 60;
@@ -23,8 +24,16 @@ export async function getCachedSession<T>(token: string): Promise<T | null> {
     return null;
   }
 
-  const cached = await redis.get(`${SESSION_PREFIX}${token}`);
-  return cached ? (JSON.parse(cached) as T) : null;
+  try {
+    const cached = await withRedisTimeout(
+      redis.get(`${SESSION_PREFIX}${token}`),
+      { label: "session.get" },
+    );
+    return cached ? (JSON.parse(cached) as T) : null;
+  } catch (error) {
+    console.error("Redis session get failed", error);
+    return null;
+  }
 }
 
 export async function setCachedSession<T>(
@@ -38,9 +47,16 @@ export async function setCachedSession<T>(
     return;
   }
 
-  await redis.set(`${SESSION_PREFIX}${token}`, JSON.stringify(session), {
-    EX: ttlSeconds,
-  });
+  try {
+    await withRedisTimeout(
+      redis.set(`${SESSION_PREFIX}${token}`, JSON.stringify(session), {
+        EX: ttlSeconds,
+      }),
+      { label: "session.set" },
+    );
+  } catch (error) {
+    console.error("Redis session set failed", error);
+  }
 }
 
 export async function invalidateCachedSession(token: string): Promise<void> {
@@ -50,5 +66,11 @@ export async function invalidateCachedSession(token: string): Promise<void> {
     return;
   }
 
-  await redis.del(`${SESSION_PREFIX}${token}`);
+  try {
+    await withRedisTimeout(redis.del(`${SESSION_PREFIX}${token}`), {
+      label: "session.del",
+    });
+  } catch (error) {
+    console.error("Redis session invalidate failed", error);
+  }
 }

@@ -1,4 +1,9 @@
-import { getRedisClient, isRedisEnabled, withRedisLock } from "@repo/redis";
+import {
+  getRedisClient,
+  isRedisEnabled,
+  withRedisLock,
+  withRedisTimeout,
+} from "@repo/redis";
 import type { GameState } from "@repo/types";
 import {
   GAME_STATE_TTL_SECONDS,
@@ -19,8 +24,15 @@ export async function getRedisGameState(
     return null;
   }
 
-  const raw = await redis.get(gameStateKey(gameId));
-  return raw ? (JSON.parse(raw) as GameState) : null;
+  try {
+    const raw = await withRedisTimeout(redis.get(gameStateKey(gameId)), {
+      label: `game.get:${gameId}`,
+    });
+    return raw ? (JSON.parse(raw) as GameState) : null;
+  } catch (error) {
+    console.error("Redis game get failed", error);
+    return null;
+  }
 }
 
 export async function setRedisGameState(
@@ -33,9 +45,16 @@ export async function setRedisGameState(
     return;
   }
 
-  await redis.set(gameStateKey(gameId), JSON.stringify(state), {
-    EX: GAME_STATE_TTL_SECONDS,
-  });
+  try {
+    await withRedisTimeout(
+      redis.set(gameStateKey(gameId), JSON.stringify(state), {
+        EX: GAME_STATE_TTL_SECONDS,
+      }),
+      { label: `game.set:${gameId}` },
+    );
+  } catch (error) {
+    console.error("Redis game set failed", error);
+  }
 }
 
 export async function getLastPgSaveMs(gameId: string): Promise<number> {
@@ -45,8 +64,15 @@ export async function getLastPgSaveMs(gameId: string): Promise<number> {
     return 0;
   }
 
-  const raw = await redis.get(gameLastPgSaveKey(gameId));
-  return raw ? Number.parseInt(raw, 10) : 0;
+  try {
+    const raw = await withRedisTimeout(redis.get(gameLastPgSaveKey(gameId)), {
+      label: `game.lastPgSave.get:${gameId}`,
+    });
+    return raw ? Number.parseInt(raw, 10) : 0;
+  } catch (error) {
+    console.error("Redis lastPgSave get failed", error);
+    return 0;
+  }
 }
 
 export async function setLastPgSaveMs(
@@ -59,9 +85,16 @@ export async function setLastPgSaveMs(
     return;
   }
 
-  await redis.set(gameLastPgSaveKey(gameId), String(timestampMs), {
-    EX: GAME_STATE_TTL_SECONDS,
-  });
+  try {
+    await withRedisTimeout(
+      redis.set(gameLastPgSaveKey(gameId), String(timestampMs), {
+        EX: GAME_STATE_TTL_SECONDS,
+      }),
+      { label: `game.lastPgSave.set:${gameId}` },
+    );
+  } catch (error) {
+    console.error("Redis lastPgSave set failed", error);
+  }
 }
 
 export async function clearRedisGame(gameId: string): Promise<void> {
@@ -71,13 +104,20 @@ export async function clearRedisGame(gameId: string): Promise<void> {
     return;
   }
 
-  await redis.del([
-    gameStateKey(gameId),
-    gameLastPgSaveKey(gameId),
-    gameGiveUpKey(gameId),
-    gameGiveUpCooldownKey(gameId),
-    gameRematchKey(gameId),
-  ]);
+  try {
+    await withRedisTimeout(
+      redis.del([
+        gameStateKey(gameId),
+        gameLastPgSaveKey(gameId),
+        gameGiveUpKey(gameId),
+        gameGiveUpCooldownKey(gameId),
+        gameRematchKey(gameId),
+      ]),
+      { label: `game.clear:${gameId}` },
+    );
+  } catch (error) {
+    console.error("Redis game clear failed", error);
+  }
 }
 
 export async function warmRedisGameState(

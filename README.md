@@ -9,10 +9,11 @@ A multiplayer property-trading board game for the web. Buy streets, collect rent
 ```bash
 pnpm install
 pnpm db:migrate   # after setting DATABASE_URL in packages/database/.env
+pnpm redis:up     # optional local Redis — set REDIS_URL=redis://127.0.0.1:6380 in web + api .env
 pnpm dev          # web on :3000, API on :3001
 ```
 
-Copy each `.env.example` to `.env` in `apps/web`, `apps/api`, and `packages/database`.
+Copy each `.env.example` to `.env` in `apps/web`, `apps/api`, and `packages/database`. Prefer local Redis for development; do not point `pnpm dev` at the production Upstash instance.
 
 ## Game rules
 
@@ -108,6 +109,8 @@ During your turn you may offer trades: cash, streets (no buildings), and Audit r
 
 - Set `NODE_ENV=production` in production builds.
 - Do **not** set `ALLOW_GAME_DEBUG=true` or `NEXT_PUBLIC_ALLOW_GAME_DEBUG=true` in production (debug teleport is disabled by default in production).
+- Multi-instance API: keep `REDIS_URL` set and leave `REDIS_SOCKET_ADAPTER` enabled (default). Use ALB sticky sessions for Socket.IO handshakes; the Redis adapter is still required for cross-instance room fanout. Point load-balancer health checks at `GET /health` (liveness only — does not wait on Redis).
+- Connection budget: ~3 TCP Redis clients per API process (command + pub/sub) plus web session clients.
 
 ## Legal
 
