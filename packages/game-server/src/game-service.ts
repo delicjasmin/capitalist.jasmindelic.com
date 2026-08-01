@@ -48,6 +48,8 @@ export interface PublicGameUpdate {
   hostId: string;
   players: LobbySnapshot["players"];
   state: LobbySnapshot["state"];
+  finishedAt: string | null;
+  rematchConsumedAt: string | null;
 }
 
 function reconcileState(state: GameState): GameState {
@@ -135,22 +137,30 @@ export function serializePublicGame(game: GameWithPlayers): PublicGameUpdate {
       user: player.user,
     })),
     state: (game.state as LobbySnapshot["state"]) ?? null,
+    finishedAt: game.finishedAt?.toISOString() ?? null,
+    rematchConsumedAt: game.rematchConsumedAt?.toISOString() ?? null,
   };
 }
 
-async function persistGameCheckpoint(
+export async function persistGameCheckpoint(
   prisma: PrismaClient,
   game: GameWithPlayers,
   state: GameState,
 ): Promise<GameWithPlayers> {
   const gameFinished = isGameFinished(state);
   const nowMs = Date.now();
+  const finishingNow = gameFinished && !game.finishedAt;
 
   const updatedGame = await prisma.game.update({
     where: { id: game.id },
     data: {
       state: state as unknown as Prisma.InputJsonValue,
-      ...(gameFinished ? { status: "FINISHED" as const } : {}),
+      ...(gameFinished
+        ? {
+            status: "FINISHED" as const,
+            ...(finishingNow ? { finishedAt: new Date(nowMs) } : {}),
+          }
+        : {}),
     },
     include: gameWithPlayersInclude,
   });
@@ -218,7 +228,12 @@ export async function reconcileGameIfNeeded(
     where: { id: game.id },
     data: {
       state: reconciled as unknown as Prisma.InputJsonValue,
-      ...(gameFinished ? { status: "FINISHED" as const } : {}),
+      ...(gameFinished
+        ? {
+            status: "FINISHED" as const,
+            ...(game.finishedAt ? {} : { finishedAt: new Date() }),
+          }
+        : {}),
     },
     include: gameWithPlayersInclude,
   });

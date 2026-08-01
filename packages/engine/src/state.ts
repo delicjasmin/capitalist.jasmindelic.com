@@ -60,6 +60,7 @@ export function createInitialState(playerIds: string[]): GameState {
     pendingSpaceId: null,
     turnNumber: 1,
     winnerId: null,
+    finishReason: null,
   };
 }
 

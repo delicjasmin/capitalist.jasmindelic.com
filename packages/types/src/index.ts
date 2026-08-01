@@ -4,6 +4,7 @@ export type {
   BuildingLevel,
   CardDeck,
   DebtReason,
+  FinishReason,
   GameAction,
   GameEvent,
   GameEventType,
@@ -26,3 +27,16 @@ export type {
   TurnPhase,
 } from "./game";
 export { EMPTY_AUDIT_CARD_COUNTS } from "./game";
+export {
+  GIVE_UP_COOLDOWN_SECONDS,
+  GIVE_UP_VOTE_DURATION_MS,
+  type GiveUpVotePublic,
+  type GiveUpVoteStatus,
+} from "./give-up";
+export {
+  REMATCH_VOTE_DURATION_MS,
+  REMATCH_WINDOW_MS,
+  type RematchReadyPayload,
+  type RematchVotePublic,
+  type RematchVoteStatus,
+} from "./rematch";

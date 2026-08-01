@@ -1,10 +1,19 @@
 "use client";
 
-import type { GameState, TurnPhase } from "@repo/types";
+import type { GameState, GiveUpVoteStatus, TurnPhase } from "@repo/types";
 import { gamePathFromCode } from "@repo/shared";
-import { ArrowLeft, Check, Copy, Link2, Loader2, Radio } from "lucide-react";
+import {
+  ArrowLeft,
+  Check,
+  Copy,
+  Flag,
+  Link2,
+  Loader2,
+  Radio,
+} from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { canCallGiveUp } from "./give-up-vote";
 import { TurnEventDisplay } from "./turn-event-display";
 import { SoundMuteToggle } from "./sound-mute-toggle";
 
@@ -20,6 +29,9 @@ interface GameRoomHeaderProps {
   socketEnabled: boolean;
   connected: boolean;
   roomJoined: boolean;
+  giveUpStatus?: GiveUpVoteStatus;
+  onCallGiveUp?: () => void;
+  giveUpPending?: boolean;
 }
 
 function SyncStatus({
@@ -70,34 +82,58 @@ export function GameRoomHeader({
   socketEnabled,
   connected,
   roomJoined,
+  giveUpStatus = { vote: null, cooldownUntilMs: null },
+  onCallGiveUp,
+  giveUpPending = false,
 }: GameRoomHeaderProps) {
-  const [copiedCode, setCopiedCode] = useState(false);
-  const [copiedLink, setCopiedLink] = useState(false);
+  const [copied, setCopied] = useState<"code" | "link" | null>(null);
+  const [cooldownLabel, setCooldownLabel] = useState<string | null>(null);
 
-  async function copyCode() {
+  async function copyToClipboard(kind: "code" | "link") {
+    const text =
+      kind === "code"
+        ? gameCode
+        : `${window.location.origin}${gamePathFromCode(gameCode)}`;
+
     try {
-      await navigator.clipboard.writeText(gameCode);
-      setCopiedCode(true);
-      window.setTimeout(() => setCopiedCode(false), 2000);
+      await navigator.clipboard.writeText(text);
+      setCopied(kind);
+      window.setTimeout(() => setCopied(null), 2000);
     } catch {
       // Clipboard unavailable — ignore
     }
   }
 
-  async function copyInviteLink() {
-    const inviteUrl = `${window.location.origin}${gamePathFromCode(gameCode)}`;
-
-    try {
-      await navigator.clipboard.writeText(inviteUrl);
-      setCopiedLink(true);
-      window.setTimeout(() => setCopiedLink(false), 2000);
-    } catch {
-      // Clipboard unavailable — ignore
+  useEffect(() => {
+    const until = giveUpStatus.cooldownUntilMs;
+    if (!until) {
+      setCooldownLabel(null);
+      return;
     }
-  }
+
+    const tick = () => {
+      const remaining = until - Date.now();
+      if (remaining <= 0) {
+        setCooldownLabel(null);
+        return;
+      }
+      setCooldownLabel(`${Math.ceil(remaining / 1000)}s`);
+    };
+
+    tick();
+    const id = window.setInterval(tick, 500);
+    return () => window.clearInterval(id);
+  }, [giveUpStatus.cooldownUntilMs]);
 
   const buttonClassName =
     "inline-flex items-center gap-2 border font-medium text-emerald-200/80 transition hover:border-emerald-400/40 hover:bg-emerald-950/80 hover:text-emerald-50";
+
+  const giveUpDisabled =
+    giveUpPending ||
+    !!giveUpStatus.vote ||
+    (!!giveUpStatus.cooldownUntilMs &&
+      giveUpStatus.cooldownUntilMs > Date.now()) ||
+    !canCallGiveUp(giveUpStatus, state, sessionUserId);
 
   return (
     <header className="space-y-3">
@@ -117,14 +153,14 @@ export function GameRoomHeader({
             <>
               <button
                 type="button"
-                onClick={() => void copyCode()}
+                onClick={() => void copyToClipboard("code")}
                 className={`${buttonClassName} group rounded-xl border-emerald-400/25 bg-emerald-950/60 px-3 py-2 text-sm text-emerald-100`}
                 title="Copy game code"
               >
                 <span className="font-display text-2xl font-bold tracking-[0.18em]">
                   {gameCode}
                 </span>
-                {copiedCode ? (
+                {copied === "code" ? (
                   <Check className="h-4 w-4 text-emerald-400" />
                 ) : (
                   <Copy className="h-4 w-4 text-emerald-300/50 transition group-hover:text-emerald-200" />
@@ -132,13 +168,13 @@ export function GameRoomHeader({
               </button>
               <button
                 type="button"
-                onClick={() => void copyInviteLink()}
+                onClick={() => void copyToClipboard("link")}
                 className={`${buttonClassName} group rounded-xl border-emerald-400/25 bg-emerald-950/60 px-3 py-2 text-sm text-emerald-100`}
                 title="Copy invite link"
               >
                 <Link2 className="h-4 w-4 text-emerald-300/70 transition group-hover:text-emerald-200" />
-                {copiedLink ? "Link copied" : "Copy invite link"}
-                {copiedLink ? (
+                {copied === "link" ? "Link copied" : "Copy invite link"}
+                {copied === "link" ? (
                   <Check className="h-4 w-4 text-emerald-400" />
                 ) : null}
               </button>
@@ -148,13 +184,38 @@ export function GameRoomHeader({
             </>
           ) : (
             <>
-              <Link
-                href="/"
-                className={`${buttonClassName} rounded-lg border-emerald-400/15 bg-emerald-950/40 px-2.5 py-1.5 text-xs text-emerald-200/80`}
-              >
-                <ArrowLeft className="h-3.5 w-3.5 shrink-0" />
-                Home
-              </Link>
+              {status === "FINISHED" ? (
+                <Link
+                  href="/"
+                  className={`${buttonClassName} rounded-lg border-emerald-400/15 bg-emerald-950/40 px-2.5 py-1.5 text-xs text-emerald-200/80`}
+                >
+                  <ArrowLeft className="h-3.5 w-3.5 shrink-0" />
+                  Home
+                </Link>
+              ) : (
+                <button
+                  type="button"
+                  onClick={onCallGiveUp}
+                  disabled={giveUpDisabled || !onCallGiveUp}
+                  title={
+                    cooldownLabel
+                      ? `Give-up vote cooldown (${cooldownLabel})`
+                      : giveUpStatus.vote
+                        ? "A give-up vote is already open"
+                        : "Call a give-up vote"
+                  }
+                  className={`${buttonClassName} rounded-lg border-amber-400/25 bg-amber-950/40 px-2.5 py-1.5 text-xs text-amber-100 disabled:cursor-not-allowed disabled:opacity-50`}
+                >
+                  {giveUpPending ? (
+                    <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+                  ) : (
+                    <Flag className="h-3.5 w-3.5 shrink-0" />
+                  )}
+                  {cooldownLabel
+                    ? `Give up (${cooldownLabel})`
+                    : "Give up"}
+                </button>
+              )}
               <SoundMuteToggle />
               <SyncStatus
                 socketEnabled={socketEnabled}

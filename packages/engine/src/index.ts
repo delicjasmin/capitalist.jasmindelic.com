@@ -13,7 +13,13 @@ export {
   unmortgageProperty,
 } from "./buildings";
 export { acknowledgeCard } from "./cards";
-export { isGameFinished, normalizeGameState, resolveGameEnd } from "./game-end";
+export {
+  forceFinishGame,
+  getActivePlayers,
+  isGameFinished,
+  normalizeGameState,
+  resolveGameEnd,
+} from "./game-end";
 export { resolveStaleGoRace } from "./go-race";
 export {
   getJailTurns,

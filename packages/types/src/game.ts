@@ -157,6 +157,8 @@ export interface GoRaceState {
   raceStartedAtMs: number | null;
 }
 
+export type FinishReason = "last_standing" | "give_up";
+
 export interface GameState {
   players: PlayerState[];
   ownership: Record<string, string>;
@@ -190,6 +192,7 @@ export interface GameState {
   pendingSpaceId: string | null;
   turnNumber: number;
   winnerId: string | null;
+  finishReason: FinishReason | null;
 }
 
 export type GameAction =

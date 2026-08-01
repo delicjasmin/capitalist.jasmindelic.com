@@ -2,8 +2,11 @@ import { getRedisClient, isRedisEnabled, withRedisLock } from "@repo/redis";
 import type { GameState } from "@repo/types";
 import {
   GAME_STATE_TTL_SECONDS,
+  gameGiveUpCooldownKey,
+  gameGiveUpKey,
   gameLastPgSaveKey,
   gameLockKey,
+  gameRematchKey,
   gameStateKey,
 } from "./game-persistence";
 
@@ -68,7 +71,13 @@ export async function clearRedisGame(gameId: string): Promise<void> {
     return;
   }
 
-  await redis.del([gameStateKey(gameId), gameLastPgSaveKey(gameId)]);
+  await redis.del([
+    gameStateKey(gameId),
+    gameLastPgSaveKey(gameId),
+    gameGiveUpKey(gameId),
+    gameGiveUpCooldownKey(gameId),
+    gameRematchKey(gameId),
+  ]);
 }
 
 export async function warmRedisGameState(

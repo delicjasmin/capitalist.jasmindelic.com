@@ -43,6 +43,7 @@ describe("createInitialState", () => {
     expect(state.phase).toBe("roll");
     expect(state.turnNumber).toBe(1);
     expect(state.winnerId).toBeNull();
+    expect(state.finishReason).toBeNull();
     expect(state.pendingDebtQueue).toEqual([]);
   });
 
@@ -156,6 +157,7 @@ describe("applyAction", () => {
 
     expect(pay.state.players[0]?.bankrupt).toBe(true);
     expect(pay.state.winnerId).toBe("p2");
+    expect(pay.state.finishReason).toBe("last_standing");
     expect(pay.state.phase).toBe("finished");
   });
 
@@ -1928,6 +1930,7 @@ describe("historyEntriesFromDiff", () => {
       pendingSpaceId: null,
       lastDiceRoll: null,
       winnerId: null,
+      finishReason: null,
       ...overrides,
     } as GameState;
   }

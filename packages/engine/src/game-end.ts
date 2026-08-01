@@ -1,4 +1,4 @@
-import type { GameState, TradeOffer } from "@repo/types";
+import type { FinishReason, GameState, TradeOffer } from "@repo/types";
 import { EMPTY_AUDIT_CARD_COUNTS } from "@repo/types";
 import { releaseBankruptPlayerAssets } from "./bankruptcy";
 import { isInJail } from "./jail";
@@ -6,6 +6,36 @@ import { cloneState } from "./state";
 
 export function getActivePlayers(state: GameState) {
   return state.players.filter((player) => !player.bankrupt);
+}
+
+function clearPendingTurnState(state: GameState): GameState {
+  const next = cloneState(state);
+  next.pendingSpaceId = null;
+  next.pendingCard = null;
+  next.pendingTrade = null;
+  next.tradeDraft = null;
+  next.pendingDebtQueue = [];
+  next.resumePhase = null;
+  next.goRace = null;
+  next.salaryNegotiation = null;
+  next.taxBribe = null;
+  next.pendingTaxJail = null;
+  next.loans = {};
+  next.auction = null;
+  return next;
+}
+
+/** Crown a winner and mark the game finished (bankruptcy or give-up). */
+export function forceFinishGame(
+  state: GameState,
+  winnerId: string,
+  finishReason: FinishReason,
+): GameState {
+  let next = clearPendingTurnState(state);
+  next.winnerId = winnerId;
+  next.finishReason = finishReason;
+  next.phase = "finished";
+  return next;
 }
 
 export function resolveGameEnd(state: GameState): GameState {
@@ -17,26 +47,13 @@ export function resolveGameEnd(state: GameState): GameState {
   const activePlayers = getActivePlayers(next);
 
   if (activePlayers.length === 1) {
-    next = cloneState(next);
-    next.winnerId = activePlayers[0]!.playerId;
-    next.phase = "finished";
-    next.pendingSpaceId = null;
-    next.pendingCard = null;
-    next.pendingTrade = null;
-    next.tradeDraft = null;
-    next.pendingDebtQueue = [];
-    next.resumePhase = null;
-    next.goRace = null;
-    next.salaryNegotiation = null;
-    next.taxBribe = null;
-    next.pendingTaxJail = null;
-    next.loans = {};
-    return next;
+    return forceFinishGame(next, activePlayers[0]!.playerId, "last_standing");
   }
 
   if (activePlayers.length === 0) {
     next = cloneState(next);
     next.phase = "finished";
+    next.finishReason = "last_standing";
     return next;
   }
 
@@ -113,6 +130,7 @@ export function normalizeGameState(state: GameState): GameState {
     lastEvent: state.lastEvent ?? null,
     consecutiveDoubles: state.consecutiveDoubles ?? 0,
     winnerId: state.winnerId ?? null,
+    finishReason: state.finishReason ?? null,
     phase,
   };
 }

@@ -51,6 +51,8 @@ export interface LobbySnapshot {
   state: GameState | null;
   isHost: boolean;
   isMember: boolean;
+  finishedAt: string | null;
+  rematchConsumedAt: string | null;
 }
 
 export function serializeLobby(
@@ -74,6 +76,8 @@ export function serializeLobby(
     state: (game.state as GameState | null) ?? null,
     isHost: game.hostId === callerId,
     isMember,
+    finishedAt: game.finishedAt?.toISOString() ?? null,
+    rematchConsumedAt: game.rematchConsumedAt?.toISOString() ?? null,
   };
 }
 

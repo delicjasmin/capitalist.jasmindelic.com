@@ -93,7 +93,12 @@ export class GameGateway
         userId,
       );
       await client.join(body.gameId);
-      return { ok: true as const, game: snapshot };
+      return {
+        ok: true as const,
+        game: snapshot.game,
+        giveUp: snapshot.giveUp,
+        rematch: snapshot.rematch,
+      };
     } catch (error) {
       return this.formatError(error);
     }
@@ -125,12 +130,209 @@ export class GameGateway
     }
   }
 
+  @SubscribeMessage("game:give_up:start")
+  async handleGiveUpStart(
+    @ConnectedSocket() client: AuthenticatedSocket,
+    @MessageBody() body: { gameId?: string },
+  ) {
+    const userId = client.data.userId;
+
+    if (!userId || !body?.gameId) {
+      return { ok: false as const, error: "Unauthorized" };
+    }
+
+    try {
+      const result = await this.gameGatewayService.startGiveUp(
+        body.gameId,
+        userId,
+      );
+
+      this.broadcastService.broadcastGiveUpUpdate(body.gameId, result.status);
+
+      if (result.game) {
+        await this.broadcastService.broadcastGameUpdate(
+          body.gameId,
+          result.game,
+        );
+      }
+
+      return {
+        ok: true as const,
+        giveUp: result.status,
+        game: result.game ?? undefined,
+      };
+    } catch (error) {
+      return this.formatError(error);
+    }
+  }
+
+  @SubscribeMessage("game:give_up:vote")
+  async handleGiveUpVote(
+    @ConnectedSocket() client: AuthenticatedSocket,
+    @MessageBody() body: { gameId?: string },
+  ) {
+    const userId = client.data.userId;
+
+    if (!userId || !body?.gameId) {
+      return { ok: false as const, error: "Unauthorized" };
+    }
+
+    try {
+      const result = await this.gameGatewayService.voteGiveUpYes(
+        body.gameId,
+        userId,
+      );
+
+      this.broadcastService.broadcastGiveUpUpdate(body.gameId, result.status);
+
+      if (result.game) {
+        await this.broadcastService.broadcastGameUpdate(
+          body.gameId,
+          result.game,
+        );
+      }
+
+      return {
+        ok: true as const,
+        giveUp: result.status,
+        game: result.game ?? undefined,
+      };
+    } catch (error) {
+      return this.formatError(error);
+    }
+  }
+
+  @SubscribeMessage("game:rematch:start")
+  async handleRematchStart(
+    @ConnectedSocket() client: AuthenticatedSocket,
+    @MessageBody() body: { gameId?: string },
+  ) {
+    const userId = client.data.userId;
+
+    if (!userId || !body?.gameId) {
+      return { ok: false as const, error: "Unauthorized" };
+    }
+
+    try {
+      const result = await this.gameGatewayService.startRematch(
+        body.gameId,
+        userId,
+      );
+
+      this.broadcastService.broadcastRematchUpdate(body.gameId, result.status);
+
+      if (result.game) {
+        await this.broadcastService.broadcastGameUpdate(
+          body.gameId,
+          result.game,
+        );
+      }
+
+      if (result.rematch) {
+        this.broadcastService.broadcastRematchReady(
+          body.gameId,
+          result.rematch,
+        );
+      }
+
+      return {
+        ok: true as const,
+        rematch: result.status,
+        game: result.game ?? undefined,
+        ready: result.rematch ?? undefined,
+      };
+    } catch (error) {
+      return this.formatError(error);
+    }
+  }
+
+  @SubscribeMessage("game:rematch:vote")
+  async handleRematchVote(
+    @ConnectedSocket() client: AuthenticatedSocket,
+    @MessageBody() body: { gameId?: string },
+  ) {
+    const userId = client.data.userId;
+
+    if (!userId || !body?.gameId) {
+      return { ok: false as const, error: "Unauthorized" };
+    }
+
+    try {
+      const result = await this.gameGatewayService.voteRematchYes(
+        body.gameId,
+        userId,
+      );
+
+      this.broadcastService.broadcastRematchUpdate(body.gameId, result.status);
+
+      if (result.game) {
+        await this.broadcastService.broadcastGameUpdate(
+          body.gameId,
+          result.game,
+        );
+      }
+
+      if (result.rematch) {
+        this.broadcastService.broadcastRematchReady(
+          body.gameId,
+          result.rematch,
+        );
+      }
+
+      return {
+        ok: true as const,
+        rematch: result.status,
+        game: result.game ?? undefined,
+        ready: result.rematch ?? undefined,
+      };
+    } catch (error) {
+      return this.formatError(error);
+    }
+  }
+
+  @SubscribeMessage("game:rematch:expire")
+  async handleRematchExpire(
+    @ConnectedSocket() client: AuthenticatedSocket,
+    @MessageBody() body: { gameId?: string },
+  ) {
+    const userId = client.data.userId;
+
+    if (!userId || !body?.gameId) {
+      return { ok: false as const, error: "Unauthorized" };
+    }
+
+    try {
+      const result = await this.gameGatewayService.expireRematch(
+        body.gameId,
+        userId,
+      );
+
+      this.broadcastService.broadcastRematchUpdate(body.gameId, result.status);
+
+      if (result.game) {
+        await this.broadcastService.broadcastGameUpdate(
+          body.gameId,
+          result.game,
+        );
+      }
+
+      return {
+        ok: true as const,
+        rematch: result.status,
+        game: result.game ?? undefined,
+      };
+    } catch (error) {
+      return this.formatError(error);
+    }
+  }
+
   private formatError(error: unknown) {
     if (error instanceof GameServiceError) {
       return { ok: false as const, error: error.message };
     }
 
-    const message = error instanceof Error ? error.message : "Unexpected server error";
+    const message =
+      error instanceof Error ? error.message : "Unexpected server error";
     this.logger.error("Unexpected game gateway error", error);
     return { ok: false as const, error: message };
   }

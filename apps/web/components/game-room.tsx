@@ -17,7 +17,7 @@ import {
 import type { GameAction, TurnPhase } from "@repo/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, LayoutGroup, motion } from "framer-motion";
-import { Maximize2, Minimize2 } from "lucide-react";
+import { Maximize2, Minimize2, Loader2 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -31,6 +31,13 @@ import { PlayerPawn } from "./game-board/player-pawn";
 import { GameFundsSidebar } from "./game-funds-sidebar";
 import { GameNotifications, useNotifications } from "./game-notifications";
 import { GameRoomHeader } from "./game-room-header";
+import {
+  applyLocalGiveUpExpiry,
+  getGiveUpOpponentName,
+  GiveUpConfirmDialog,
+  GiveUpVoteOverlay,
+} from "./give-up-vote";
+import { isClientRematchEligible, RematchVoteOverlay } from "./rematch-vote";
 import { GoRaceOverlay, type GoRaceFinishResult } from "./go-race-overlay";
 import { PropertyInspectSheet } from "./property-inspect-sheet";
 
@@ -242,17 +249,125 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
 
   const { isLeader: isTabLeader, takeOver } = useGameTabLeader(
     resolvedGameId ?? routeParam,
-    (gameStatus === "WAITING" || gameStatus === "IN_PROGRESS") &&
+    (gameStatus === "WAITING" ||
+      gameStatus === "IN_PROGRESS" ||
+      gameStatus === "FINISHED") &&
       !!resolvedGameId,
   );
   const socketEnabled =
-    (gameStatus === "WAITING" || gameStatus === "IN_PROGRESS") && isTabLeader;
-  const { connected, roomJoined, actionPending, emitAction } = useGameSocket(
+    (gameStatus === "WAITING" ||
+      gameStatus === "IN_PROGRESS" ||
+      gameStatus === "FINISHED") &&
+    isTabLeader;
+  const {
+    connected,
+    roomJoined,
+    actionPending,
+    emitAction,
+    giveUpStatus,
+    setGiveUpStatus,
+    startGiveUpVote,
+    voteGiveUpYes,
+    rematchStatus,
+    startRematchVote,
+    voteRematchYes,
+    expireRematchVote,
+    setOnRematchReady,
+  } = useGameSocket(
     resolvedGameId ?? "",
     socketEnabled && !!resolvedGameId,
     gameLookup,
   );
   socketConnectedRef.current = roomJoined;
+
+  const [giveUpPending, setGiveUpPending] = useState(false);
+  const [giveUpConfirmOpen, setGiveUpConfirmOpen] = useState(false);
+  const [giveUpVoting, setGiveUpVoting] = useState(false);
+  const [rematchPending, setRematchPending] = useState(false);
+  const [rematchVoting, setRematchVoting] = useState(false);
+
+  useEffect(() => {
+    setOnRematchReady((payload) => {
+      router.push(gamePathFromCode(payload.code));
+    });
+    return () => setOnRematchReady(null);
+  }, [router, setOnRematchReady]);
+
+  const handleGiveUpExpired = useCallback(() => {
+    setGiveUpStatus((current) => applyLocalGiveUpExpiry(current));
+  }, [setGiveUpStatus]);
+
+  const handleStartGiveUp = useCallback(async () => {
+    setGiveUpPending(true);
+    try {
+      await startGiveUpVote();
+      setGiveUpConfirmOpen(false);
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Give-up vote failed");
+    } finally {
+      setGiveUpPending(false);
+    }
+  }, [showError, startGiveUpVote]);
+
+  const handleCallGiveUp = useCallback(() => {
+    if (!gameState) {
+      return;
+    }
+
+    const activeCount = gameState.players.filter((player) => !player.bankrupt)
+      .length;
+    if (activeCount === 2) {
+      setGiveUpConfirmOpen(true);
+      return;
+    }
+
+    void handleStartGiveUp();
+  }, [gameState, handleStartGiveUp]);
+
+  const handleVoteGiveUpYes = useCallback(async () => {
+    setGiveUpVoting(true);
+    try {
+      await voteGiveUpYes();
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Give-up vote failed");
+    } finally {
+      setGiveUpVoting(false);
+    }
+  }, [showError, voteGiveUpYes]);
+
+  const handleStartRematch = useCallback(async () => {
+    setRematchPending(true);
+    try {
+      const ready = await startRematchVote();
+      if (ready) {
+        router.push(gamePathFromCode(ready.code));
+      }
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Rematch failed");
+    } finally {
+      setRematchPending(false);
+    }
+  }, [router, showError, startRematchVote]);
+
+  const handleVoteRematchYes = useCallback(async () => {
+    setRematchVoting(true);
+    try {
+      const ready = await voteRematchYes();
+      if (ready) {
+        router.push(gamePathFromCode(ready.code));
+      }
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Rematch failed");
+    } finally {
+      setRematchVoting(false);
+    }
+  }, [router, showError, voteRematchYes]);
+
+  const handleRematchExpired = useCallback(() => {
+    void expireRematchVote().catch(() => {
+      // Server will mark consumed on next interaction if this fails.
+    });
+  }, [expireRematchVote]);
 
   const setGameQueryData = useCallback(
     (lobby: NonNullable<typeof gameQuery.data>) => {
@@ -476,6 +591,16 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
     ? playerNameById.get(state.winnerId)
     : null;
   const isWinner = state?.winnerId === userId;
+  const finishReason = state?.finishReason ?? "last_standing";
+  const giveUpOpponentName = state
+    ? getGiveUpOpponentName(state, userId, playerNameById)
+    : null;
+  const rematchEligible = isClientRematchEligible({
+    isMember: game.isMember,
+    status: game.status,
+    finishedAt: game.finishedAt,
+    rematchConsumedAt: game.rematchConsumedAt,
+  });
 
   return (
     <div
@@ -490,6 +615,37 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
         notifications={notifications}
         onDismiss={dismissNotification}
       />
+
+      {giveUpConfirmOpen && giveUpOpponentName ? (
+        <GiveUpConfirmDialog
+          opponentName={giveUpOpponentName}
+          onConfirm={() => void handleStartGiveUp()}
+          onCancel={() => setGiveUpConfirmOpen(false)}
+          pending={giveUpPending}
+        />
+      ) : null}
+
+      {game.status === "IN_PROGRESS" && giveUpStatus.vote ? (
+        <GiveUpVoteOverlay
+          vote={giveUpStatus.vote}
+          sessionUserId={userId}
+          playerNames={playerNameById}
+          onVoteYes={() => void handleVoteGiveUpYes()}
+          voting={giveUpVoting}
+          onExpired={handleGiveUpExpired}
+        />
+      ) : null}
+
+      {game.status === "FINISHED" && rematchStatus.vote ? (
+        <RematchVoteOverlay
+          vote={rematchStatus.vote}
+          sessionUserId={userId}
+          playerNames={playerNameById}
+          onVoteYes={() => void handleVoteRematchYes()}
+          voting={rematchVoting}
+          onExpired={handleRematchExpired}
+        />
+      ) : null}
 
       <div
         className={
@@ -511,6 +667,9 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
             socketEnabled={socketEnabled}
             connected={connected}
             roomJoined={roomJoined}
+            giveUpStatus={giveUpStatus}
+            onCallGiveUp={handleCallGiveUp}
+            giveUpPending={giveUpPending}
           />
         ) : null}
 
@@ -830,7 +989,9 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
                       transition={{ delay: 0.5 }}
                       className="mt-2 text-emerald-200/80"
                     >
-                      Congratulations — you are the last player standing.
+                      {finishReason === "give_up"
+                        ? "The table gave up — you win."
+                        : "Congratulations — you are the last player standing."}
                     </motion.p>
                   </>
                 ) : (
@@ -850,7 +1011,11 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
                       {winnerName ? `${winnerName} wins!` : "Game finished"}
                     </h2>
                     <p className="mt-2 text-slate-300/70">
-                      Better luck next time.
+                      {finishReason === "give_up"
+                        ? winnerName
+                          ? `Players conceded. ${winnerName} wins.`
+                          : "Players conceded."
+                        : "Better luck next time."}
                     </p>
                   </>
                 )}
@@ -909,10 +1074,24 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
                   transition={{ delay: 0.8 }}
+                  className="mt-8 flex flex-wrap items-center justify-center gap-3"
                 >
+                  {rematchEligible && !rematchStatus.vote ? (
+                    <button
+                      type="button"
+                      onClick={() => void handleStartRematch()}
+                      disabled={rematchPending || !roomJoined}
+                      className="inline-flex items-center gap-2 rounded-lg border border-sky-400/40 bg-sky-500/20 px-6 py-2.5 text-sm font-semibold text-sky-50 transition hover:bg-sky-500/30 disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      {rematchPending ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : null}
+                      Rematch
+                    </button>
+                  ) : null}
                   <Link
                     href="/"
-                    className="mt-8 inline-block rounded-lg bg-white px-6 py-2.5 text-sm font-semibold text-emerald-950 transition hover:bg-emerald-50"
+                    className="inline-block rounded-lg bg-white px-6 py-2.5 text-sm font-semibold text-emerald-950 transition hover:bg-emerald-50"
                   >
                     Back to home
                   </Link>
