@@ -489,6 +489,13 @@ export function useGameEvents(
         const paidToVault = delta < 0 && vaultDelta === -delta;
         const boughtProperty = acquiredByMe && delta < 0;
         const jackpotCollect = delta > 0 && vaultDelta < 0;
+        const cardBankPay =
+          cardCashContext &&
+          cardDrawerId === sessionUserId &&
+          delta < 0 &&
+          vaultDelta === 0 &&
+          !peerMatchedGain &&
+          !boughtProperty;
         const cardBankCollect =
           cardCashContext &&
           cardDrawerId === sessionUserId &&
@@ -496,7 +503,6 @@ export function useGameEvents(
           vaultDelta === 0 &&
           !peerMatchedLoss &&
           !jackpotCollect;
-
         // After pawn settles + landing SFX, then wait before payment SFX.
         let landingSettleMs = 0;
         for (const player of state.players) {
@@ -528,7 +534,10 @@ export function useGameEvents(
           );
         }
 
-        if ((peerMatchedGain || paidToVault || boughtProperty) && delta < 0) {
+        if (
+          (peerMatchedGain || paidToVault || boughtProperty || cardBankPay) &&
+          delta < 0
+        ) {
           schedule(() => playPaymentMadeSound(), paymentDelay, timers);
         }
         if (
