@@ -26,8 +26,6 @@ interface GameBoardProps {
   rollDisabled?: boolean;
   selectedSpaceId?: string | null;
   onSelectSpace?: (spaceId: string) => void;
-  /** Full-center modals (buy / debt / card / jail / auction). */
-  centerOverlay?: ReactNode;
   /**
    * Overlay that covers only the turn-number + dice block
    * (between wordmark and vault), without changing board spacing.
@@ -77,7 +75,6 @@ export function GameBoard({
   rollDisabled = false,
   selectedSpaceId = null,
   onSelectSpace,
-  centerOverlay,
   bandOverlay,
 }: GameBoardProps) {
   const ownerColors = new Map<string, string>();
@@ -260,7 +257,6 @@ export function GameBoard({
             })}
           </div>
 
-          {centerOverlay}
         </div>
       </div>
     </div>

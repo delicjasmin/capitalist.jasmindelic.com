@@ -23,6 +23,19 @@ export type PropertyGroup =
   | "railroad"
   | "utility";
 
+export const COLOR_GROUP_ORDER = [
+  "brown",
+  "light_blue",
+  "pink",
+  "orange",
+  "red",
+  "yellow",
+  "green",
+  "dark_blue",
+  "railroad",
+  "utility",
+] as const satisfies readonly PropertyGroup[];
+
 export type BuildingLevel = 0 | 1 | 2 | 3 | 4 | 5;
 
 export interface SpaceDefinition {

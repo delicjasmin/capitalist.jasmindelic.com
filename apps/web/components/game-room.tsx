@@ -28,7 +28,7 @@ import { DevLandingPicker } from "./dev-landing-picker";
 import { getPlayerColor } from "./game-board/board-layout";
 import { GameBoard } from "./game-board/game-board";
 import { PlayerPawn } from "./game-board/player-pawn";
-import { GameFundsSidebar } from "./game-funds-sidebar";
+import { GameSidebar } from "./game-sidebar";
 import { GameNotifications, useNotifications } from "./game-notifications";
 import { GameRoomHeader } from "./game-room-header";
 import {
@@ -39,7 +39,6 @@ import {
 } from "./give-up-vote";
 import { isClientRematchEligible, RematchVoteOverlay } from "./rematch-vote";
 import { GoRaceOverlay, type GoRaceFinishResult } from "./go-race-overlay";
-import { PropertyInspectSheet } from "./property-inspect-sheet";
 
 interface GameRoomProps {
   routeParam: string;
@@ -61,15 +60,33 @@ const phaseLabels: Record<TurnPhase, string> = {
   finished: "Game over",
 };
 
+const CLEAR_INSPECT_PHASES = new Set<TurnPhase>([
+  "buy_decision",
+  "auction",
+  "card_decision",
+  "tax_decision",
+  "jail_decision",
+  "salary_negotiation",
+  "go_race_betting",
+  "go_race",
+  "finished",
+]);
+
 /** Confetti particle for win screen */
 function ConfettiParticle({
   x,
   color,
   delay,
+  drift,
+  duration,
+  repeatDelay,
 }: {
   x: number;
   color: string;
   delay: number;
+  drift: number;
+  duration: number;
+  repeatDelay: number;
 }) {
   return (
     <motion.div
@@ -80,14 +97,14 @@ function ConfettiParticle({
         y: 600,
         opacity: [1, 1, 0],
         rotate: [0, 180, 360, 540],
-        x: [(Math.random() - 0.5) * 60],
+        x: [drift],
       }}
       transition={{
-        duration: 2.5 + Math.random() * 1.5,
+        duration,
         delay,
         ease: "easeIn",
         repeat: Infinity,
-        repeatDelay: Math.random() * 2,
+        repeatDelay,
       }}
     />
   );
@@ -105,11 +122,16 @@ const CONFETTI_COLORS = [
 ];
 
 function Confetti() {
-  const particles = Array.from({ length: 32 }, (_, i) => ({
-    x: (i / 32) * 100,
-    color: CONFETTI_COLORS[i % CONFETTI_COLORS.length]!,
-    delay: (i / 32) * 2,
-  }));
+  const [particles] = useState(() =>
+    Array.from({ length: 32 }, (_, i) => ({
+      x: (i / 32) * 100,
+      color: CONFETTI_COLORS[i % CONFETTI_COLORS.length]!,
+      delay: (i / 32) * 2,
+      drift: (Math.random() - 0.5) * 60,
+      duration: 2.5 + Math.random() * 1.5,
+      repeatDelay: Math.random() * 2,
+    })),
+  );
 
   return (
     <div className="pointer-events-none absolute inset-0 overflow-hidden">
@@ -216,22 +238,37 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
     return map;
   }, [gameQuery.data?.players]);
   const history = useGameHistory(gameState, playerNamesForHooks);
-  const [selectedSpaceId, setSelectedSpaceId] = useState<string | null>(null);
+  const [selectedSpaceIdState, setSelectedSpaceIdState] = useState<
+    string | null
+  >(null);
+  const [selectionPhase, setSelectionPhase] = useState<string | null>(null);
   const sidebarRef = useRef<HTMLElement | null>(null);
-  const [lastRaceResult, setLastRaceResult] =
-    useState<GoRaceFinishResult | null>(null);
+  const [raceFinish, setRaceFinish] = useState<{
+    seq: number;
+    result: GoRaceFinishResult;
+  } | null>(null);
   const lastFinishedEventSeqRef = useRef(0);
+  const bettingDeadlineMs =
+    gameState?.phase === "go_race_betting" && gameState.goRace
+      ? gameState.goRace.bettingDeadlineMs
+      : null;
+
+  const lastRaceResult =
+    bettingDeadlineMs != null ? null : (raceFinish?.result ?? null);
 
   const handleRaceResultDismissed = useCallback(() => {
-    setLastRaceResult(null);
+    setRaceFinish(null);
   }, []);
 
   useEffect(() => {
-    if (gameState?.phase === "go_race_betting" && gameState.goRace) {
-      setLastRaceResult(null);
+    if (bettingDeadlineMs != null) {
       lastFinishedEventSeqRef.current = 0;
+      const timer = window.setTimeout(() => {
+        setRaceFinish(null);
+      }, 0);
+      return () => window.clearTimeout(timer);
     }
-  }, [gameState?.goRace?.bettingDeadlineMs, gameState?.phase]);
+  }, [bettingDeadlineMs]);
 
   useEffect(() => {
     if (
@@ -240,10 +277,15 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
       activeEvent.seq > lastFinishedEventSeqRef.current
     ) {
       lastFinishedEventSeqRef.current = activeEvent.seq;
-      setLastRaceResult({
+      const result = {
         winnerColor: activeEvent.winnerColor,
         bets: activeEvent.raceBets ?? {},
-      });
+      };
+      const seq = activeEvent.seq;
+      const timer = window.setTimeout(() => {
+        setRaceFinish({ seq, result });
+      }, 0);
+      return () => window.clearTimeout(timer);
     }
   }, [activeEvent]);
 
@@ -278,7 +320,10 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
     socketEnabled && !!resolvedGameId,
     gameLookup,
   );
-  socketConnectedRef.current = roomJoined;
+
+  useEffect(() => {
+    socketConnectedRef.current = roomJoined;
+  }, [roomJoined]);
 
   const [giveUpPending, setGiveUpPending] = useState(false);
   const [giveUpConfirmOpen, setGiveUpConfirmOpen] = useState(false);
@@ -371,7 +416,7 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
   }, [expireRematchVote]);
 
   const setGameQueryData = useCallback(
-    (lobby: NonNullable<typeof gameQuery.data>) => {
+    (lobby: NonNullable<typeof game>) => {
       queryClient.setQueryData(trpc.game.get.queryKey(gameLookup), lobby);
       queryClient.setQueryData(
         trpc.game.get.queryKey({ code: lobby.code }),
@@ -415,8 +460,47 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
   );
 
   const [diceRolling, setDiceRolling] = useState(false);
-  const [loanOpen, setLoanOpen] = useState(false);
+  const [loanOpenGate, setLoanOpenGate] = useState<string | null>(null);
   const diceRollBaselineRef = useRef<[number, number] | null>(null);
+
+  const phase = gameState?.phase;
+  const turnPlayerId = gameState
+    ? gameState.players[gameState.currentTurnIndex]?.playerId
+    : null;
+  const canUseLoan =
+    turnPlayerId === userId && (phase === "turn_end" || phase === "roll");
+  const loanGate = `${turnPlayerId ?? ""}:${phase ?? ""}`;
+  const loanOpen = canUseLoan && loanOpenGate === loanGate;
+  const setLoanOpen = (open: boolean) => {
+    setLoanOpenGate(open ? loanGate : null);
+  };
+
+  const inspectGate =
+    phase && CLEAR_INSPECT_PHASES.has(phase)
+      ? `clear:${phase}`
+      : `ok:${phase ?? ""}`;
+  const selectedSpaceId =
+    selectionPhase === inspectGate &&
+    !inspectGate.startsWith("clear:") &&
+    selectedSpaceIdState
+      ? selectedSpaceIdState
+      : null;
+  const setSelectedSpaceId = (
+    value: string | null | ((current: string | null) => string | null),
+  ) => {
+    const current = selectedSpaceId;
+    const next = typeof value === "function" ? value(current) : value;
+    if (next === null) {
+      setSelectedSpaceIdState(null);
+      setSelectionPhase(inspectGate);
+      return;
+    }
+    if (inspectGate.startsWith("clear:")) {
+      return;
+    }
+    setSelectedSpaceIdState(next);
+    setSelectionPhase(inspectGate);
+  };
 
   const dispatchAction = useCallback(
     async (action: GameAction) => {
@@ -457,7 +541,7 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
       emitAction,
       performAction,
       showError,
-      gameState?.lastDiceRoll,
+      gameState,
     ],
   );
 
@@ -772,7 +856,7 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
               ref={sidebarRef}
               className="relative order-2 min-h-0 space-y-4 overflow-y-auto overscroll-contain pr-1 md:order-1"
             >
-              <GameFundsSidebar
+              <GameSidebar
                 state={displayState ?? state}
                 sessionUserId={userId}
                 playerNames={playerNameById}
@@ -783,18 +867,7 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
                   isActionPending ||
                   (isAnimating && state.phase !== "debt_decision")
                 }
-                canManageOwnProperties={
-                  (isMyTurn &&
-                    (state.phase === "turn_end" ||
-                      state.phase === "roll" ||
-                      state.phase === "debt_decision")) ||
-                  (state.phase === "debt_decision" &&
-                    state.pendingDebtQueue[0]?.debtorId === userId)
-                }
-                allowBuilding={
-                  isMyTurn &&
-                  (state.phase === "turn_end" || state.phase === "roll")
-                }
+                canUseLoan={canUseLoan}
                 onOpenLoan={() => setLoanOpen(true)}
                 dispatchAction={dispatchAction}
               />
@@ -888,33 +961,25 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
                       />
                     ) : null
                   }
-                  centerOverlay={
-                    <BoardTurnActions
-                      state={state}
-                      sessionUserId={userId}
-                      playerNames={playerNameById}
-                      isMyTurn={isMyTurn}
-                      isActionPending={isActionPending}
-                      isAnimating={isAnimating}
-                      activeEvent={activeEvent}
-                      loanOpen={loanOpen}
-                      onCloseLoan={() => setLoanOpen(false)}
-                      canUseLoan={
-                        isMyTurn &&
-                        (state.phase === "turn_end" || state.phase === "roll")
-                      }
-                      dispatchAction={dispatchAction}
-                    />
-                  }
                 />
+                <div className="pointer-events-none absolute inset-0 z-50">
+                  <BoardTurnActions
+                    state={state}
+                    sessionUserId={userId}
+                    playerNames={playerNameById}
+                    isMyTurn={isMyTurn}
+                    isActionPending={isActionPending}
+                    isAnimating={isAnimating}
+                    activeEvent={activeEvent}
+                    loanOpen={loanOpen}
+                    onCloseLoan={() => setLoanOpen(false)}
+                    canUseLoan={canUseLoan}
+                    selectedSpaceId={selectedSpaceId}
+                    onClearSelectedSpace={() => setSelectedSpaceId(null)}
+                    dispatchAction={dispatchAction}
+                  />
+                </div>
               </LayoutGroup>
-
-              <PropertyInspectSheet
-                spaceId={selectedSpaceId}
-                state={displayState ?? state}
-                playerNames={playerNameById}
-                onClose={() => setSelectedSpaceId(null)}
-              />
 
               {!isAnimating &&
               (state.phase === "go_race_betting" ||

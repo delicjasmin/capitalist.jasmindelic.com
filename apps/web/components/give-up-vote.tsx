@@ -6,26 +6,20 @@ import { Flag, Loader2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 function useCountdown(deadlineMs: number | null) {
-  const [remainingMs, setRemainingMs] = useState(() =>
-    deadlineMs ? Math.max(0, deadlineMs - Date.now()) : 0,
-  );
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
     if (!deadlineMs) {
-      setRemainingMs(0);
       return;
     }
 
-    const tick = () => {
-      setRemainingMs(Math.max(0, deadlineMs - Date.now()));
-    };
-
-    tick();
-    const id = window.setInterval(tick, 250);
+    const id = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 250);
     return () => window.clearInterval(id);
   }, [deadlineMs]);
 
-  return remainingMs;
+  return deadlineMs ? Math.max(0, deadlineMs - nowMs) : 0;
 }
 
 function formatSeconds(ms: number) {
@@ -68,7 +62,7 @@ export function GiveUpVoteOverlay({
   }, [remainingMs, onExpired]);
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-4 z-40 flex justify-center px-4 sm:bottom-6">
+    <div className="pointer-events-none fixed inset-x-0 bottom-4 z-60 flex justify-center px-4 sm:bottom-6">
       <div className="pointer-events-auto w-full max-w-md rounded-2xl border border-amber-400/35 bg-emerald-950/95 px-4 py-3 shadow-xl shadow-black/40 backdrop-blur-sm">
         <div className="flex items-start gap-3">
           <div className="mt-0.5 rounded-lg border border-amber-400/30 bg-amber-500/15 p-2">
@@ -125,7 +119,7 @@ export function GiveUpConfirmDialog({
   pending,
 }: GiveUpConfirmDialogProps) {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-[2px]">
+    <div className="fixed inset-0 z-70 flex items-center justify-center bg-black/60 px-4 backdrop-blur-[2px]">
       <div className="w-full max-w-sm rounded-2xl border border-emerald-400/25 bg-emerald-950 p-5 shadow-2xl">
         <h2 className="text-lg font-semibold text-white">Give up?</h2>
         <p className="mt-2 text-sm text-emerald-200/80">

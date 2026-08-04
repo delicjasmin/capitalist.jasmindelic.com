@@ -26,7 +26,7 @@ export type {
   TradeOffer,
   TurnPhase,
 } from "./game";
-export { EMPTY_AUDIT_CARD_COUNTS } from "./game";
+export { COLOR_GROUP_ORDER, EMPTY_AUDIT_CARD_COUNTS } from "./game";
 export {
   GIVE_UP_COOLDOWN_SECONDS,
   GIVE_UP_VOTE_DURATION_MS,

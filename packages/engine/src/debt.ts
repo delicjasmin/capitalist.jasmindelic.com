@@ -15,6 +15,18 @@ export function hasPendingDebt(state: GameState): boolean {
   return state.pendingDebtQueue.length > 0;
 }
 
+export function canManageAssets(state: GameState, playerId: string): boolean {
+  if (state.phase === "debt_decision") {
+    return getDebtActor(state) === playerId;
+  }
+
+  if (state.phase !== "turn_end" && state.phase !== "roll") {
+    return false;
+  }
+
+  return state.players[state.currentTurnIndex]?.playerId === playerId;
+}
+
 export function applyPendingTaxJail(state: GameState): GameState {
   if (state.pendingDebtQueue.length > 0) {
     return state;

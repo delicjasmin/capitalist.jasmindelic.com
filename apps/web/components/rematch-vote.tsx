@@ -6,26 +6,20 @@ import { Loader2, RotateCcw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 function useCountdown(deadlineMs: number | null) {
-  const [remainingMs, setRemainingMs] = useState(() =>
-    deadlineMs ? Math.max(0, deadlineMs - Date.now()) : 0,
-  );
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
     if (!deadlineMs) {
-      setRemainingMs(0);
       return;
     }
 
-    const tick = () => {
-      setRemainingMs(Math.max(0, deadlineMs - Date.now()));
-    };
-
-    tick();
-    const id = window.setInterval(tick, 250);
+    const id = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 250);
     return () => window.clearInterval(id);
   }, [deadlineMs]);
 
-  return remainingMs;
+  return deadlineMs ? Math.max(0, deadlineMs - nowMs) : 0;
 }
 
 function formatSeconds(ms: number) {

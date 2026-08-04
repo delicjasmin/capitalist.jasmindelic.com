@@ -10,10 +10,10 @@ import type { GameAction, GameState } from "@repo/types";
 import { useEffect, useState } from "react";
 import {
   BoardActionButton,
-  BoardOverlayShell,
+  type OverlayEntry,
 } from "./game-board/board-overlay-shell";
 
-interface LoanPanelProps {
+interface UseLoanOverlayArgs {
   open: boolean;
   onClose: () => void;
   state: GameState;
@@ -24,7 +24,21 @@ interface LoanPanelProps {
   dispatchAction: (action: GameAction) => Promise<void>;
 }
 
-export function LoanPanel({
+function clampAmountText(amountText: string, max: number): string {
+  if (amountText === "") {
+    return "";
+  }
+  const parsed = Number.parseInt(amountText, 10);
+  if (!Number.isFinite(parsed)) {
+    return amountText;
+  }
+  if (parsed > max) {
+    return max > 0 ? String(max) : "";
+  }
+  return amountText;
+}
+
+export function useLoanOverlay({
   open,
   onClose,
   state,
@@ -33,7 +47,7 @@ export function LoanPanel({
   isAnimating,
   canAct,
   dispatchAction,
-}: LoanPanelProps) {
+}: UseLoanOverlayArgs): OverlayEntry | null {
   const balance = getLoanBalance(state, sessionUserId);
   const room = loanBorrowRoom(state, sessionUserId);
   const limit = loanCreditLimit(state, sessionUserId);
@@ -43,92 +57,108 @@ export function LoanPanel({
   const interestPreview = loanInterestDue(balance);
   const locked = isActionPending || !canAct;
 
-  const [mode, setMode] = useState<"borrow" | "repay">("borrow");
-  const [amountText, setAmountText] = useState("");
+  const show = open && !isAnimating && canAct;
+  const defaultMode =
+    balance > 0 && room < 1 ? ("repay" as const) : ("borrow" as const);
+  const defaultAmountText =
+    defaultMode === "borrow"
+      ? room > 0
+        ? String(room)
+        : ""
+      : maxRepay > 0
+        ? String(maxRepay)
+        : "";
+
+  const [draft, setDraft] = useState<{
+    mode: "borrow" | "repay";
+    amountText: string;
+  } | null>(null);
 
   useEffect(() => {
-    if (!open) {
+    if (show) {
       return;
     }
-    const nextMode = balance > 0 && room < 1 ? "repay" : "borrow";
-    setMode(nextMode);
-    if (nextMode === "borrow") {
-      setAmountText(room > 0 ? String(room) : "");
-    } else {
-      setAmountText(maxRepay > 0 ? String(maxRepay) : "");
-    }
-  }, [open]);
+    const timer = window.setTimeout(() => setDraft(null), 0);
+    return () => window.clearTimeout(timer);
+  }, [show]);
 
-  useEffect(() => {
-    if (!open) {
-      return;
-    }
-    const max = mode === "borrow" ? room : maxRepay;
-    const parsed = Number.parseInt(amountText, 10);
-    if (!Number.isFinite(parsed)) {
-      return;
-    }
-    if (parsed > max) {
-      setAmountText(max > 0 ? String(max) : "");
-    }
-  }, [mode, room, maxRepay, open]);
+  const mode = draft?.mode ?? defaultMode;
+  const amountText = draft?.amountText ?? defaultAmountText;
 
-  const amount = Number.parseInt(amountText, 10);
-  const parsedAmount = Number.isInteger(amount) && amount > 0 ? amount : 0;
+  const setMode = (nextMode: "borrow" | "repay") => {
+    setDraft({
+      mode: nextMode,
+      amountText:
+        nextMode === "borrow"
+          ? room > 0
+            ? String(room)
+            : ""
+          : maxRepay > 0
+            ? String(maxRepay)
+            : "",
+    });
+  };
+  const setAmountText = (nextAmountText: string) => {
+    setDraft({ mode, amountText: nextAmountText });
+  };
+
   const maxForMode = mode === "borrow" ? room : maxRepay;
-  const canSubmit =
-    !locked && parsedAmount > 0 && parsedAmount <= maxForMode;
+  const displayAmountText = clampAmountText(amountText, maxForMode);
+  const amount = Number.parseInt(displayAmountText, 10);
+  const parsedAmount = Number.isInteger(amount) && amount > 0 ? amount : 0;
+  const canSubmit = !locked && parsedAmount > 0 && parsedAmount <= maxForMode;
+
+  if (!show) {
+    return null;
+  }
 
   const subtitle =
     balance > 0
       ? `Outstanding $${balance} · room $${room}`
       : `Credit limit $${limit}`;
 
-  return (
-    <BoardOverlayShell
-      open={open && !isAnimating}
-      title="Bank loan"
-      subtitle={subtitle}
-      tone="paper"
-      footer={
-        <>
-          <BoardActionButton
-            label="Close"
-            variant="secondary"
-            disabled={isActionPending}
-            onClick={onClose}
-          />
-          <BoardActionButton
-            label={
+  return {
+    key: "loan",
+    title: "Bank loan",
+    subtitle,
+    tone: "paper",
+    interaction: "blocking",
+    footer: (
+      <>
+        <BoardActionButton
+          label="Close"
+          variant="secondary"
+          disabled={isActionPending}
+          onClick={onClose}
+        />
+        <BoardActionButton
+          label={
+            mode === "borrow"
+              ? parsedAmount > 0
+                ? `Borrow $${parsedAmount}`
+                : "Borrow"
+              : parsedAmount > 0
+                ? `Repay $${parsedAmount}`
+                : "Repay"
+          }
+          disabled={!canSubmit}
+          onClick={() => {
+            void dispatchAction(
               mode === "borrow"
-                ? parsedAmount > 0
-                  ? `Borrow $${parsedAmount}`
-                  : "Borrow"
-                : parsedAmount > 0
-                  ? `Repay $${parsedAmount}`
-                  : "Repay"
-            }
-            disabled={!canSubmit}
-            onClick={() => {
-              void dispatchAction(
-                mode === "borrow"
-                  ? { type: "borrow_loan", amount: parsedAmount }
-                  : { type: "repay_loan", amount: parsedAmount },
-              ).then(() => onClose());
-            }}
-          />
-        </>
-      }
-    >
+                ? { type: "borrow_loan", amount: parsedAmount }
+                : { type: "repay_loan", amount: parsedAmount },
+            ).then(() => onClose());
+          }}
+        />
+      </>
+    ),
+    body: (
       <div className="space-y-3">
         <div className="flex gap-1.5">
           <button
             type="button"
             disabled={locked || room < 1}
-            onClick={() => {
-              setMode("borrow");
-              setAmountText(room > 0 ? String(room) : "");
-            }}
+            onClick={() => setMode("borrow")}
             className={`flex-1 rounded-lg px-2 py-1.5 text-xs font-semibold transition disabled:opacity-40 ${
               mode === "borrow"
                 ? "bg-ink text-white"
@@ -140,10 +170,7 @@ export function LoanPanel({
           <button
             type="button"
             disabled={locked || balance <= 0}
-            onClick={() => {
-              setMode("repay");
-              setAmountText(maxRepay > 0 ? String(maxRepay) : "");
-            }}
+            onClick={() => setMode("repay")}
             className={`flex-1 rounded-lg px-2 py-1.5 text-xs font-semibold transition disabled:opacity-40 ${
               mode === "repay"
                 ? "bg-ink text-white"
@@ -162,7 +189,7 @@ export function LoanPanel({
             min={1}
             max={maxForMode}
             step={1}
-            value={amountText}
+            value={displayAmountText}
             disabled={locked || maxForMode < 1}
             onChange={(event) => {
               const raw = event.target.value;
@@ -202,13 +229,7 @@ export function LoanPanel({
             </>
           )}
         </p>
-
-        {!canAct ? (
-          <p className="text-ink/50 text-center text-[0.65rem]">
-            Borrow and repay on your turn only.
-          </p>
-        ) : null}
       </div>
-    </BoardOverlayShell>
-  );
+    ),
+  };
 }

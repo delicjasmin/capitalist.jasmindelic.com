@@ -15,10 +15,10 @@ import { useEffect, useRef, useState } from "react";
 import { DiceDisplay } from "./game-board/dice-display";
 import {
   BoardActionButton,
-  BoardOverlayShell,
+  type OverlayEntry,
 } from "./game-board/board-overlay-shell";
 
-interface SalaryNegotiationPanelProps {
+interface UseSalaryNegotiationOverlayArgs {
   state: GameState;
   sessionUserId: string;
   isActionPending: boolean;
@@ -26,13 +26,13 @@ interface SalaryNegotiationPanelProps {
   dispatchAction: (action: GameAction) => Promise<void>;
 }
 
-export function SalaryNegotiationPanel({
+export function useSalaryNegotiationOverlay({
   state,
   sessionUserId,
   isActionPending,
   isAnimating,
   dispatchAction,
-}: SalaryNegotiationPanelProps) {
+}: UseSalaryNegotiationOverlayArgs): OverlayEntry | null {
   const negotiation = state.salaryNegotiation;
   const isNegotiator = negotiation?.playerId === sessionUserId;
   const open =
@@ -52,72 +52,56 @@ export function SalaryNegotiationPanel({
     negotiation?.dice !== null && negotiation?.success !== null;
   const locked = isActionPending || !isNegotiator;
 
-  const [rolling, setRolling] = useState(false);
-  const [outcomeReady, setOutcomeReady] = useState(false);
+  const negotiationPhase = negotiation
+    ? `${negotiation.playerId}-${negotiation.selectedRaisePercent ?? "none"}`
+    : null;
+  const resultKey =
+    hasServerResult && negotiation?.dice
+      ? `${negotiation.playerId}-${negotiation.dice[0]}-${negotiation.dice[1]}-${negotiation.success}`
+      : null;
+  const resultSuccess = negotiation?.success === true;
+
+  const [rollPhase, setRollPhase] = useState<string | null>(null);
+  const [revealedKey, setRevealedKey] = useState<string | null>(null);
   const playedOutcomeKeyRef = useRef<string | null>(null);
-  const revealTimerRef = useRef<number | null>(null);
+
+  const rolling =
+    rollPhase !== null &&
+    rollPhase === negotiationPhase &&
+    !hasServerResult;
+  const outcomeReady = resultKey !== null && revealedKey === resultKey;
 
   useEffect(() => {
-    if (!negotiation || negotiation.dice === null) {
-      setRolling(false);
-      setOutcomeReady(false);
+    if (!resultKey) {
       playedOutcomeKeyRef.current = null;
-      if (revealTimerRef.current !== null) {
-        window.clearTimeout(revealTimerRef.current);
-        revealTimerRef.current = null;
-      }
-    }
-  }, [negotiation?.dice, negotiation?.playerId]);
-
-  useEffect(() => {
-    if (!hasServerResult || !negotiation?.dice) {
       return;
     }
 
-    setRolling(false);
+    const timer = window.setTimeout(() => {
+      setRevealedKey(resultKey);
 
-    if (revealTimerRef.current !== null) {
-      window.clearTimeout(revealTimerRef.current);
-    }
-
-    revealTimerRef.current = window.setTimeout(() => {
-      setOutcomeReady(true);
-      revealTimerRef.current = null;
-
-      const key = `${negotiation.playerId}-${negotiation.dice![0]}-${negotiation.dice![1]}-${negotiation.success}`;
-      if (playedOutcomeKeyRef.current === key) {
+      if (playedOutcomeKeyRef.current === resultKey) {
         return;
       }
-      playedOutcomeKeyRef.current = key;
+      playedOutcomeKeyRef.current = resultKey;
 
-      if (negotiation.success) {
+      if (resultSuccess) {
         playSuccessSound();
       } else {
         playWompWompSound();
       }
     }, DICE_REVEAL_MS);
 
-    return () => {
-      if (revealTimerRef.current !== null) {
-        window.clearTimeout(revealTimerRef.current);
-        revealTimerRef.current = null;
-      }
-    };
-  }, [
-    hasServerResult,
-    negotiation?.dice?.[0],
-    negotiation?.dice?.[1],
-    negotiation?.success,
-    negotiation?.playerId,
-  ]);
+    return () => window.clearTimeout(timer);
+  }, [resultKey, resultSuccess]);
 
   const handleRoll = () => {
-    if (locked || !selectedOffer || hasServerResult || rolling) {
+    if (locked || !selectedOffer || hasServerResult || rolling || !negotiationPhase) {
       return;
     }
-    setRolling(true);
+    setRollPhase(negotiationPhase);
     void dispatchAction({ type: "roll_salary_negotiation" }).catch(() => {
-      setRolling(false);
+      setRollPhase(null);
     });
   };
 
@@ -132,31 +116,33 @@ export function SalaryNegotiationPanel({
       : `Your salary is currently $${currentSalary}.
       You're eligible for up to +${room}% more`;
 
-  return (
-    <BoardOverlayShell
-      open={open}
-      title="Salary negotiation"
-      subtitle={subtitle}
-      tone="paper"
-      className="border-gold/60 max-w-[min(100%,22rem)] bg-linear-to-b from-[#FFF8E7] to-[#FFFCF3] sm:max-w-[24rem]"
-      footer={
-        outcomeReady ? (
-          isNegotiator ? (
-            <BoardActionButton
-              label="Continue"
-              disabled={isActionPending}
-              onClick={() =>
-                void dispatchAction({ type: "acknowledge_salary_negotiation" })
-              }
-            />
-          ) : null
-        ) : !isNegotiator ? (
-          <p className="text-ink/55 w-full text-center text-xs">
-            Waiting for their decision…
-          </p>
-        ) : null
-      }
-    >
+  if (!open) {
+    return null;
+  }
+
+  return {
+    key: "salary",
+    title: "Salary negotiation",
+    subtitle,
+    tone: "paper",
+    interaction: "blocking",
+    className: "border-gold/60 bg-linear-to-b from-[#FFF8E7] to-[#FFFCF3]",
+    footer: outcomeReady ? (
+      isNegotiator ? (
+        <BoardActionButton
+          label="Continue"
+          disabled={isActionPending}
+          onClick={() =>
+            void dispatchAction({ type: "acknowledge_salary_negotiation" })
+          }
+        />
+      ) : null
+    ) : !isNegotiator ? (
+      <p className="text-ink/55 w-full text-center text-xs">
+        Waiting for their decision…
+      </p>
+    ) : null,
+    body: (
       <div className="space-y-3">
         <div className="grid grid-cols-1 gap-1.5">
           {offers.map((offer) => (
@@ -187,7 +173,6 @@ export function SalaryNegotiationPanel({
             />
             {outcomeReady && negotiation?.dice ? (
               <NegotiationOutcome
-                dice={negotiation.dice}
                 success={negotiation.success === true}
                 offer={selectedOffer}
                 newSalary={currentSalary}
@@ -215,8 +200,8 @@ export function SalaryNegotiationPanel({
           </p>
         ) : null}
       </div>
-    </BoardOverlayShell>
-  );
+    ),
+  };
 }
 
 function OfferRow({
@@ -278,18 +263,14 @@ function OfferRow({
 }
 
 function NegotiationOutcome({
-  dice,
   success,
   offer,
   newSalary,
 }: {
-  dice: [number, number];
   success: boolean;
   offer: SalaryOffer | null;
   newSalary: number;
 }) {
-  const total = dice[0] + dice[1];
-
   return (
     <div className="flex flex-col items-center gap-2">
       <div

@@ -1,13 +1,20 @@
 "use client";
 
+import { canMortgage, canUnmortgage } from "@repo/engine/buildings";
 import { ownsStreet } from "@repo/engine/properties";
 import {
   BOARD_SPACES,
   getPropertyMeta,
+  getSpaceById,
   railroadRent,
   UNMORTGAGE_INTEREST,
 } from "@repo/shared";
-import type { GameState, PropertyGroup, SpaceKind } from "@repo/types";
+import type {
+  GameAction,
+  GameState,
+  PropertyGroup,
+  SpaceKind,
+} from "@repo/types";
 import { Hotel, Home } from "lucide-react";
 import { GROUP_COLORS, GROUP_TEXT_COLORS } from "./game-board/board-layout";
 
@@ -51,16 +58,56 @@ function countOwnedInGroup(
   ).length;
 }
 
+export interface PropertyFinanceActions {
+  sessionUserId: string;
+  canManage: boolean;
+  blockUnmortgage?: boolean;
+  isActionPending?: boolean;
+  dispatchAction: (action: GameAction) => Promise<void>;
+}
+
 export interface PropertyDetailCardProps {
   spaceId: string;
   state: GameState;
   playerNames: Map<string, string>;
   compact?: boolean;
   className?: string;
+  /** When set, shows mortgage / unmortgage for the session owner's deeds. */
+  financeActions?: PropertyFinanceActions;
+}
+
+function mortgageDisabledReason(
+  state: GameState,
+  playerId: string,
+  spaceId: string,
+): string {
+  const space = getSpaceById(spaceId);
+  if (!space?.price) {
+    return "Cannot mortgage";
+  }
+  if (state.mortgaged[spaceId]) {
+    return "Already mortgaged";
+  }
+  if ((state.buildings[spaceId] ?? 0) > 0) {
+    return "Sell buildings first";
+  }
+  if (space.group && space.kind === "property") {
+    const groupHasBuildings = BOARD_SPACES.filter(
+      (entry) => entry.group === space.group,
+    ).some((entry) => (state.buildings[entry.id] ?? 0) > 0);
+    if (groupHasBuildings) {
+      return "Sell buildings first";
+    }
+  }
+  if (!canMortgage(state, playerId, spaceId)) {
+    return "Cannot mortgage";
+  }
+  return "Cannot mortgage";
 }
 
 /**
- * Read-only property info used for board inspect, buy, and auction.
+ * Property info used for board inspect, buy, and auction.
+ * Optional financeActions add mortgage / unmortgage for owned deeds.
  */
 export function PropertyDetailCard({
   spaceId,
@@ -68,6 +115,7 @@ export function PropertyDetailCard({
   playerNames,
   compact = false,
   className = "",
+  financeActions,
 }: PropertyDetailCardProps) {
   const space = BOARD_SPACES.find((entry) => entry.id === spaceId);
   if (!space) {
@@ -108,6 +156,35 @@ export function PropertyDetailCard({
       : 0;
 
   const description = SPACE_DESCRIPTIONS[space.kind];
+
+  const isOwnDeed =
+    !!financeActions &&
+    ownerId === financeActions.sessionUserId &&
+    showFinance &&
+    price > 0;
+  const canAct = isOwnDeed && financeActions!.canManage;
+  const mortgageOk =
+    canAct && canMortgage(state, financeActions!.sessionUserId, spaceId);
+  const unmortgageOk =
+    canAct &&
+    !financeActions!.blockUnmortgage &&
+    canUnmortgage(state, financeActions!.sessionUserId, spaceId);
+  const showMortgageControl = isOwnDeed && !isMortgaged;
+  const showUnmortgageControl =
+    isOwnDeed && isMortgaged && !financeActions!.blockUnmortgage;
+  const mortgageReason = !showMortgageControl
+    ? null
+    : !financeActions!.canManage
+      ? "Only on your turn (before you roll, or at end of turn)"
+      : !mortgageOk
+        ? mortgageDisabledReason(state, financeActions!.sessionUserId, spaceId)
+        : null;
+  const unmortgageReason =
+    showUnmortgageControl && !unmortgageOk
+      ? !financeActions!.canManage
+        ? "Only on your turn (before you roll, or at end of turn)"
+        : `Need $${unmortgageCost(price)} cash`
+      : null;
 
   return (
     <div
@@ -264,6 +341,55 @@ export function PropertyDetailCard({
 
         {space.kind === "tax" && space.taxAmount != null ? (
           <p className="text-xs font-semibold">Tax ${space.taxAmount}</p>
+        ) : null}
+
+        {showMortgageControl || showUnmortgageControl ? (
+          <div className="border-ink/10 space-y-1.5 border-t pt-2">
+            {showMortgageControl ? (
+              <>
+                <button
+                  type="button"
+                  disabled={!mortgageOk || !!financeActions?.isActionPending}
+                  onClick={() =>
+                    void financeActions?.dispatchAction({
+                      type: "mortgage_property",
+                      spaceId,
+                    })
+                  }
+                  className="w-full rounded-lg bg-amber-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-amber-500 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  Mortgage (+${mortgageValue(price)})
+                </button>
+                {mortgageReason ? (
+                  <p className="text-[0.65rem] text-amber-800/80">
+                    {mortgageReason}
+                  </p>
+                ) : null}
+              </>
+            ) : null}
+            {showUnmortgageControl ? (
+              <>
+                <button
+                  type="button"
+                  disabled={!unmortgageOk || !!financeActions?.isActionPending}
+                  onClick={() =>
+                    void financeActions?.dispatchAction({
+                      type: "unmortgage_property",
+                      spaceId,
+                    })
+                  }
+                  className="w-full rounded-lg bg-emerald-700 px-3 py-2 text-xs font-semibold text-white transition hover:bg-emerald-600 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  Unmortgage (${unmortgageCost(price)})
+                </button>
+                {unmortgageReason ? (
+                  <p className="text-[0.65rem] text-amber-800/80">
+                    {unmortgageReason}
+                  </p>
+                ) : null}
+              </>
+            ) : null}
+          </div>
         ) : null}
       </div>
     </div>

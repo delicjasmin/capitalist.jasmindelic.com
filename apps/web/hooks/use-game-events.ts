@@ -76,7 +76,6 @@ function totalBuildingLevels(buildings: Record<string, number>): number {
 function playOpponentPropertyLandingSound(
   state: GameState,
   spaceId: string,
-  ownerId: string,
 ): void {
   if (state.mortgaged[spaceId]) {
     playMortgagedSound();
@@ -103,10 +102,10 @@ export function useGameEvents(
   sessionUserId?: string,
   isAnimating = false,
 ) {
-  const seenEventSeqRef = useRef(0);
   const syncedRef = useRef(false);
-  const [activeEvent, setActiveEvent] = useState<GameEvent | null>(null);
+  const seenEventSeqRef = useRef<number | null>(null);
   const deferredEventRef = useRef<GameEvent | null>(null);
+  const [activeEvent, setActiveEvent] = useState<GameEvent | null>(null);
 
   const snapshotRef = useRef<{
     phase: GameState["phase"] | null;
@@ -153,6 +152,11 @@ export function useGameEvents(
   const reminderTimerRef = useRef<number | null>(null);
   const reminderEnabledRef = useRef(false);
   const reminderActivityRef = useRef(0);
+  const playedSoundSeqRef = useRef<number | null>(null);
+  const scheduleReminderTimerRef = useRef<() => void>(() => {});
+
+  const eventSeq = state?.eventSeq ?? 0;
+  const lastEvent = state?.lastEvent ?? null;
 
   const clearReminderTimer = () => {
     if (reminderTimerRef.current !== null) {
@@ -161,24 +165,22 @@ export function useGameEvents(
     }
   };
 
-  const scheduleReminderTimerRef = useRef<() => void>(() => {});
-  scheduleReminderTimerRef.current = () => {
-    if (!reminderEnabledRef.current) {
-      return;
-    }
-
-    clearReminderTimer();
-    reminderTimerRef.current = window.setTimeout(() => {
+  useEffect(() => {
+    scheduleReminderTimerRef.current = () => {
       if (!reminderEnabledRef.current) {
         return;
       }
-      playTurnReminderSound();
-      scheduleReminderTimerRef.current();
-    }, TURN_REMINDER_MS);
-  };
 
-  const eventSeq = state?.eventSeq ?? 0;
-  const lastEvent = state?.lastEvent ?? null;
+      clearReminderTimer();
+      reminderTimerRef.current = window.setTimeout(() => {
+        if (!reminderEnabledRef.current) {
+          return;
+        }
+        playTurnReminderSound();
+        scheduleReminderTimerRef.current();
+      }, TURN_REMINDER_MS);
+    };
+  });
 
   useEffect(() => {
     return () => {
@@ -236,7 +238,11 @@ export function useGameEvents(
   }, [state, sessionUserId]);
 
   useEffect(() => {
-    if (!lastEvent || eventSeq <= seenEventSeqRef.current) {
+    if (
+      !lastEvent ||
+      seenEventSeqRef.current === null ||
+      eventSeq <= seenEventSeqRef.current
+    ) {
       return;
     }
 
@@ -247,9 +253,12 @@ export function useGameEvents(
       return;
     }
 
-    setActiveEvent(lastEvent);
-    playGameEventSound(lastEvent, sessionUserId);
-  }, [eventSeq, lastEvent, sessionUserId, isAnimating]);
+    const event = lastEvent;
+    const timer = window.setTimeout(() => {
+      setActiveEvent(event);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [eventSeq, lastEvent, isAnimating]);
 
   // Flush landing events once the pawn has settled.
   useEffect(() => {
@@ -259,9 +268,22 @@ export function useGameEvents(
 
     const event = deferredEventRef.current;
     deferredEventRef.current = null;
-    setActiveEvent(event);
-    playGameEventSound(event, sessionUserId);
-  }, [isAnimating, sessionUserId]);
+    const timer = window.setTimeout(() => {
+      setActiveEvent(event);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [isAnimating]);
+
+  useEffect(() => {
+    if (!activeEvent) {
+      return;
+    }
+    if (playedSoundSeqRef.current === activeEvent.seq) {
+      return;
+    }
+    playedSoundSeqRef.current = activeEvent.seq;
+    playGameEventSound(activeEvent, sessionUserId);
+  }, [activeEvent, sessionUserId]);
 
   useEffect(() => {
     if (!state || !syncedRef.current) {
@@ -298,7 +320,6 @@ export function useGameEvents(
       playTradeOfferSound();
     }
 
-    // Property acquired by me
     const acquiredByMe =
       !!sessionUserId &&
       Object.entries(state.ownership).some(
@@ -310,7 +331,6 @@ export function useGameEvents(
       playSuccessSound();
     }
 
-    // Win / lose
     if (state.winnerId && state.winnerId !== prev.winnerId) {
       if (state.winnerId === sessionUserId) {
         playWinSound();
@@ -362,7 +382,11 @@ export function useGameEvents(
     const cardJustDrawn = cardId !== null && cardId !== prev.pendingCardId;
 
     // Gavel — jail decision
-    if (state.phase === "jail_decision" && prev.phase !== "jail_decision") {
+    if (
+      state.phase === "jail_decision" &&
+      prev.phase !== "jail_decision" &&
+      currentTurnPlayerId === sessionUserId
+    ) {
       playGavelSound();
     }
 
@@ -447,7 +471,7 @@ export function useGameEvents(
             schedule(() => playOwnedSound(), delay, timers);
           } else {
             schedule(
-              () => playOpponentPropertyLandingSound(state, space.id, ownerId),
+              () => playOpponentPropertyLandingSound(state, space.id),
               delay,
               timers,
             );
@@ -687,7 +711,7 @@ export function useGameEvents(
     }, ms);
 
     return () => window.clearTimeout(timer);
-  }, [activeEvent?.seq, activeEvent?.type]);
+  }, [activeEvent]);
 
   return {
     activeEvent,

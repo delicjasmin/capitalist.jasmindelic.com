@@ -1,6 +1,7 @@
 import { BAILOUT_FUND_CARDS, BOARD_SPACES, WILDCARD_CARDS } from "@repo/shared";
 import {
   AuditCardInventory,
+  COLOR_GROUP_ORDER,
   EMPTY_AUDIT_CARD_COUNTS,
   GameAction,
   GameState,
@@ -10,11 +11,10 @@ import { useEffect, useRef, useState } from "react";
 import { GROUP_COLORS } from "./game-board/board-layout";
 import {
   BoardActionButton,
-  BoardOverlayShell,
+  type OverlayEntry,
 } from "./game-board/board-overlay-shell";
-import { COLOR_GROUP_ORDER } from "./property-management";
 
-interface TradeOfferPanelProps {
+interface UseTradeOfferOverlayArgs {
   dispatchAction: (action: GameAction) => Promise<void>;
   isActionPending: boolean;
   isAnimating: boolean;
@@ -55,14 +55,14 @@ const DECK_DEFINITIONS: Record<
   bailout_fund: BAILOUT_FUND_CARDS,
 };
 
-export function TradeOfferPanel({
+export function useTradeOfferOverlay({
   dispatchAction,
   isActionPending,
   isAnimating,
   sessionUserId,
   state,
   playerNames,
-}: TradeOfferPanelProps) {
+}: UseTradeOfferOverlayArgs): OverlayEntry | null {
   const [offerCash, setOfferCash] = useState(0);
   const [requestCash, setRequestCash] = useState(0);
   const [offerProperties, setOfferProperties] = useState<string[]>([]);
@@ -89,17 +89,12 @@ export function TradeOfferPanel({
     setRequestJailCardKeys([]);
   }
 
-  useEffect(() => {
-    if (!targetPlayerId) {
-      return;
-    }
-    setOfferProperties((prev) =>
-      prev.filter((id) => state.ownership[id] === sessionUserId),
-    );
-    setRequestProperties((prev) =>
-      prev.filter((id) => state.ownership[id] === targetPlayerId),
-    );
-  }, [state.ownership, sessionUserId, targetPlayerId]);
+  const selectedOfferProperties = offerProperties.filter(
+    (id) => state.ownership[id] === sessionUserId,
+  );
+  const selectedRequestProperties = targetPlayerId
+    ? requestProperties.filter((id) => state.ownership[id] === targetPlayerId)
+    : [];
 
   useEffect(() => {
     if (prevPendingTrade.current && !state.pendingTrade) {
@@ -171,13 +166,12 @@ export function TradeOfferPanel({
 
   function toggleProperty(
     spaceId: string,
-    selected: string[],
-    setSelected: (value: string[]) => void,
+    setSelected: (value: string[] | ((prev: string[]) => string[])) => void,
   ) {
-    setSelected(
-      selected.includes(spaceId)
-        ? selected.filter((id) => id !== spaceId)
-        : [...selected, spaceId],
+    setSelected((prev) =>
+      prev.includes(spaceId)
+        ? prev.filter((id) => id !== spaceId)
+        : [...prev, spaceId],
     );
   }
 
@@ -194,6 +188,9 @@ export function TradeOfferPanel({
     : [];
 
   if (pendingTrade) {
+    if (!open) {
+      return null;
+    }
     const isRecipient = pendingTrade.toPlayerId === sessionUserId;
     const isProposer = pendingTrade.fromPlayerId === sessionUserId;
     const fromName = playerNames.get(pendingTrade.fromPlayerId) ?? "Player";
@@ -230,210 +227,215 @@ export function TradeOfferPanel({
         ? mortgageAssumeCost(pendingTrade.toProperties)
         : 0;
 
-    return (
-      <BoardOverlayShell
-        open={open}
-        title="Trade offer"
-        subtitle={
-          isRecipient
-            ? `${fromName} sent you a trade offer.`
-            : isProposer
-              ? `Waiting for ${toName} to respond.`
-              : `${fromName} proposed a trade with ${toName}.`
-        }
-        tone="paper"
-        className="sm:max-w-88"
-        footer={
-          <>
-            {isRecipient ? (
-              <>
-                <BoardActionButton
-                  label="Accept"
-                  disabled={isActionPending}
-                  onClick={() => void dispatchAction({ type: "accept_trade" })}
-                />
-                <BoardActionButton
-                  label="Reject"
-                  variant="secondary"
-                  disabled={isActionPending}
-                  onClick={() => void dispatchAction({ type: "reject_trade" })}
-                />
-              </>
-            ) : null}
-            {isProposer ? (
+    return {
+      key: "trade-pending",
+      title: "Trade offer",
+      subtitle: isRecipient
+        ? `${fromName} sent you a trade offer.`
+        : isProposer
+          ? `Waiting for ${toName} to respond.`
+          : `${fromName} proposed a trade with ${toName}.`,
+      tone: "paper",
+      interaction: "passThrough",
+      footer: (
+        <>
+          {isRecipient ? (
+            <>
               <BoardActionButton
-                label="Cancel offer"
+                label="Accept"
+                disabled={isActionPending}
+                onClick={() => void dispatchAction({ type: "accept_trade" })}
+              />
+              <BoardActionButton
+                label="Reject"
                 variant="secondary"
                 disabled={isActionPending}
-                onClick={() => void dispatchAction({ type: "cancel_trade" })}
+                onClick={() => void dispatchAction({ type: "reject_trade" })}
               />
-            ) : null}
-          </>
-        }
-      >
-        <div className="space-y-2.5">
-          <TradePanel
-            title={isRecipient || isProposer ? "You give" : `${fromName} gives`}
-            cash={myGive.cash}
-            properties={myGive.properties}
-            cards={myGive.cards}
-            mortgaged={state.mortgaged}
-            variant="give"
-          />
-          <TradePanel
-            title={
-              isRecipient || isProposer ? "You receive" : `${fromName} receives`
-            }
-            cash={myReceive.cash}
-            properties={myReceive.properties}
-            cards={myReceive.cards}
-            mortgaged={state.mortgaged}
-            variant="receive"
-          />
-        </div>
+            </>
+          ) : null}
+          {isProposer ? (
+            <BoardActionButton
+              label="Cancel offer"
+              variant="secondary"
+              disabled={isActionPending}
+              onClick={() => void dispatchAction({ type: "cancel_trade" })}
+            />
+          ) : null}
+        </>
+      ),
+      body: (
+        <>
+          <div className="space-y-2.5">
+            <TradePanel
+              title={
+                isRecipient || isProposer ? "You give" : `${fromName} gives`
+              }
+              cash={myGive.cash}
+              properties={myGive.properties}
+              cards={myGive.cards}
+              mortgaged={state.mortgaged}
+              variant="give"
+            />
+            <TradePanel
+              title={
+                isRecipient || isProposer
+                  ? "You receive"
+                  : `${fromName} receives`
+              }
+              cash={myReceive.cash}
+              properties={myReceive.properties}
+              cards={myReceive.cards}
+              mortgaged={state.mortgaged}
+              variant="receive"
+            />
+          </div>
 
-        {mortgageCost > 0 && (isRecipient || isProposer) ? (
-          <p className="text-ink/70 mt-2 text-xs">
-            You pay ${mortgageCost} to assume mortgaged properties you receive.
-          </p>
-        ) : null}
+          {mortgageCost > 0 && (isRecipient || isProposer) ? (
+            <p className="text-ink/70 mt-2 text-xs">
+              You pay ${mortgageCost} to assume mortgaged properties you
+              receive.
+            </p>
+          ) : null}
 
-        {isRecipient && partnerName ? (
-          <p className="text-ink/50 mt-2 text-xs">
-            Properties and cards listed under &ldquo;You give&rdquo; come from
-            your holdings; &ldquo;You receive&rdquo; is what {partnerName} puts
-            in.
-          </p>
-        ) : null}
-      </BoardOverlayShell>
-    );
+          {isRecipient && partnerName ? (
+            <p className="text-ink/50 mt-2 text-xs">
+              Properties and cards listed under &ldquo;You give&rdquo; come from
+              your holdings; &ldquo;You receive&rdquo; is what {partnerName}{" "}
+              puts in.
+            </p>
+          ) : null}
+        </>
+      ),
+    };
+  }
+
+  if (!open) {
+    return null;
   }
 
   const partnerName = targetPlayerId
     ? (playerNames.get(targetPlayerId) ?? "Player")
     : "Player";
 
-  return (
-    <BoardOverlayShell
-      open={open}
-      title="Compose trade"
-      subtitle={`Offer a trade to ${partnerName}.`}
-      tone="paper"
-      className="sm:max-w-88"
-      footer={
-        <>
-          <BoardActionButton
-            label="Send offer"
-            disabled={isActionPending || !targetPlayerId}
-            onClick={() => {
-              if (!targetPlayerId) {
-                return;
-              }
-              void dispatchAction({
-                type: "propose_trade",
-                toPlayerId: targetPlayerId,
-                offerCash,
-                requestCash,
-                offerProperties: offerProperties.filter(
-                  (id) => state.ownership[id] === sessionUserId,
-                ),
-                requestProperties: requestProperties.filter(
-                  (id) => state.ownership[id] === targetPlayerId,
-                ),
-                offerAuditCards: jailCardsToCountsFromInventory(
-                  offerJailCardKeys,
-                  myTradableInventory,
-                  "offer",
-                ),
-                requestAuditCards: jailCardsToCountsFromInventory(
-                  requestJailCardKeys,
-                  targetTradableInventory,
-                  "request",
-                ),
-              }).then(() => resetTradeForm());
-            }}
-          />
-          <BoardActionButton
-            label="Cancel"
-            variant="secondary"
-            disabled={isActionPending}
-            onClick={() =>
-              void dispatchAction({ type: "cancel_trade" }).then(() =>
-                resetTradeForm(),
-              )
+  return {
+    key: "trade-compose",
+    title: "Compose trade",
+    subtitle: `Offer a trade to ${partnerName}.`,
+    tone: "paper",
+    interaction: "passThrough",
+    footer: (
+      <>
+        <BoardActionButton
+          label="Send offer"
+          disabled={isActionPending || !targetPlayerId}
+          onClick={() => {
+            if (!targetPlayerId) {
+              return;
             }
-          />
-        </>
-      }
-    >
-      <div className="space-y-3">
-        <TradeComposeSection
-          title="You give"
-          variant="give"
-          cash={offerCash}
-          onCashChange={setOfferCash}
-          properties={myProperties}
-          selectedProperties={offerProperties}
-          onToggleProperty={(spaceId) =>
-            toggleProperty(spaceId, offerProperties, setOfferProperties)
-          }
-          mortgaged={state.mortgaged}
-          showJailCards={myHasJailCards}
-          jailInventory={myTradableInventory}
-          jailPrefix="offer"
-          selectedJailKeys={validOfferJailCardKeys}
-          onToggleJail={(key) => {
-            setOfferJailCardKeys((prev) => {
-              const valid = sanitizeJailCardKeys(
-                prev,
+            void dispatchAction({
+              type: "propose_trade",
+              toPlayerId: targetPlayerId,
+              offerCash,
+              requestCash,
+              offerProperties: selectedOfferProperties,
+              requestProperties: selectedRequestProperties,
+              offerAuditCards: jailCardsToCountsFromInventory(
+                offerJailCardKeys,
                 myTradableInventory,
                 "offer",
-              );
-              return valid.includes(key)
-                ? valid.filter((entry) => entry !== key)
-                : [...valid, key];
-            });
-          }}
-        />
-
-        <TradeComposeSection
-          title={`You receive from ${partnerName}`}
-          variant="receive"
-          cash={requestCash}
-          onCashChange={setRequestCash}
-          properties={targetProperties}
-          selectedProperties={requestProperties}
-          onToggleProperty={(spaceId) =>
-            toggleProperty(spaceId, requestProperties, setRequestProperties)
-          }
-          mortgaged={state.mortgaged}
-          cashDisabled={!targetPlayerId}
-          showJailCards={!!targetPlayerId && targetHasJailCards}
-          jailInventory={targetTradableInventory}
-          jailPrefix="request"
-          selectedJailKeys={validRequestJailCardKeys}
-          onToggleJail={(key) => {
-            setRequestJailCardKeys((prev) => {
-              const valid = sanitizeJailCardKeys(
-                prev,
+              ),
+              requestAuditCards: jailCardsToCountsFromInventory(
+                requestJailCardKeys,
                 targetTradableInventory,
                 "request",
-              );
-              return valid.includes(key)
-                ? valid.filter((entry) => entry !== key)
-                : [...valid, key];
-            });
+              ),
+            }).then(() => resetTradeForm());
           }}
         />
-      </div>
-      {targetPlayerId && mortgageAssumeCost(requestProperties) > 0 ? (
-        <p className="text-ink/70 mt-2 text-xs">
-          You would pay ${mortgageAssumeCost(requestProperties)} to assume
-          mortgaged properties you receive.
-        </p>
-      ) : null}
-    </BoardOverlayShell>
-  );
+        <BoardActionButton
+          label="Cancel"
+          variant="secondary"
+          disabled={isActionPending}
+          onClick={() =>
+            void dispatchAction({ type: "cancel_trade" }).then(() =>
+              resetTradeForm(),
+            )
+          }
+        />
+      </>
+    ),
+    body: (
+      <>
+        <div className="space-y-3">
+          <TradeComposeSection
+            title="You give"
+            variant="give"
+            cash={offerCash}
+            onCashChange={setOfferCash}
+            properties={myProperties}
+            selectedProperties={selectedOfferProperties}
+            onToggleProperty={(spaceId) =>
+              toggleProperty(spaceId, setOfferProperties)
+            }
+            mortgaged={state.mortgaged}
+            showJailCards={myHasJailCards}
+            jailInventory={myTradableInventory}
+            jailPrefix="offer"
+            selectedJailKeys={validOfferJailCardKeys}
+            onToggleJail={(key) => {
+              setOfferJailCardKeys((prev) => {
+                const valid = sanitizeJailCardKeys(
+                  prev,
+                  myTradableInventory,
+                  "offer",
+                );
+                return valid.includes(key)
+                  ? valid.filter((entry) => entry !== key)
+                  : [...valid, key];
+              });
+            }}
+          />
+
+          <TradeComposeSection
+            title={`You receive from ${partnerName}`}
+            variant="receive"
+            cash={requestCash}
+            onCashChange={setRequestCash}
+            properties={targetProperties}
+            selectedProperties={selectedRequestProperties}
+            onToggleProperty={(spaceId) =>
+              toggleProperty(spaceId, setRequestProperties)
+            }
+            mortgaged={state.mortgaged}
+            cashDisabled={!targetPlayerId}
+            showJailCards={!!targetPlayerId && targetHasJailCards}
+            jailInventory={targetTradableInventory}
+            jailPrefix="request"
+            selectedJailKeys={validRequestJailCardKeys}
+            onToggleJail={(key) => {
+              setRequestJailCardKeys((prev) => {
+                const valid = sanitizeJailCardKeys(
+                  prev,
+                  targetTradableInventory,
+                  "request",
+                );
+                return valid.includes(key)
+                  ? valid.filter((entry) => entry !== key)
+                  : [...valid, key];
+              });
+            }}
+          />
+        </div>
+        {targetPlayerId && mortgageAssumeCost(selectedRequestProperties) > 0 ? (
+          <p className="text-ink/70 mt-2 text-xs">
+            You would pay ${mortgageAssumeCost(selectedRequestProperties)} to
+            assume mortgaged properties you receive.
+          </p>
+        ) : null}
+      </>
+    ),
+  };
 }
 
 function TradeComposeSection({
@@ -615,11 +617,11 @@ function TradePanel({
             return (
               <li key={id} className="flex w-1/2 gap-2 whitespace-nowrap">
                 <span
-                  className="border-ink/20 size-4 rounded-sm border font-medium"
+                  className="border-ink/20 size-4 shrink-0 rounded-sm border font-medium"
                   style={{ backgroundColor: groupColor }}
                 />
                 {space?.name ?? id}
-                {mortgaged[id] ? " (mortgaged)" : ""}
+                {mortgaged[id] ? " (M)" : ""}
               </li>
             );
           })}

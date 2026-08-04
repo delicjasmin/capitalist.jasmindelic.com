@@ -1,11 +1,16 @@
 "use client";
 
 import { CoinStack } from "@/components/coin-flight-overlay";
+import { canManageAssets } from "@repo/engine";
 import { moneyAnchorId, moneyNameAnchorId } from "@repo/engine/coin-flights";
 import type { HistoryEntry } from "@repo/engine/game-history";
 import { getLoanBalance } from "@repo/engine/loan";
 import { BOARD_SPACES, paydaySalary } from "@repo/shared";
-import type { GameAction, GameState } from "@repo/types";
+import {
+  COLOR_GROUP_ORDER,
+  type GameAction,
+  type GameState,
+} from "@repo/types";
 import {
   ArrowRightLeft,
   Banknote,
@@ -17,12 +22,9 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import { getPlayerColor, GROUP_COLORS } from "./game-board/board-layout";
 import { PlayerPawn } from "./game-board/player-pawn";
-import {
-  COLOR_GROUP_ORDER,
-  PropertyManagementPanel,
-} from "./property-management";
+import { PropertyManagementPanel } from "./property-management";
 
-interface GameFundsSidebarProps {
+interface GameSidebarProps {
   state: GameState;
   sessionUserId: string;
   playerNames: Map<string, string>;
@@ -30,13 +32,12 @@ interface GameFundsSidebarProps {
   currentTurnPlayerId: string | null;
   history: HistoryEntry[];
   isActionPending: boolean;
-  canManageOwnProperties: boolean;
-  allowBuilding: boolean;
+  canUseLoan: boolean;
   onOpenLoan: () => void;
   dispatchAction: (action: GameAction) => Promise<void>;
 }
 
-export function GameFundsSidebar({
+export function GameSidebar({
   state,
   sessionUserId,
   playerNames,
@@ -44,11 +45,10 @@ export function GameFundsSidebar({
   currentTurnPlayerId,
   history,
   isActionPending,
-  canManageOwnProperties,
-  allowBuilding,
+  canUseLoan,
   onOpenLoan,
   dispatchAction,
-}: GameFundsSidebarProps) {
+}: GameSidebarProps) {
   const [historyOpen, setHistoryOpen] = useState(true);
   const historyListRef = useRef<HTMLUListElement>(null);
   const canDraftTrade =
@@ -145,25 +145,25 @@ export function GameFundsSidebar({
             const name = playerNames.get(player.playerId) ?? "Unknown";
             const seat = playerSeats.get(player.playerId) ?? player.seat;
             const color = getPlayerColor(seat);
-            const isCurrent = player.playerId === currentTurnPlayerId;
-            const isSelf = player.playerId === sessionUserId;
 
             return (
               <PlayerCollapsible
                 key={player.playerId}
                 playerId={player.playerId}
+                sessionUserId={sessionUserId}
                 name={name}
                 color={color}
                 cash={player.cash}
                 bankrupt={player.bankrupt}
-                isCurrent={isCurrent}
-                isSelf={isSelf}
-                defaultExpanded={isSelf}
+                isCurrent={player.playerId === currentTurnPlayerId}
                 state={state}
                 inJail={player.playerId in state.jail}
-                canManage={isSelf && canManageOwnProperties}
-                canOfferTrade={canDraftTrade && !isSelf && !player.bankrupt}
-                allowBuilding={allowBuilding}
+                canOfferTrade={
+                  canDraftTrade &&
+                  player.playerId !== sessionUserId &&
+                  !player.bankrupt
+                }
+                canUseLoan={canUseLoan}
                 onOpenLoan={onOpenLoan}
                 isActionPending={isActionPending}
                 dispatchAction={dispatchAction}
@@ -178,41 +178,39 @@ export function GameFundsSidebar({
 
 function PlayerCollapsible({
   playerId,
+  sessionUserId,
   name,
   color,
   cash,
   bankrupt,
   isCurrent,
-  isSelf,
-  defaultExpanded,
   state,
   inJail,
-  canManage,
   canOfferTrade,
-  allowBuilding,
+  canUseLoan,
   onOpenLoan,
   isActionPending,
   dispatchAction,
 }: {
   playerId: string;
+  sessionUserId: string;
   name: string;
   color: string;
   cash: number;
   bankrupt: boolean;
   isCurrent: boolean;
-  isSelf: boolean;
-  defaultExpanded: boolean;
   state: GameState;
   inJail: boolean;
-  canManage: boolean;
   canOfferTrade: boolean;
-  allowBuilding: boolean;
+  canUseLoan: boolean;
   onOpenLoan: () => void;
   isActionPending: boolean;
   dispatchAction: (action: GameAction) => Promise<void>;
 }) {
-  const [expanded, setExpanded] = useState(defaultExpanded);
+  const isSelf = playerId === sessionUserId;
+  const [expanded, setExpanded] = useState(isSelf);
   const loanBalance = getLoanBalance(state, playerId);
+  const canManage = isSelf && canManageAssets(state, playerId);
 
   const properties = useMemo(() => {
     return Object.entries(state.ownership)
@@ -228,6 +226,8 @@ function PlayerCollapsible({
   }, [state.ownership, playerId]);
 
   const jailCards = state.auditCards[playerId];
+  const salaryRaise =
+    state.players.find((p) => p.playerId === playerId)?.salaryRaisePercent ?? 0;
 
   return (
     <li
@@ -259,22 +259,14 @@ function PlayerCollapsible({
             {name}
             {isCurrent ? " · turn" : ""}
           </span>
-          {(() => {
-            const raise =
-              state.players.find((p) => p.playerId === playerId)
-                ?.salaryRaisePercent ?? 0;
-            if (raise <= 0) {
-              return null;
-            }
-            return (
-              <span
-                className="shrink-0 rounded bg-amber-500/20 px-1.5 py-0.5 text-[0.6rem] font-semibold text-amber-200"
-                title="PAYDAY salary"
-              >
-                ${paydaySalary(raise)}
-              </span>
-            );
-          })()}
+          {salaryRaise > 0 ? (
+            <span
+              className="shrink-0 rounded bg-amber-500/20 px-1.5 py-0.5 text-[0.6rem] font-semibold text-amber-200"
+              title="PAYDAY salary"
+            >
+              ${paydaySalary(salaryRaise)}
+            </span>
+          ) : null}
         </div>
         <CoinStack
           id={moneyAnchorId({ kind: "player", playerId })}
@@ -315,7 +307,8 @@ function PlayerCollapsible({
                 <button
                   type="button"
                   onClick={onOpenLoan}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-amber-300/35 bg-amber-400/15 px-2.5 py-1.5 text-[0.7rem] font-semibold text-amber-50 transition hover:border-amber-200/50 hover:bg-amber-400/25"
+                  disabled={!canUseLoan}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-amber-300/35 bg-amber-400/15 px-2.5 py-1.5 text-[0.7rem] font-semibold text-amber-50 transition hover:border-amber-200/50 hover:bg-amber-400/25 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-amber-300/35 disabled:hover:bg-amber-400/15"
                 >
                   <Banknote className="h-3 w-3 shrink-0 text-amber-200" />
                   {loanBalance > 0 ? `Loan · $${loanBalance}` : "Bank loan"}
@@ -330,7 +323,6 @@ function PlayerCollapsible({
                 state={state}
                 sessionUserId={playerId}
                 isActionPending={isActionPending || !canManage}
-                allowBuilding={allowBuilding && canManage}
                 dispatchAction={dispatchAction}
               />
             </div>

@@ -22,7 +22,7 @@
   "license": "ISC",
   "type": "module",
   "devDependencies": {
-    "eslint": "^10.6.0",
+    "eslint": "^9.39.5",
     "prettier": "^3.9.4",
     "prettier-plugin-tailwindcss": "^0.8.0",
     "turbo": "^2.10.8",

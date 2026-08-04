@@ -71,6 +71,99 @@ export default function AttributionsPage() {
           </ul>
         </section>
 
+        <section className="mt-10 space-y-4 text-sm leading-relaxed text-emerald-100/90">
+          <h2 className="text-lg font-semibold text-white">Icons</h2>
+          <p>
+            Overlay accent icons are from{" "}
+            <a
+              href="https://game-icons.net/"
+              className="text-emerald-200 underline-offset-2 hover:underline"
+              rel="noopener noreferrer"
+              target="_blank"
+            >
+              Game-icons.net
+            </a>
+            , licensed under{" "}
+            <a
+              href="https://creativecommons.org/licenses/by/3.0/"
+              className="text-emerald-200 underline-offset-2 hover:underline"
+              rel="noopener noreferrer"
+              target="_blank"
+            >
+              CC BY 3.0
+            </a>
+            :
+          </p>
+          <ul className="list-disc space-y-2 pl-5">
+            <li>
+              <a
+                href="https://game-icons.net/1x1/quoting/card-pickup.html"
+                className="text-emerald-200 underline-offset-2 hover:underline"
+                rel="noopener noreferrer"
+                target="_blank"
+              >
+                Card pickup
+              </a>{" "}
+              by Quoting (Wildcard)
+            </li>
+            <li>
+              <a
+                href="https://game-icons.net/1x1/delapouite/robber.html"
+                className="text-emerald-200 underline-offset-2 hover:underline"
+                rel="noopener noreferrer"
+                target="_blank"
+              >
+                Robber
+              </a>{" "}
+              by Delapouite (vault robbery)
+            </li>
+            <li>
+              <a
+                href="https://game-icons.net/1x1/delapouite/piggy-bank.html"
+                className="text-emerald-200 underline-offset-2 hover:underline"
+                rel="noopener noreferrer"
+                target="_blank"
+              >
+                Piggy bank
+              </a>{" "}
+              by Delapouite (Bailout Fund)
+            </li>
+            <li>
+              <a
+                href="https://game-icons.net/1x1/delapouite/banging-gavel.html"
+                className="text-emerald-200 underline-offset-2 hover:underline"
+                rel="noopener noreferrer"
+                target="_blank"
+              >
+                Banging gavel
+              </a>{" "}
+              by Delapouite (audit decision)
+            </li>
+            <li>
+              <a
+                href="https://game-icons.net/1x1/delapouite/shaking-hands.html"
+                className="text-emerald-200 underline-offset-2 hover:underline"
+                rel="noopener noreferrer"
+                target="_blank"
+              >
+                Shaking hands
+              </a>{" "}
+              by Delapouite (successful bribe)
+            </li>
+            <li>
+              <a
+                href="https://game-icons.net/1x1/delapouite/receive-money.html"
+                className="text-emerald-200 underline-offset-2 hover:underline"
+                rel="noopener noreferrer"
+                target="_blank"
+              >
+                Receive money
+              </a>{" "}
+              by Delapouite (tax decision)
+            </li>
+          </ul>
+        </section>
+
         <footer className="mt-12 border-t border-emerald-400/20 pt-6 text-xs text-emerald-300/50">
           <Link href="/rules" className="hover:text-emerald-200">
             Game rules

@@ -81,16 +81,18 @@ export function planPlayerMove(
     };
   }
 
-  const diceLanding = diceSum !== null ? (from + diceSum) % BOARD_SIZE : null;
+  // Leaving a card space is always a card effect; lastDiceRoll is stale.
+  const rollSum = isCardSpace(from) ? null : diceSum;
+  const diceLanding = rollSum !== null ? (from + rollSum) % BOARD_SIZE : null;
 
   // Dice → card space → card moves you elsewhere.
   if (
     diceLanding !== null &&
-    diceSum !== null &&
+    rollSum !== null &&
     isCardSpace(diceLanding) &&
     to !== diceLanding
   ) {
-    const walkPath = buildForwardPath(from, diceSum);
+    const walkPath = buildForwardPath(from, rollSum);
     const bwd = backwardDistance(diceLanding, to);
 
     const afterHold: AfterHold =
@@ -112,10 +114,10 @@ export function planPlayerMove(
   if (
     newlyJailed &&
     to === AUDIT_OFFICE_INDEX &&
-    diceSum !== null &&
-    (from + diceSum) % BOARD_SIZE === GO_TO_AUDIT_INDEX
+    rollSum !== null &&
+    (from + rollSum) % BOARD_SIZE === GO_TO_AUDIT_INDEX
   ) {
-    const walkPath = buildForwardPath(from, diceSum);
+    const walkPath = buildForwardPath(from, rollSum);
     return {
       walkPath,
       startDelay: DICE_REVEAL_MS,
@@ -142,8 +144,8 @@ export function planPlayerMove(
   const bwd = backwardDistance(from, to);
 
   // Normal dice roll (including landing on a card that does not move you).
-  if (diceSum !== null && fwd === diceSum) {
-    const walkPath = buildForwardPath(from, diceSum);
+  if (rollSum !== null && fwd === rollSum) {
+    const walkPath = buildForwardPath(from, rollSum);
     return {
       walkPath,
       startDelay: DICE_REVEAL_MS,
@@ -167,7 +169,7 @@ export function planPlayerMove(
     };
   }
 
-  // Card advance / debug without a dice-to-card leg — jump, don't rush-walk.
+  // Card advance / teleport without a dice-to-card leg — jump, don't rush-walk.
   return {
     walkPath: [],
     startDelay: 0,
@@ -201,136 +203,213 @@ export function estimateMoveAnimationMs(
 
 export interface AnimatedPlayerPositionsResult {
   positions: Map<string, number>;
-  /** True while any pawn is mid-walk / card-hold (including the render before timers start). */
+  /** True while any pawn is mid-walk / card-hold. */
   isAnimating: boolean;
 }
 
+interface ActiveWalk {
+  plan: MovePlan;
+  generation: number;
+}
+
+/**
+ * Pawn display model:
+ * - Snaps/teleports derive directly from server position (no mirrored visual state).
+ * - Walks overlay a temporary step position until the timed path finishes.
+ *
+ * Position changes are reconciled during render (React's "adjust state when props
+ * change" pattern). The effect only runs timer-driven walk steps — never owns
+ * snap/teleport display state — so rapid teleports cannot wedge `isAnimating`.
+ */
 export function useAnimatedPlayerPositions(
   state: GameState | null | undefined,
 ): AnimatedPlayerPositionsResult {
-  const [visualById, setVisualById] = useState<Record<string, number>>({});
-  const [animatingCount, setAnimatingCount] = useState(0);
-  const syncedRef = useRef(false);
-  const serverPosRef = useRef<Record<string, number>>({});
-  const wasJailedRef = useRef<Record<string, boolean>>({});
-  const timersByPlayerRef = useRef<Map<string, number[]>>(new Map());
-  const generationByPlayerRef = useRef<Map<string, number>>(new Map());
-  /** Players currently counted in `animatingCount` (walk in progress). */
-  const animatingPlayersRef = useRef<Set<string>>(new Set());
+  const [anchorPosById, setAnchorPosById] = useState<Record<string, number>>(
+    {},
+  );
+  const [anchorJailById, setAnchorJailById] = useState<Record<string, boolean>>(
+    {},
+  );
+  const [activeWalks, setActiveWalks] = useState<Record<string, ActiveWalk>>(
+    {},
+  );
+  const [walkPosById, setWalkPosById] = useState<Record<string, number>>({});
 
-  useEffect(() => {
-    return () => {
-      for (const timers of timersByPlayerRef.current.values()) {
-        for (const id of timers) {
-          window.clearTimeout(id);
-        }
-      }
-      timersByPlayerRef.current.clear();
-      animatingPlayersRef.current.clear();
-    };
-  }, []);
-
-  // Read refs each render (do not memoize): the move effect updates
-  // serverPosRef before animatingCount changes, and a memo on `state`
-  // would stick at `true` forever after the walk finishes.
-  const hasPendingDelta =
-    !!state &&
-    syncedRef.current &&
-    state.players.some((player) => {
-      const tracked = serverPosRef.current[player.playerId];
-      return tracked !== undefined && tracked !== player.position;
-    });
-
-  useEffect(() => {
-    if (!state) {
-      return;
-    }
-
-    if (!syncedRef.current) {
-      const initial: Record<string, number> = {};
-      const jailed: Record<string, boolean> = {};
-      for (const player of state.players) {
-        initial[player.playerId] = player.position;
-        jailed[player.playerId] = player.playerId in state.jail;
-      }
-      serverPosRef.current = { ...initial };
-      wasJailedRef.current = jailed;
-      setVisualById(initial);
-      syncedRef.current = true;
-      return;
-    }
-
+  // Reconcile server positions → snap (derived) or start/cancel walks.
+  if (state) {
     const dice = state.lastDiceRoll;
     const diceSum = dice ? dice[0] + dice[1] : null;
-    const nextVisualPatches: Record<string, number> = {};
+
+    let nextAnchor: Record<string, number> | null = null;
+    let nextJail: Record<string, boolean> | null = null;
+    let nextWalks: Record<string, ActiveWalk> | null = null;
+    let nextWalkPos: Record<string, number> | null = null;
+    let walksDirty = false;
 
     for (const player of state.players) {
       const playerId = player.playerId;
       const to = player.position;
-      const from = serverPosRef.current[playerId];
-      const wasJailed = wasJailedRef.current[playerId] ?? false;
+      const from: number | undefined = (nextAnchor ?? anchorPosById)[playerId];
       const isJailed = playerId in state.jail;
+      const wasJailed: boolean =
+        (nextJail !== null ? nextJail : anchorJailById)[playerId] ?? false;
       const newlyJailed = isJailed && !wasJailed;
 
-      wasJailedRef.current[playerId] = isJailed;
-
       if (from === undefined) {
-        serverPosRef.current[playerId] = to;
-        nextVisualPatches[playerId] = to;
+        nextAnchor = { ...(nextAnchor ?? anchorPosById), [playerId]: to };
+        nextJail = {
+          ...(nextJail ?? anchorJailById),
+          [playerId]: isJailed,
+        };
         continue;
+      }
+
+      if (wasJailed !== isJailed) {
+        nextJail = {
+          ...(nextJail ?? anchorJailById),
+          [playerId]: isJailed,
+        };
       }
 
       if (from === to) {
         continue;
       }
 
-      serverPosRef.current[playerId] = to;
-
-      const plan = planPlayerMove(from, to, newlyJailed, diceSum);
-
-      // Cancel any in-flight walk for this player. Clearing timers alone used to
-      // leak animatingCount (finish never ran), which blocked end-turn / debt UI.
-      const existing = timersByPlayerRef.current.get(playerId) ?? [];
-      for (const id of existing) {
-        window.clearTimeout(id);
-      }
-      timersByPlayerRef.current.set(playerId, []);
-
-      const generation = (generationByPlayerRef.current.get(playerId) ?? 0) + 1;
-      generationByPlayerRef.current.set(playerId, generation);
-
-      const isAlive = () =>
-        generationByPlayerRef.current.get(playerId) === generation;
-
-      const releaseAnimating = () => {
-        if (!animatingPlayersRef.current.has(playerId)) {
-          return;
-        }
-        animatingPlayersRef.current.delete(playerId);
-        setAnimatingCount((count) => Math.max(0, count - 1));
+      nextAnchor = { ...(nextAnchor ?? anchorPosById), [playerId]: to };
+      nextJail = {
+        ...(nextJail ?? anchorJailById),
+        [playerId]: isJailed,
       };
 
+      const plan = planPlayerMove(from, to, newlyJailed, diceSum);
+      const currentWalk = (nextWalks ?? activeWalks)[playerId];
+      const generation = (currentWalk?.generation ?? 0) + 1;
+
       if (plan.walkPath.length === 0) {
-        releaseAnimating();
-        nextVisualPatches[playerId] =
-          plan.afterHold?.type === "snap" ? plan.afterHold.to : to;
+        // Snap/teleport: drop any in-flight walk. Display derives from `to`.
+        if (
+          currentWalk ||
+          (nextWalkPos ?? walkPosById)[playerId] !== undefined
+        ) {
+          walksDirty = true;
+          nextWalks = { ...(nextWalks ?? activeWalks) };
+          delete nextWalks[playerId];
+          nextWalkPos = { ...(nextWalkPos ?? walkPosById) };
+          delete nextWalkPos[playerId];
+        }
         continue;
       }
 
-      nextVisualPatches[playerId] = from;
-      if (!animatingPlayersRef.current.has(playerId)) {
-        animatingPlayersRef.current.add(playerId);
-        setAnimatingCount((count) => count + 1);
+      walksDirty = true;
+      nextWalks = {
+        ...(nextWalks ?? activeWalks),
+        [playerId]: { plan, generation },
+      };
+      nextWalkPos = {
+        ...(nextWalkPos ?? walkPosById),
+        [playerId]: from,
+      };
+    }
+
+    if (nextAnchor) {
+      setAnchorPosById(nextAnchor);
+    }
+    if (nextJail) {
+      setAnchorJailById(nextJail);
+    }
+    if (walksDirty) {
+      setActiveWalks(nextWalks ?? {});
+      setWalkPosById(nextWalkPos ?? {});
+    }
+  }
+
+  const positions = new Map<string, number>();
+  if (state) {
+    for (const player of state.players) {
+      const walkPos = walkPosById[player.playerId];
+      positions.set(
+        player.playerId,
+        walkPos !== undefined ? walkPos : player.position,
+      );
+    }
+  }
+
+  const isAnimating = Object.keys(walkPosById).length > 0;
+
+  // Per-player timer driver. Only (re)starts a walk when its generation changes,
+  // so one pawn starting/finishing does not reset another mid-path.
+  const runningGenerationsRef = useRef<Map<string, number>>(new Map());
+  const timersByPlayerRef = useRef<Map<string, number[]>>(new Map());
+
+  useEffect(() => {
+    const runningGenerations = runningGenerationsRef.current;
+    const timersByPlayer = timersByPlayerRef.current;
+    const activeIds = new Set(Object.keys(activeWalks));
+
+    const stopPlayer = (playerId: string) => {
+      const timers = timersByPlayer.get(playerId);
+      if (timers) {
+        for (const id of timers) {
+          window.clearTimeout(id);
+        }
+        timersByPlayer.delete(playerId);
+      }
+      runningGenerations.delete(playerId);
+    };
+
+    for (const playerId of [...runningGenerations.keys()]) {
+      if (!activeIds.has(playerId)) {
+        stopPlayer(playerId);
+      }
+    }
+
+    for (const [playerId, walk] of Object.entries(activeWalks)) {
+      if (runningGenerations.get(playerId) === walk.generation) {
+        continue;
       }
 
+      stopPlayer(playerId);
+      runningGenerations.set(playerId, walk.generation);
+
+      const { plan, generation } = walk;
       const timers: number[] = [];
-      let finished = false;
-      const finish = () => {
-        if (finished || !isAlive()) {
+      timersByPlayer.set(playerId, timers);
+
+      const isAlive = () => runningGenerations.get(playerId) === generation;
+
+      const clearWalk = () => {
+        if (!isAlive()) {
           return;
         }
-        finished = true;
-        releaseAnimating();
+        stopPlayer(playerId);
+        setActiveWalks((current) => {
+          const currentWalk = current[playerId];
+          if (!currentWalk || currentWalk.generation !== generation) {
+            return current;
+          }
+          const next = { ...current };
+          delete next[playerId];
+          return next;
+        });
+        setWalkPosById((current) => {
+          if (current[playerId] === undefined) {
+            return current;
+          }
+          const next = { ...current };
+          delete next[playerId];
+          return next;
+        });
+      };
+
+      const setStep = (stepPos: number) => {
+        if (!isAlive()) {
+          return;
+        }
+        setWalkPosById((current) =>
+          current[playerId] === stepPos
+            ? current
+            : { ...current, [playerId]: stepPos },
+        );
       };
 
       const runWalk = (
@@ -346,32 +425,29 @@ export function useAnimatedPlayerPositions(
         path.forEach((stepPos, index) => {
           const isLast = index === path.length - 1;
           const delay = baseDelay + index * plan.stepMs;
-          const timerId = window.setTimeout(() => {
-            if (!isAlive()) {
-              return;
-            }
-
-            setVisualById((current) => ({
-              ...current,
-              [playerId]: stepPos,
-            }));
-
-            if (isLast) {
-              playMoveEndSound();
-              // Card draw on arriving at the card space (first leg complete).
-              if (
-                plan.playCardDraw &&
-                path === plan.walkPath &&
-                isCardSpace(stepPos)
-              ) {
-                playCardDrawSound();
+          timers.push(
+            window.setTimeout(() => {
+              if (!isAlive()) {
+                return;
               }
-              onComplete();
-            } else {
-              playMoveSound();
-            }
-          }, delay);
-          timers.push(timerId);
+
+              setStep(stepPos);
+
+              if (isLast) {
+                playMoveEndSound();
+                if (
+                  plan.playCardDraw &&
+                  path === plan.walkPath &&
+                  isCardSpace(stepPos)
+                ) {
+                  playCardDrawSound();
+                }
+                onComplete();
+              } else {
+                playMoveSound();
+              }
+            }, delay),
+          );
         });
       };
 
@@ -383,71 +459,70 @@ export function useAnimatedPlayerPositions(
         const afterHold = plan.afterHold;
 
         if (plan.cardHoldMs > 0) {
-          const holdTimer = window.setTimeout(() => {
-            if (!isAlive()) {
-              return;
-            }
+          timers.push(
+            window.setTimeout(() => {
+              if (!isAlive()) {
+                return;
+              }
 
-            if (!afterHold) {
-              finish();
-              return;
-            }
+              if (!afterHold) {
+                clearWalk();
+                return;
+              }
 
-            if (afterHold.type === "snap") {
-              const snapTo = afterHold.to;
-              setVisualById((current) => ({
-                ...current,
-                [playerId]: snapTo,
-              }));
-              finish();
-              return;
-            }
+              if (afterHold.type === "snap") {
+                setStep(afterHold.to);
+                clearWalk();
+                return;
+              }
 
-            runWalk(afterHold.path, 0, finish);
-            timersByPlayerRef.current.set(playerId, timers);
-          }, plan.cardHoldMs);
-          timers.push(holdTimer);
-          timersByPlayerRef.current.set(playerId, timers);
+              runWalk(afterHold.path, 0, clearWalk);
+            }, plan.cardHoldMs),
+          );
           return;
         }
 
         if (afterHold?.type === "snap") {
-          const snapTo = afterHold.to;
-          const snapTimer = window.setTimeout(() => {
-            if (!isAlive()) {
-              return;
-            }
-            setVisualById((current) => ({
-              ...current,
-              [playerId]: snapTo,
-            }));
-            finish();
-          }, plan.stepMs);
-          timers.push(snapTimer);
-          timersByPlayerRef.current.set(playerId, timers);
+          timers.push(
+            window.setTimeout(() => {
+              if (!isAlive()) {
+                return;
+              }
+              setStep(afterHold.to);
+              clearWalk();
+            }, plan.stepMs),
+          );
           return;
         }
 
         if (afterHold?.type === "walk") {
-          runWalk(afterHold.path, 0, finish);
-          timersByPlayerRef.current.set(playerId, timers);
+          runWalk(afterHold.path, 0, clearWalk);
           return;
         }
 
-        finish();
+        clearWalk();
       };
 
       runWalk(plan.walkPath, plan.startDelay, afterFirstLeg);
-      timersByPlayerRef.current.set(playerId, timers);
     }
+  }, [activeWalks]);
 
-    if (Object.keys(nextVisualPatches).length > 0) {
-      setVisualById((current) => ({ ...current, ...nextVisualPatches }));
-    }
-  }, [state]);
+  useEffect(() => {
+    const timersByPlayer = timersByPlayerRef.current;
+    const runningGenerations = runningGenerationsRef.current;
+    return () => {
+      for (const timers of timersByPlayer.values()) {
+        for (const id of timers) {
+          window.clearTimeout(id);
+        }
+      }
+      timersByPlayer.clear();
+      runningGenerations.clear();
+    };
+  }, []);
 
   return {
-    positions: new Map(Object.entries(visualById)),
-    isAnimating: animatingCount > 0 || hasPendingDelta,
+    positions,
+    isAnimating,
   };
 }
