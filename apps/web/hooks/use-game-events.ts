@@ -437,6 +437,10 @@ export function useGameEvents(
       const space = BOARD_SPACES.find((entry) => entry.id === pendingSpaceId);
       const lander =
         state.players.find((p) => {
+          const prevPos = prev.positions[p.playerId];
+          if (prevPos === undefined || prevPos === p.position) {
+            return false;
+          }
           try {
             return getSpace(p.position).id === pendingSpaceId;
           } catch {

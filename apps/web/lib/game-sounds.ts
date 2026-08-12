@@ -53,6 +53,29 @@ export function playGameSound(path: string): void {
   });
 }
 
+const reusedStepAudio = new Map<string, HTMLAudioElement>();
+
+function playReusedSound(path: string): void {
+  if (typeof window === "undefined" || isGameMuted()) {
+    return;
+  }
+
+  let audio = reusedStepAudio.get(path);
+  if (!audio) {
+    audio = new Audio(path);
+    reusedStepAudio.set(path, audio);
+  }
+
+  try {
+    audio.currentTime = 0;
+  } catch {
+    // Ignore seek errors before the element is ready.
+  }
+  void audio.play().catch(() => {
+    // Autoplay policies may block playback until user interaction.
+  });
+}
+
 /** Play the sound for a server game event (session-aware for race results). */
 export function playGameEventSound(
   event: GameEvent,
@@ -67,9 +90,7 @@ export function playGameEventSound(
   }
 
   if (event.type === "tax_bribe") {
-    playGameSound(
-      event.caught ? "/sounds/wompwomp.mp3" : "/sounds/cash.mp3",
-    );
+    playGameSound(event.caught ? "/sounds/wompwomp.mp3" : "/sounds/cash.mp3");
     return;
   }
 
@@ -80,18 +101,16 @@ export function playGameEventSound(
   }
 }
 
-let diceRollIndex = 0;
-
 export function playDiceRollSound(): void {
   playGameSound("/sounds/dice-roll.mp3");
 }
 
 export function playMoveSound(): void {
-  playGameSound("/sounds/move.mp3");
+  playReusedSound("/sounds/move.mp3");
 }
 
 export function playMoveEndSound(): void {
-  playGameSound("/sounds/move-end.mp3");
+  playReusedSound("/sounds/move-end.mp3");
 }
 
 export function playCashSound(): void {

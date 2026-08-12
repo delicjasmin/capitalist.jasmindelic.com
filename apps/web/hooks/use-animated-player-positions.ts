@@ -81,8 +81,13 @@ export function planPlayerMove(
     };
   }
 
-  // Leaving a card space is always a card effect; lastDiceRoll is stale.
-  const rollSum = isCardSpace(from) ? null : diceSum;
+  // Leaving a card space
+  const rollSum =
+    isCardSpace(from) &&
+    diceSum !== null &&
+    forwardDistance(from, to) !== diceSum
+      ? null
+      : diceSum;
   const diceLanding = rollSum !== null ? (from + rollSum) % BOARD_SIZE : null;
 
   // Dice → card space → card moves you elsewhere.
