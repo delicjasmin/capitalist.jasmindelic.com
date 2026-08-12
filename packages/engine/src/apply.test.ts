@@ -1883,16 +1883,29 @@ describe("historyEntriesFromDiff", () => {
       cash: { a: 1500, b: 1500 },
       positions: { a: 0, b: 0 },
       jailed: { a: false, b: false },
+      bankrupt: { a: false, b: false },
       salaryRaisePercent: { a: 0, b: 0 },
       negotiationSuccess: null,
       loans: { a: 0, b: 0 },
       vaultPot: 0,
       pendingCardId: null,
+      pendingSpaceId: null,
       auctionActive: false,
       auctionSpaceId: null,
+      auctionHighBid: 0,
+      auctionHighBidderId: null,
       turnNumber: 1,
       currentTurnPlayerId: "a",
-      buildingsTotal: 0,
+      buildings: {},
+      mortgaged: {},
+      eventSeq: 0,
+      lastDiceRoll: null,
+      goRaceBets: {},
+      pendingTradeFrom: null,
+      pendingTradeTo: null,
+      tradeDraftFrom: null,
+      taxBribeCaught: null,
+      winnerId: null,
       ...overrides,
     };
   }
@@ -1987,7 +2000,13 @@ describe("historyEntriesFromDiff", () => {
     });
 
     const entries = historyEntriesFromDiff(prev, next, names, 2);
-    expect(entries.some((e) => e.text === "Alice paid $2 to Bob")).toBe(true);
+    expect(
+      entries.some(
+        (e) =>
+          e.text ===
+          "Alice paid $2 rent on Scrap Yard to Bob",
+      ),
+    ).toBe(true);
   });
 
   it("records card draw", () => {
@@ -2019,9 +2038,127 @@ describe("historyEntriesFromDiff", () => {
     });
 
     const entries = historyEntriesFromDiff(prev, next, names, 3);
-    expect(entries.some((e) => e.text.includes("Alice drew a Wildcard"))).toBe(
-      true,
+    expect(
+      entries.some(
+        (e) =>
+          e.text ===
+          "Alice landed on Wildcard and drew a Wildcard: Collect $50",
+      ),
+    ).toBe(true);
+    expect(entries.filter((e) => e.text.includes("landed on")).length).toBe(1);
+  });
+
+  it("records card draw before card-caused payment in the same update", () => {
+    const prev = baseSnapshot({
+      positions: { a: 0, b: 0 },
+      cash: { a: 1500, b: 1500 },
+    });
+    const next = minimalState({
+      players: [
+        {
+          playerId: "a",
+          seat: 0,
+          cash: 1450,
+          position: 7,
+          bankrupt: false,
+        },
+        {
+          playerId: "b",
+          seat: 1,
+          cash: 1550,
+          position: 0,
+          bankrupt: false,
+        },
+      ],
+      phase: "card_decision",
+      pendingCard: {
+        deck: "wildcard",
+        cardId: "wildcard-15",
+        text: "You're elected Chair of the Board. Pay each player $50.",
+        playerId: "a",
+      },
+    });
+
+    const entries = historyEntriesFromDiff(prev, next, names, 3);
+    const cardIndex = entries.findIndex((e) =>
+      e.text.includes("drew a Wildcard"),
     );
+    const payIndex = entries.findIndex((e) => e.text.includes("paid $50 to Bob"));
+    expect(cardIndex).toBeGreaterThanOrEqual(0);
+    expect(payIndex).toBeGreaterThan(cardIndex);
+    expect(entries[cardIndex]?.text).toBe(
+      "Alice landed on Wildcard and drew a Wildcard: You're elected Chair of the Board. Pay each player $50.",
+    );
+  });
+
+  it("records the final race bet before GO Grand Prix started", () => {
+    const prev = baseSnapshot({
+      goRaceBets: {
+        a: { color: "blue", amount: 10 },
+        b: { color: "red", amount: 10 },
+      },
+      eventSeq: 0,
+      phase: "go_race_betting",
+    });
+    const next = minimalState({
+      players: [
+        {
+          playerId: "a",
+          seat: 0,
+          cash: 1490,
+          position: 0,
+          bankrupt: false,
+        },
+        {
+          playerId: "b",
+          seat: 1,
+          cash: 1490,
+          position: 5,
+          bankrupt: false,
+        },
+        {
+          playerId: "c",
+          seat: 2,
+          cash: 1490,
+          position: 8,
+          bankrupt: false,
+        },
+      ],
+      phase: "go_race",
+      goRace: {
+        landingPlayerId: "a",
+        stage: "racing",
+        bets: {
+          a: { color: "blue", amount: 10 },
+          b: { color: "red", amount: 10 },
+          c: { color: "green", amount: 10 },
+        },
+        winnerColor: "red",
+        bettingDeadlineMs: Date.now(),
+        raceStartedAtMs: Date.now(),
+      },
+      eventSeq: 1,
+      lastEvent: {
+        seq: 1,
+        type: "go_race_started",
+        winnerColor: "red",
+      },
+    });
+
+    const threeNames = new Map([
+      ["a", "Alice"],
+      ["b", "Bob"],
+      ["c", "Carol"],
+    ]);
+    const entries = historyEntriesFromDiff(prev, next, threeNames, 14);
+    const betIndex = entries.findIndex((e) =>
+      e.text.includes("Carol bet $10 on Green"),
+    );
+    const startedIndex = entries.findIndex(
+      (e) => e.text === "GO Grand Prix started",
+    );
+    expect(betIndex).toBeGreaterThanOrEqual(0);
+    expect(startedIndex).toBeGreaterThan(betIndex);
   });
 
   it("records auction win", () => {
@@ -2186,6 +2323,211 @@ describe("historyEntriesFromDiff", () => {
 
     const entries = historyEntriesFromDiff(prev, next, names, 8);
     expect(entries.some((e) => e.text.includes("passed PAYDAY"))).toBe(false);
+  });
+
+  it("records PAYDAY and landing in the same roll", () => {
+    const prev = baseSnapshot({
+      positions: { a: 36, b: 0 },
+      cash: { a: 1500, b: 1500 },
+    });
+    const next = minimalState({
+      players: [
+        {
+          playerId: "a",
+          seat: 0,
+          cash: 1500 + GO_SALARY,
+          position: 2,
+          bankrupt: false,
+        },
+        {
+          playerId: "b",
+          seat: 1,
+          cash: 1500,
+          position: 0,
+          bankrupt: false,
+        },
+      ],
+      phase: "buy_decision",
+      pendingSpaceId: "bailout-fund-1",
+      lastDiceRoll: [3, 5],
+    });
+
+    const entries = historyEntriesFromDiff(prev, next, names, 9);
+    expect(
+      entries.some(
+        (e) => e.text === `Alice passed PAYDAY and collected $${GO_SALARY}`,
+      ),
+    ).toBe(true);
+    expect(entries.some((e) => e.text.includes("landed on Bailout Fund"))).toBe(
+      true,
+    );
+  });
+
+  it("records vault robbery from game event", () => {
+    const prev = baseSnapshot({ vaultPot: 100 });
+    const next = minimalState({
+      players: [
+        {
+          playerId: "a",
+          seat: 0,
+          cash: 1380,
+          position: 20,
+          bankrupt: false,
+        },
+        {
+          playerId: "b",
+          seat: 1,
+          cash: 1500,
+          position: 0,
+          bankrupt: false,
+        },
+      ],
+      vaultPot: 100,
+      eventSeq: 1,
+      lastEvent: {
+        seq: 1,
+        type: "vault_robbery",
+        playerId: "a",
+        amount: 120,
+      },
+    });
+
+    const entries = historyEntriesFromDiff(prev, next, names, 10);
+    expect(
+      entries.some(
+        (e) => e.text === "Alice was robbed of $120 at The Vault",
+      ),
+    ).toBe(true);
+  });
+
+  it("records GO race bet and finish payouts", () => {
+    const prev = baseSnapshot({
+      goRaceBets: { a: { color: "red", amount: 10 } },
+      eventSeq: 1,
+    });
+    const next = minimalState({
+      players: [
+        {
+          playerId: "a",
+          seat: 0,
+          cash: 1520,
+          position: 0,
+          bankrupt: false,
+        },
+        {
+          playerId: "b",
+          seat: 1,
+          cash: 1480,
+          position: 5,
+          bankrupt: false,
+        },
+      ],
+      phase: "turn_end",
+      eventSeq: 2,
+      lastEvent: {
+        seq: 2,
+        type: "go_race_finished",
+        winnerColor: "red",
+        raceBets: {
+          a: { color: "red", amount: 10 },
+          b: { color: "blue", amount: 20 },
+        },
+      },
+    });
+
+    const entries = historyEntriesFromDiff(prev, next, names, 11);
+    expect(entries.some((e) => e.text === "Red won the GO Grand Prix")).toBe(
+      true,
+    );
+    expect(
+      entries.some(
+        (e) =>
+          e.text ===
+          "Alice won $10 on GO Grand Prix (bet on Red)",
+      ),
+    ).toBe(true);
+    expect(
+      entries.some(
+        (e) =>
+          e.text ===
+          "Bob lost $20 on GO Grand Prix (bet on Blue)",
+      ),
+    ).toBe(true);
+  });
+
+  it("records trade completion without individual purchase lines", () => {
+    const prev = baseSnapshot({
+      ownership: { "scrap-yard": "a" },
+      pendingTradeFrom: "a",
+      pendingTradeTo: "b",
+    });
+    const next = minimalState({
+      players: [
+        {
+          playerId: "a",
+          seat: 0,
+          cash: 1500,
+          position: 0,
+          bankrupt: false,
+        },
+        {
+          playerId: "b",
+          seat: 1,
+          cash: 1500,
+          position: 0,
+          bankrupt: false,
+        },
+      ],
+      ownership: { "scrap-yard": "b" },
+      pendingTrade: null,
+      phase: "turn_end",
+    });
+
+    const entries = historyEntriesFromDiff(prev, next, names, 12);
+    expect(
+      entries.some((e) => e.text === "Alice and Bob completed a trade"),
+    ).toBe(true);
+    expect(entries.some((e) => e.text.includes("bought"))).toBe(false);
+  });
+
+  it("records rent even when buildings change in the same update", () => {
+    const prev = baseSnapshot({
+      ownership: { "scrap-yard": "b" },
+      buildings: { "scrap-yard": 1 },
+      positions: { a: 0, b: 0 },
+    });
+    const next = minimalState({
+      players: [
+        {
+          playerId: "a",
+          seat: 0,
+          cash: 1498,
+          position: 1,
+          bankrupt: false,
+        },
+        {
+          playerId: "b",
+          seat: 1,
+          cash: 1502,
+          position: 0,
+          bankrupt: false,
+        },
+      ],
+      ownership: { "scrap-yard": "b" },
+      buildings: { "scrap-yard": 2 },
+    });
+
+    const entries = historyEntriesFromDiff(prev, next, names, 13);
+    expect(
+      entries.some(
+        (e) =>
+          e.text ===
+          "Alice paid $2 rent on Scrap Yard to Bob",
+      ),
+    ).toBe(true);
+    expect(
+      entries.some((e) => e.text.includes("built a house on Scrap Yard")),
+    ).toBe(true);
   });
 });
 

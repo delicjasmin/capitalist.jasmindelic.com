@@ -63,6 +63,10 @@ function formatActorName(
   return playerNames.get(actorId) ?? "A player";
 }
 
+function formatTurnHeadline(name: string): string {
+  return name === "You" ? "Your turn" : `${name}'s turn`;
+}
+
 export function describeTurnEvent(
   state: GameState,
   playerNames: Map<string, string>,
@@ -90,9 +94,7 @@ export function describeTurnEvent(
 
   if (state.tradeDraft) {
     const fromId = state.tradeDraft.fromPlayerId;
-    const toId = state.tradeDraft.toPlayerId;
     const fromName = formatActorName(fromId, playerNames, sessionUserId);
-    const toName = formatActorName(toId, playerNames, sessionUserId);
     return {
       actorId: fromId,
       actorName: playerNames.get(fromId) ?? "A player",
@@ -152,7 +154,7 @@ export function describeTurnEvent(
         actorId,
         actorName,
         headline: `${name} drew a ${deck}`,
-        detail: state.pendingCard?.text,
+        detail: "Player must resolve the card to continue.",
       };
     }
     case "debt_decision": {
@@ -177,6 +179,13 @@ export function describeTurnEvent(
             : undefined,
       };
     }
+    case "salary_negotiation":
+      return {
+        actorId,
+        actorName,
+        headline: `${name} ${name === "You" ? "are" : "is"} negotiating a raise`,
+        detail: "Roll to attempt a salary increase.",
+      };
     case "go_race_betting": {
       const hostId = state.goRace?.landingPlayerId ?? actorId;
       const hostName = formatActorName(hostId, playerNames, sessionUserId);
@@ -198,8 +207,8 @@ export function describeTurnEvent(
       return {
         actorId,
         actorName,
-        headline: `${name}'s turn`,
-        detail: "Managing properties or ending the turn.",
+        headline: formatTurnHeadline(name),
+        detail: "Build, trade, or end turn.",
       };
     case "finished":
       return {
@@ -213,7 +222,7 @@ export function describeTurnEvent(
       return {
         actorId,
         actorName,
-        headline: `${name}'s turn`,
+        headline: formatTurnHeadline(name),
       };
   }
 }
