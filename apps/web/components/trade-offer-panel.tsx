@@ -5,6 +5,7 @@ import {
   EMPTY_AUDIT_CARD_COUNTS,
   GameAction,
   GameState,
+  TradeOffer,
 } from "@repo/types";
 import { Check } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -24,6 +25,32 @@ interface UseTradeOfferOverlayArgs {
 }
 
 type CardDeck = "wildcard" | "bailout_fund";
+
+type TradeFormState = {
+  offerCash: number;
+  requestCash: number;
+  offerProperties: string[];
+  requestProperties: string[];
+  offerJailCardKeys: string[];
+  requestJailCardKeys: string[];
+};
+
+const EMPTY_TRADE_FORM: TradeFormState = {
+  offerCash: 0,
+  requestCash: 0,
+  offerProperties: [],
+  requestProperties: [],
+  offerJailCardKeys: [],
+  requestJailCardKeys: [],
+};
+
+function clampTradeCash(value: number, max: number): number {
+  if (!Number.isFinite(value) || value < 0) {
+    return 0;
+  }
+
+  return Math.min(Math.floor(value), Math.max(0, max));
+}
 
 function sortSpaceIdsByGroup(spaceIds: string[]): string[] {
   return [...spaceIds].sort((a, b) => {
@@ -63,52 +90,60 @@ export function useTradeOfferOverlay({
   state,
   playerNames,
 }: UseTradeOfferOverlayArgs): OverlayEntry | null {
-  const [offerCash, setOfferCash] = useState(0);
-  const [requestCash, setRequestCash] = useState(0);
-  const [offerProperties, setOfferProperties] = useState<string[]>([]);
-  const [requestProperties, setRequestProperties] = useState<string[]>([]);
-  const [offerJailCardKeys, setOfferJailCardKeys] = useState<string[]>([]);
-  const [requestJailCardKeys, setRequestJailCardKeys] = useState<string[]>([]);
+  const [form, setForm] = useState<TradeFormState>(EMPTY_TRADE_FORM);
   const prevPendingTrade = useRef(state.pendingTrade);
   const prevTradeDraft = useRef(state.tradeDraft);
 
   const pendingTrade = state.pendingTrade;
   const tradeDraft = state.tradeDraft;
-  const targetPlayerId =
-    pendingTrade?.toPlayerId ?? tradeDraft?.toPlayerId ?? null;
+  const isCounterDraft = tradeDraft?.isCounter === true;
+  const targetPlayerId = tradeDraft?.toPlayerId ?? null;
   const isDraftProposer = tradeDraft?.fromPlayerId === sessionUserId;
+  const isCounterTarget =
+    isCounterDraft && tradeDraft?.toPlayerId === sessionUserId;
   const open =
-    !isAnimating && (!!pendingTrade || (!!tradeDraft && isDraftProposer));
+    !isAnimating &&
+    (!!pendingTrade ||
+      (!!tradeDraft && (isDraftProposer || isCounterTarget)));
 
   function resetTradeForm() {
-    setOfferProperties([]);
-    setRequestProperties([]);
-    setOfferCash(0);
-    setRequestCash(0);
-    setOfferJailCardKeys([]);
-    setRequestJailCardKeys([]);
+    setForm(EMPTY_TRADE_FORM);
   }
 
-  const selectedOfferProperties = offerProperties.filter(
+  const myCash =
+    state.players.find((player) => player.playerId === sessionUserId)?.cash ??
+    0;
+  const partnerCash = targetPlayerId
+    ? (state.players.find((player) => player.playerId === targetPlayerId)
+        ?.cash ?? 0)
+    : 0;
+  const offerCash = clampTradeCash(form.offerCash, myCash);
+  const requestCash = clampTradeCash(form.requestCash, partnerCash);
+
+  const selectedOfferProperties = form.offerProperties.filter(
     (id) => state.ownership[id] === sessionUserId,
   );
   const selectedRequestProperties = targetPlayerId
-    ? requestProperties.filter((id) => state.ownership[id] === targetPlayerId)
+    ? form.requestProperties.filter(
+        (id) => state.ownership[id] === targetPlayerId,
+      )
     : [];
 
   useEffect(() => {
-    if (prevPendingTrade.current && !state.pendingTrade) {
-      resetTradeForm();
-    }
+    const hadPending = prevPendingTrade.current;
+    const hadDraft = prevTradeDraft.current;
     prevPendingTrade.current = state.pendingTrade;
-  }, [state.pendingTrade]);
+    prevTradeDraft.current = state.tradeDraft;
 
-  useEffect(() => {
-    if (prevTradeDraft.current && !state.tradeDraft) {
+    if (hadPending && !state.pendingTrade && !state.tradeDraft) {
+      resetTradeForm();
+      return;
+    }
+
+    if (hadDraft && !state.tradeDraft) {
       resetTradeForm();
     }
-    prevTradeDraft.current = state.tradeDraft;
-  }, [state.tradeDraft]);
+  }, [state.pendingTrade, state.tradeDraft]);
 
   const myProperties = sortSpaceIdsByGroup(
     Object.entries(state.ownership)
@@ -150,12 +185,12 @@ export function useTradeOfferOverlay({
     ? jailCardInventoryForTrade(targetInventory, targetJailCardCounts)
     : undefined;
   const validOfferJailCardKeys = sanitizeJailCardKeys(
-    offerJailCardKeys,
+    form.offerJailCardKeys,
     myTradableInventory,
     "offer",
   );
   const validRequestJailCardKeys = sanitizeJailCardKeys(
-    requestJailCardKeys,
+    form.requestJailCardKeys,
     targetTradableInventory,
     "request",
   );
@@ -164,15 +199,64 @@ export function useTradeOfferOverlay({
   const targetHasJailCards =
     targetJailCardCounts.wildcard > 0 || targetJailCardCounts.bailout_fund > 0;
 
-  function toggleProperty(
+  function toggleFormList(
+    key: "offerProperties" | "requestProperties",
     spaceId: string,
-    setSelected: (value: string[] | ((prev: string[]) => string[])) => void,
   ) {
-    setSelected((prev) =>
-      prev.includes(spaceId)
-        ? prev.filter((id) => id !== spaceId)
-        : [...prev, spaceId],
+    setForm((prev) => ({
+      ...prev,
+      [key]: prev[key].includes(spaceId)
+        ? prev[key].filter((id) => id !== spaceId)
+        : [...prev[key], spaceId],
+    }));
+  }
+
+  function seedFormFromPending(trade: TradeOffer) {
+    const isRecipient = trade.toPlayerId === sessionUserId;
+    const give = isRecipient
+      ? {
+          cash: trade.toCash,
+          properties: trade.toProperties,
+          cards: trade.toAuditCards,
+        }
+      : {
+          cash: trade.fromCash,
+          properties: trade.fromProperties,
+          cards: trade.fromAuditCards,
+        };
+    const receive = isRecipient
+      ? {
+          cash: trade.fromCash,
+          properties: trade.fromProperties,
+          cards: trade.fromAuditCards,
+        }
+      : {
+          cash: trade.toCash,
+          properties: trade.toProperties,
+          cards: trade.toAuditCards,
+        };
+    const partnerId = isRecipient ? trade.fromPlayerId : trade.toPlayerId;
+    const partnerInventory = jailCardInventoryForTrade(
+      state.auditCardInventory[partnerId],
+      state.auditCards[partnerId] ?? { ...EMPTY_AUDIT_CARD_COUNTS },
     );
+
+    setForm({
+      offerCash: give.cash,
+      requestCash: receive.cash,
+      offerProperties: [...give.properties],
+      requestProperties: [...receive.properties],
+      offerJailCardKeys: jailCardKeysFromCounts(
+        "offer",
+        give.cards,
+        myTradableInventory,
+      ),
+      requestJailCardKeys: jailCardKeysFromCounts(
+        "request",
+        receive.cards,
+        partnerInventory,
+      ),
+    });
   }
 
   const targetProperties = targetPlayerId
@@ -247,8 +331,17 @@ export function useTradeOfferOverlay({
                 onClick={() => void dispatchAction({ type: "accept_trade" })}
               />
               <BoardActionButton
+                label="Counter"
+                variant="neutral"
+                disabled={isActionPending}
+                onClick={() => {
+                  seedFormFromPending(pendingTrade);
+                  void dispatchAction({ type: "counter_offer" });
+                }}
+              />
+              <BoardActionButton
                 label="Reject"
-                variant="secondary"
+                variant="danger"
                 disabled={isActionPending}
                 onClick={() => void dispatchAction({ type: "reject_trade" })}
               />
@@ -314,23 +407,61 @@ export function useTradeOfferOverlay({
     return null;
   }
 
+  if (tradeDraft && isCounterTarget && !isDraftProposer) {
+    const composerName = playerNames.get(tradeDraft.fromPlayerId) ?? "Player";
+
+    return {
+      key: "trade-counter-wait",
+      title: "Counter-offer",
+      subtitle: `${composerName} is composing a counter-offer.`,
+      tone: "paper",
+      interaction: "passThrough",
+      footer: (
+        <BoardActionButton
+          label="Cancel"
+          variant="secondary"
+          disabled={isActionPending}
+          onClick={() => void dispatchAction({ type: "cancel_trade" })}
+        />
+      ),
+      body: (
+        <p className="text-ink/70 text-xs">
+          Your original offer is withdrawn until they send a new one.
+        </p>
+      ),
+    };
+  }
+
   const partnerName = targetPlayerId
     ? (playerNames.get(targetPlayerId) ?? "Player")
     : "Player";
+  const partnerMortgageCost = mortgageAssumeCost(selectedOfferProperties);
+  const myMortgageCost = mortgageAssumeCost(selectedRequestProperties);
+  const composeBlockReason = !targetPlayerId
+    ? null
+    : requestCash + partnerCash < partnerMortgageCost
+      ? `${partnerName} cannot cover $${partnerMortgageCost} to assume mortgaged properties.`
+      : myCash + requestCash < myMortgageCost
+        ? `You need $${myMortgageCost} (cash on hand plus cash you receive) to assume mortgaged properties.`
+        : null;
 
   return {
     key: "trade-compose",
-    title: "Compose trade",
-    subtitle: `Offer a trade to ${partnerName}.`,
+    title: isCounterDraft ? "Counter-offer" : "Compose trade",
+    subtitle: isCounterDraft
+      ? `Send a counter-offer to ${partnerName}.`
+      : `Offer a trade to ${partnerName}.`,
     tone: "paper",
     interaction: "passThrough",
     footer: (
       <>
         <BoardActionButton
-          label="Send offer"
-          disabled={isActionPending || !targetPlayerId}
+          label={isCounterDraft ? "Send counter" : "Send offer"}
+          disabled={
+            isActionPending || !targetPlayerId || !!composeBlockReason
+          }
           onClick={() => {
-            if (!targetPlayerId) {
+            if (!targetPlayerId || composeBlockReason) {
               return;
             }
             void dispatchAction({
@@ -341,27 +472,23 @@ export function useTradeOfferOverlay({
               offerProperties: selectedOfferProperties,
               requestProperties: selectedRequestProperties,
               offerAuditCards: jailCardsToCountsFromInventory(
-                offerJailCardKeys,
+                form.offerJailCardKeys,
                 myTradableInventory,
                 "offer",
               ),
               requestAuditCards: jailCardsToCountsFromInventory(
-                requestJailCardKeys,
+                form.requestJailCardKeys,
                 targetTradableInventory,
                 "request",
               ),
-            }).then(() => resetTradeForm());
+            });
           }}
         />
         <BoardActionButton
           label="Cancel"
           variant="secondary"
           disabled={isActionPending}
-          onClick={() =>
-            void dispatchAction({ type: "cancel_trade" }).then(() =>
-              resetTradeForm(),
-            )
-          }
+          onClick={() => void dispatchAction({ type: "cancel_trade" })}
         />
       </>
     ),
@@ -372,11 +499,17 @@ export function useTradeOfferOverlay({
             title="You give"
             variant="give"
             cash={offerCash}
-            onCashChange={setOfferCash}
+            cashMax={myCash}
+            onCashChange={(value) =>
+              setForm((prev) => ({
+                ...prev,
+                offerCash: clampTradeCash(value, myCash),
+              }))
+            }
             properties={myProperties}
             selectedProperties={selectedOfferProperties}
             onToggleProperty={(spaceId) =>
-              toggleProperty(spaceId, setOfferProperties)
+              toggleFormList("offerProperties", spaceId)
             }
             mortgaged={state.mortgaged}
             showJailCards={myHasJailCards}
@@ -384,15 +517,18 @@ export function useTradeOfferOverlay({
             jailPrefix="offer"
             selectedJailKeys={validOfferJailCardKeys}
             onToggleJail={(key) => {
-              setOfferJailCardKeys((prev) => {
+              setForm((prev) => {
                 const valid = sanitizeJailCardKeys(
-                  prev,
+                  prev.offerJailCardKeys,
                   myTradableInventory,
                   "offer",
                 );
-                return valid.includes(key)
-                  ? valid.filter((entry) => entry !== key)
-                  : [...valid, key];
+                return {
+                  ...prev,
+                  offerJailCardKeys: valid.includes(key)
+                    ? valid.filter((entry) => entry !== key)
+                    : [...valid, key],
+                };
               });
             }}
           />
@@ -401,11 +537,17 @@ export function useTradeOfferOverlay({
             title={`You receive from ${partnerName}`}
             variant="receive"
             cash={requestCash}
-            onCashChange={setRequestCash}
+            cashMax={partnerCash}
+            onCashChange={(value) =>
+              setForm((prev) => ({
+                ...prev,
+                requestCash: clampTradeCash(value, partnerCash),
+              }))
+            }
             properties={targetProperties}
             selectedProperties={selectedRequestProperties}
             onToggleProperty={(spaceId) =>
-              toggleProperty(spaceId, setRequestProperties)
+              toggleFormList("requestProperties", spaceId)
             }
             mortgaged={state.mortgaged}
             cashDisabled={!targetPlayerId}
@@ -414,23 +556,28 @@ export function useTradeOfferOverlay({
             jailPrefix="request"
             selectedJailKeys={validRequestJailCardKeys}
             onToggleJail={(key) => {
-              setRequestJailCardKeys((prev) => {
+              setForm((prev) => {
                 const valid = sanitizeJailCardKeys(
-                  prev,
+                  prev.requestJailCardKeys,
                   targetTradableInventory,
                   "request",
                 );
-                return valid.includes(key)
-                  ? valid.filter((entry) => entry !== key)
-                  : [...valid, key];
+                return {
+                  ...prev,
+                  requestJailCardKeys: valid.includes(key)
+                    ? valid.filter((entry) => entry !== key)
+                    : [...valid, key],
+                };
               });
             }}
           />
         </div>
-        {targetPlayerId && mortgageAssumeCost(selectedRequestProperties) > 0 ? (
+        {composeBlockReason ? (
+          <p className="text-red-800/80 mt-2 text-xs">{composeBlockReason}</p>
+        ) : targetPlayerId && myMortgageCost > 0 ? (
           <p className="text-ink/70 mt-2 text-xs">
-            You would pay ${mortgageAssumeCost(selectedRequestProperties)} to
-            assume mortgaged properties you receive.
+            You would pay ${myMortgageCost} to assume mortgaged properties you
+            receive.
           </p>
         ) : null}
       </>
@@ -442,6 +589,7 @@ function TradeComposeSection({
   title,
   variant,
   cash,
+  cashMax,
   onCashChange,
   properties,
   selectedProperties,
@@ -457,6 +605,7 @@ function TradeComposeSection({
   title: string;
   variant: "give" | "receive";
   cash: number;
+  cashMax: number;
   onCashChange: (value: number) => void;
   properties: string[];
   selectedProperties: string[];
@@ -488,11 +637,22 @@ function TradeComposeSection({
       </p>
       <label className="text-ink/70 mt-2 block text-xs">
         Cash
+        <span className="text-ink/45"> · up to ${cashMax.toLocaleString()}</span>
         <input
           type="number"
+          inputMode="numeric"
           min={0}
+          max={cashMax}
+          step={1}
           value={cash}
-          onChange={(event) => onCashChange(Number(event.target.value))}
+          onChange={(event) => {
+            const raw = event.target.value;
+            if (raw === "") {
+              onCashChange(0);
+              return;
+            }
+            onCashChange(Number(raw));
+          }}
           disabled={cashDisabled}
           className="border-ink/20 text-ink mt-1 w-full rounded border bg-white px-2 py-1 text-sm disabled:opacity-50"
         />
@@ -684,6 +844,30 @@ function sanitizeJailCardKeys(
 
     return slot < (inventory[deck] ?? []).length;
   });
+}
+
+function jailCardKeysFromCounts(
+  prefix: string,
+  counts: { wildcard: number; bailout_fund: number },
+  inventory: AuditCardInventory | undefined,
+): string[] {
+  if (!inventory) {
+    return [];
+  }
+
+  const keys: string[] = [];
+  const decks: CardDeck[] = ["wildcard", "bailout_fund"];
+
+  for (const deck of decks) {
+    const slots = inventory[deck] ?? [];
+    const count = Math.min(counts[deck], slots.length);
+    const start = slots.length - count;
+    for (let slot = start; slot < slots.length; slot++) {
+      keys.push(jailCardKey(prefix, deck, slot));
+    }
+  }
+
+  return keys;
 }
 
 function countJailCardsByDeck(keys: string[], deck: CardDeck): number {

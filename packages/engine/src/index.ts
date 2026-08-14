@@ -41,6 +41,7 @@ export {
 export {
   acceptTrade,
   cancelTrade,
+  counterOffer,
   getTradableProperties,
   proposeTrade,
   rejectTrade,

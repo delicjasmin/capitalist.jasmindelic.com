@@ -271,6 +271,33 @@ export function draftTrade(
   return next;
 }
 
+export function counterOffer(state: GameState, actorId: string): GameState {
+  const trade = state.pendingTrade;
+
+  if (!trade) {
+    throw new Error("No trade to counter");
+  }
+
+  if (actorId !== trade.toPlayerId) {
+    throw new Error("Only the recipient can counter a trade");
+  }
+
+  const recipient = state.players.find((player) => player.playerId === actorId);
+
+  if (!recipient || recipient.bankrupt) {
+    throw new Error("Invalid trade partner");
+  }
+
+  const next = cloneState(state);
+  next.pendingTrade = null;
+  next.tradeDraft = {
+    fromPlayerId: actorId,
+    toPlayerId: trade.fromPlayerId,
+    isCounter: true,
+  };
+  return next;
+}
+
 export function acceptTrade(state: GameState, actorId: string): GameState {
   const trade = state.pendingTrade;
 
@@ -428,7 +455,12 @@ export function rejectTrade(state: GameState, actorId: string): GameState {
 
 export function cancelTrade(state: GameState, actorId: string): GameState {
   if (state.tradeDraft && !state.pendingTrade) {
-    if (actorId !== state.tradeDraft.fromPlayerId) {
+    const draft = state.tradeDraft;
+    const canCancel =
+      actorId === draft.fromPlayerId ||
+      (draft.isCounter === true && actorId === draft.toPlayerId);
+
+    if (!canCancel) {
       throw new Error("Only the proposer can cancel a trade draft");
     }
 

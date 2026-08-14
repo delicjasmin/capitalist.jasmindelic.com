@@ -178,7 +178,7 @@ export default function RulesPage() {
           <p>
             Offer cash, streets (no buildings), and Audit release cards.
             Mortgaged streets may be traded — the receiver pays 10% interest to
-            the bank. The other player must accept or reject.
+            the bank.             The other player must accept, reject, or counter.
           </p>
         </section>
 

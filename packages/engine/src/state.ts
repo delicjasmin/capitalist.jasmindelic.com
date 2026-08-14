@@ -61,6 +61,7 @@ export function createInitialState(playerIds: string[]): GameState {
     turnNumber: 1,
     winnerId: null,
     finishReason: null,
+    lastActionType: null,
   };
 }
 

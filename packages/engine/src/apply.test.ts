@@ -1274,6 +1274,81 @@ describe("applyAction", () => {
     expect(propose.state.pendingTrade?.fromCash).toBe(50);
   });
 
+  it("lets the recipient counter a pending trade and send a new offer", () => {
+    let state = createInitialState(["p1", "p2"]);
+    state = {
+      ...state,
+      phase: "turn_end",
+      ownership: { "scrap-yard": "p1", "corner-bodega": "p2" },
+    };
+
+    const propose = applyAction(
+      state,
+      {
+        type: "propose_trade",
+        toPlayerId: "p2",
+        offerCash: 50,
+        requestCash: 0,
+        offerProperties: ["scrap-yard"],
+        requestProperties: [],
+      },
+      "p1",
+    );
+    expect(propose.ok).toBe(true);
+    if (!propose.ok) return;
+
+    const blocked = applyAction(propose.state, { type: "counter_offer" }, "p1");
+    expect(blocked.ok).toBe(false);
+
+    const counter = applyAction(propose.state, { type: "counter_offer" }, "p2");
+    expect(counter.ok).toBe(true);
+    if (!counter.ok) return;
+    expect(counter.state.pendingTrade).toBeNull();
+    expect(counter.state.tradeDraft).toEqual({
+      fromPlayerId: "p2",
+      toPlayerId: "p1",
+      isCounter: true,
+    });
+
+    expect(counter.state.lastActionType).toBe("counter_offer");
+
+    const send = applyAction(
+      counter.state,
+      {
+        type: "propose_trade",
+        toPlayerId: "p1",
+        offerCash: 0,
+        requestCash: 100,
+        offerProperties: ["corner-bodega"],
+        requestProperties: ["scrap-yard"],
+      },
+      "p2",
+    );
+    expect(send.ok).toBe(true);
+    if (!send.ok) return;
+    expect(send.state.tradeDraft).toBeNull();
+    expect(send.state.pendingTrade).toEqual({
+      fromPlayerId: "p2",
+      toPlayerId: "p1",
+      fromCash: 0,
+      toCash: 100,
+      fromProperties: ["corner-bodega"],
+      toProperties: ["scrap-yard"],
+      fromAuditCards: { wildcard: 0, bailout_fund: 0 },
+      toAuditCards: { wildcard: 0, bailout_fund: 0 },
+    });
+
+    const cancelDraft = applyAction(
+      counter.state,
+      { type: "cancel_trade" },
+      "p1",
+    );
+    expect(cancelDraft.ok).toBe(true);
+    if (!cancelDraft.ok) return;
+    expect(cancelDraft.state.tradeDraft).toBeNull();
+    expect(cancelDraft.state.pendingTrade).toBeNull();
+  });
+
   it("transfers jail cards in a trade", () => {
     let state = createInitialState(["p1", "p2"]);
     state = {
@@ -1904,6 +1979,7 @@ describe("historyEntriesFromDiff", () => {
       pendingTradeFrom: null,
       pendingTradeTo: null,
       tradeDraftFrom: null,
+      tradeDraftIsCounter: false,
       taxBribeCaught: null,
       winnerId: null,
       ...overrides,
@@ -1968,11 +2044,151 @@ describe("historyEntriesFromDiff", () => {
         },
       ],
       ownership: { "scrap-yard": "a" },
+      lastActionType: "buy_property",
       phase: "turn_end",
     });
 
     const entries = historyEntriesFromDiff(prev, next, names, 1);
     expect(entries.some((e) => e.text.includes("Alice bought"))).toBe(true);
+  });
+
+  it("records passing on an unowned property", () => {
+    const prev = baseSnapshot({
+      pendingSpaceId: "scrap-yard",
+      currentTurnPlayerId: "a",
+    });
+    const next = minimalState({
+      players: [
+        {
+          playerId: "a",
+          seat: 0,
+          cash: 1500,
+          position: 1,
+          bankrupt: false,
+        },
+        {
+          playerId: "b",
+          seat: 1,
+          cash: 1500,
+          position: 0,
+          bankrupt: false,
+        },
+      ],
+      pendingSpaceId: null,
+      lastActionType: "pass_property",
+      phase: "turn_end",
+    });
+
+    const entries = historyEntriesFromDiff(prev, next, names, 16);
+    expect(
+      entries.some((e) => e.text === "Alice passed on buying Scrap Yard"),
+    ).toBe(true);
+  });
+
+  it("does not record bankruptcy asset transfers as purchases", () => {
+    const prev = baseSnapshot({
+      ownership: { "scrap-yard": "a", "rustbelt-foundry": "a" },
+      cash: { a: 0, b: 1500 },
+      bankrupt: { a: false, b: false },
+    });
+    const next = minimalState({
+      players: [
+        {
+          playerId: "a",
+          seat: 0,
+          cash: 0,
+          position: 1,
+          bankrupt: true,
+        },
+        {
+          playerId: "b",
+          seat: 1,
+          cash: 1500,
+          position: 0,
+          bankrupt: false,
+        },
+      ],
+      ownership: { "scrap-yard": "b", "rustbelt-foundry": "b" },
+      lastActionType: "pay_debt",
+      phase: "turn_end",
+    });
+
+    const entries = historyEntriesFromDiff(prev, next, names, 17);
+    expect(entries.some((e) => e.text === "Alice went bankrupt")).toBe(true);
+    expect(entries.some((e) => e.text.includes("bought"))).toBe(false);
+    expect(entries.some((e) => e.text.includes("won") && e.text.includes("auction"))).toBe(
+      false,
+    );
+  });
+
+  it("records leaving jail with an Audit release card", () => {
+    const prev = baseSnapshot({
+      jailed: { a: true, b: false },
+      currentTurnPlayerId: "a",
+    });
+    const next = minimalState({
+      players: [
+        {
+          playerId: "a",
+          seat: 0,
+          cash: 1500,
+          position: 10,
+          bankrupt: false,
+        },
+        {
+          playerId: "b",
+          seat: 1,
+          cash: 1500,
+          position: 0,
+          bankrupt: false,
+        },
+      ],
+      jail: {},
+      lastActionType: "use_audit_card",
+      phase: "roll",
+    });
+
+    const entries = historyEntriesFromDiff(prev, next, names, 18);
+    expect(
+      entries.some(
+        (e) => e.text === "Alice used an Audit release card and left jail",
+      ),
+    ).toBe(true);
+    expect(entries.some((e) => e.text.includes("paid $"))).toBe(false);
+  });
+
+  it("records paying a jail fine via lastActionType", () => {
+    const prev = baseSnapshot({
+      jailed: { a: true, b: false },
+      cash: { a: 1500, b: 1500 },
+      currentTurnPlayerId: "a",
+    });
+    const next = minimalState({
+      players: [
+        {
+          playerId: "a",
+          seat: 0,
+          cash: 1450,
+          position: 10,
+          bankrupt: false,
+        },
+        {
+          playerId: "b",
+          seat: 1,
+          cash: 1500,
+          position: 0,
+          bankrupt: false,
+        },
+      ],
+      jail: {},
+      lastActionType: "pay_jail_fine",
+      phase: "roll",
+    });
+
+    const entries = historyEntriesFromDiff(prev, next, names, 19);
+    expect(
+      entries.some((e) => e.text === "Alice paid $50 to leave jail"),
+    ).toBe(true);
   });
 
   it("records rent between players", () => {
@@ -2480,6 +2696,7 @@ describe("historyEntriesFromDiff", () => {
       ],
       ownership: { "scrap-yard": "b" },
       pendingTrade: null,
+      lastActionType: "accept_trade",
       phase: "turn_end",
     });
 
@@ -2488,6 +2705,123 @@ describe("historyEntriesFromDiff", () => {
       entries.some((e) => e.text === "Alice and Bob completed a trade"),
     ).toBe(true);
     expect(entries.some((e) => e.text.includes("bought"))).toBe(false);
+  });
+
+  it("records a declined trade instead of a completed trade", () => {
+    const prev = baseSnapshot({
+      ownership: { "scrap-yard": "a" },
+      pendingTradeFrom: "a",
+      pendingTradeTo: "b",
+    });
+    const next = minimalState({
+      players: [
+        {
+          playerId: "a",
+          seat: 0,
+          cash: 1500,
+          position: 0,
+          bankrupt: false,
+        },
+        {
+          playerId: "b",
+          seat: 1,
+          cash: 1500,
+          position: 0,
+          bankrupt: false,
+        },
+      ],
+      ownership: { "scrap-yard": "a" },
+      pendingTrade: null,
+      lastActionType: "reject_trade",
+      phase: "turn_end",
+    });
+
+    const entries = historyEntriesFromDiff(prev, next, names, 14);
+    expect(
+      entries.some(
+        (e) => e.text === "Alice and Bob's trade was rejected",
+      ),
+    ).toBe(true);
+    expect(
+      entries.some((e) => e.text === "Alice and Bob completed a trade"),
+    ).toBe(false);
+  });
+
+  it("records a cancelled pending trade", () => {
+    const prev = baseSnapshot({
+      pendingTradeFrom: "a",
+      pendingTradeTo: "b",
+    });
+    const next = minimalState({
+      players: [
+        {
+          playerId: "a",
+          seat: 0,
+          cash: 1500,
+          position: 0,
+          bankrupt: false,
+        },
+        {
+          playerId: "b",
+          seat: 1,
+          cash: 1500,
+          position: 0,
+          bankrupt: false,
+        },
+      ],
+      pendingTrade: null,
+      lastActionType: "cancel_trade",
+      phase: "turn_end",
+    });
+
+    const entries = historyEntriesFromDiff(prev, next, names, 15);
+    expect(
+      entries.some((e) => e.text === "Alice cancelled a trade with Bob"),
+    ).toBe(true);
+    expect(
+      entries.some((e) => e.text === "Alice and Bob completed a trade"),
+    ).toBe(false);
+  });
+
+  it("records a counter-offer draft instead of a completed trade", () => {
+    const prev = baseSnapshot({
+      pendingTradeFrom: "a",
+      pendingTradeTo: "b",
+    });
+    const next = minimalState({
+      players: [
+        {
+          playerId: "a",
+          seat: 0,
+          cash: 1500,
+          position: 0,
+          bankrupt: false,
+        },
+        {
+          playerId: "b",
+          seat: 1,
+          cash: 1500,
+          position: 0,
+          bankrupt: false,
+        },
+      ],
+      pendingTrade: null,
+      tradeDraft: {
+        fromPlayerId: "b",
+        toPlayerId: "a",
+        isCounter: true,
+      },
+      lastActionType: "counter_offer",
+      phase: "turn_end",
+    });
+
+    const entries = historyEntriesFromDiff(prev, next, names, 13);
+    expect(
+      entries.some((e) => e.text === "Bob is composing a counter-offer"),
+    ).toBe(true);
+    expect(entries.some((e) => e.text.includes("completed a trade"))).toBe(
+      false,
+    );
   });
 
   it("records rent even when buildings change in the same update", () => {

@@ -5,7 +5,12 @@ import {
   loanInterestDue,
   paydaySalary,
 } from "@repo/shared";
-import type { BuildingLevel, GameEvent, GameState, GoRaceBet } from "@repo/types";
+import type {
+  BuildingLevel,
+  GameEvent,
+  GameState,
+  GoRaceBet,
+} from "@repo/types";
 
 export interface HistoryEntry {
   id: string;
@@ -42,6 +47,7 @@ export interface HistorySnapshot {
   pendingTradeFrom: string | null;
   pendingTradeTo: string | null;
   tradeDraftFrom: string | null;
+  tradeDraftIsCounter: boolean;
   taxBribeCaught: boolean | null;
   winnerId: string | null;
 }
@@ -90,6 +96,7 @@ export function snapshotForHistory(state: GameState): HistorySnapshot {
     pendingTradeFrom: state.pendingTrade?.fromPlayerId ?? null,
     pendingTradeTo: state.pendingTrade?.toPlayerId ?? null,
     tradeDraftFrom: state.tradeDraft?.fromPlayerId ?? null,
+    tradeDraftIsCounter: state.tradeDraft?.isCounter === true,
     taxBribeCaught: state.taxBribe?.caught ?? null,
     winnerId: state.winnerId,
   };
@@ -207,7 +214,9 @@ function logGameEvent(
       if (event.raceBets) {
         for (const [playerId, bet] of Object.entries(event.raceBets)) {
           if (bet === "passed") {
-            push(`${nameOf(playerId, playerNames)} passed on GO Grand Prix betting`);
+            push(
+              `${nameOf(playerId, playerNames)} passed on GO Grand Prix betting`,
+            );
             continue;
           }
           if (bet.color === event.winnerColor) {
@@ -242,7 +251,14 @@ export function historyEntriesFromDiff(
   };
 
   const currentTurnId = next.players[next.currentTurnIndex]?.playerId ?? null;
-  const tradeJustCompleted = !!prev.pendingTradeFrom && !next.pendingTrade;
+  const action = next.lastActionType;
+  const tradeJustCleared = !!prev.pendingTradeFrom && !next.pendingTrade;
+  const tradeJustCompleted =
+    tradeJustCleared && action === "accept_trade";
+  const bankruptThisUpdate = next.players.some(
+    (player) =>
+      player.bankrupt && !(prev.bankrupt[player.playerId] ?? false),
+  );
   const cardJustDrawn =
     !!next.pendingCard && next.pendingCard.cardId !== prev.pendingCardId;
   const cardPlayerId = next.pendingCard?.playerId ?? null;
@@ -422,7 +438,9 @@ export function historyEntriesFromDiff(
       )?.position;
       const moved =
         prevPos !== undefined && nextPos !== undefined && prevPos !== nextPos;
-      if (owner === gainer.playerId && space && moved) {
+      if (action === "accept_trade") {
+        // Covered by the trade completion line.
+      } else if (owner === gainer.playerId && space && moved) {
         push(
           `${nameOf(loser.playerId, playerNames)} paid $${gainer.delta} rent on ${space.name} to ${nameOf(gainer.playerId, playerNames)}`,
         );
@@ -433,9 +451,16 @@ export function historyEntriesFromDiff(
       }
     }
   } else if (losers.length === 1 && gainers.length === 0 && vaultDelta > 0) {
-    push(
-      `${nameOf(losers[0]!.playerId, playerNames)} paid $${-losers[0]!.delta} to the bank`,
-    );
+    const loser = losers[0]!;
+    if (action === "pay_tax") {
+      push(
+        `${nameOf(loser.playerId, playerNames)} paid $${-loser.delta} tax`,
+      );
+    } else {
+      push(
+        `${nameOf(loser.playerId, playerNames)} paid $${-loser.delta} to the bank`,
+      );
+    }
   } else if (
     losers.length === 0 &&
     gainers.length === 1 &&
@@ -455,7 +480,7 @@ export function historyEntriesFromDiff(
     losers.length === 1 &&
     gainers.length === 0 &&
     vaultDelta === 0 &&
-    loanTouched(losers[0]!.playerId)
+    (action === "repay_loan" || loanTouched(losers[0]!.playerId))
   ) {
     const loser = losers[0]!;
     push(
@@ -465,7 +490,7 @@ export function historyEntriesFromDiff(
     losers.length === 0 &&
     gainers.length === 1 &&
     vaultDelta === 0 &&
-    loanTouched(gainers[0]!.playerId)
+    (action === "borrow_loan" || loanTouched(gainers[0]!.playerId))
   ) {
     const gainer = gainers[0]!;
     const balance = next.loans?.[gainer.playerId] ?? 0;
@@ -491,16 +516,23 @@ export function historyEntriesFromDiff(
       (prev.jailed[player.playerId] ?? false) &&
       !(player.playerId in next.jail)
     ) {
-      const doubles =
-        next.lastDiceRoll && next.lastDiceRoll[0] === next.lastDiceRoll[1];
-      if (doubles) {
-        push(
-          `${nameOf(player.playerId, playerNames)} rolled doubles and left jail`,
-        );
+      const name = nameOf(player.playerId, playerNames);
+      if (action === "use_audit_card") {
+        push(`${name} used an Audit release card and left jail`);
+      } else if (
+        action === "pay_jail_fine" ||
+        action === "pay_debt"
+      ) {
+        push(`${name} paid $${JAIL_FINE} to leave jail`);
+      } else if (
+        action === "roll_dice" ||
+        action === "debug_roll_dice" ||
+        (next.lastDiceRoll &&
+          next.lastDiceRoll[0] === next.lastDiceRoll[1])
+      ) {
+        push(`${name} rolled doubles and left jail`);
       } else {
-        push(
-          `${nameOf(player.playerId, playerNames)} paid $${JAIL_FINE} to leave jail`,
-        );
+        push(`${name} left jail`);
       }
     }
   }
@@ -511,57 +543,91 @@ export function historyEntriesFromDiff(
       `${nameOf(next.pendingTrade.fromPlayerId, playerNames)} proposed a trade to ${nameOf(next.pendingTrade.toPlayerId, playerNames)}`,
     );
   }
-  if (tradeJustCompleted && prev.pendingTradeFrom && prev.pendingTradeTo) {
-    push(
-      `${nameOf(prev.pendingTradeFrom, playerNames)} and ${nameOf(prev.pendingTradeTo, playerNames)} completed a trade`,
-    );
+  if (tradeJustCleared && prev.pendingTradeFrom && prev.pendingTradeTo) {
+    const fromName = nameOf(prev.pendingTradeFrom, playerNames);
+    const toName = nameOf(prev.pendingTradeTo, playerNames);
+    if (next.lastActionType === "counter_offer" || next.tradeDraft) {
+      push(
+        `${nameOf(next.tradeDraft?.fromPlayerId ?? prev.pendingTradeTo, playerNames)} is composing a counter-offer`,
+      );
+    } else if (next.lastActionType === "accept_trade") {
+      push(`${fromName} and ${toName} completed a trade`);
+    } else if (next.lastActionType === "cancel_trade") {
+      push(`${fromName} cancelled a trade with ${toName}`);
+    } else if (next.lastActionType === "reject_trade") {
+      push(`${fromName} and ${toName}'s trade was rejected`);
+    } else {
+      push(`${fromName} and ${toName} did not complete a trade`);
+    }
   }
 
   // 9. Buildings and mortgage
-  for (const [spaceId, level] of Object.entries(next.buildings)) {
-    const prevLevel = prev.buildings[spaceId] ?? 0;
-    if (level > prevLevel) {
-      const ownerId = next.ownership[spaceId];
-      push(
-        `${nameOf(ownerId, playerNames)} built a ${buildingLabel(level as BuildingLevel)} on ${spaceName(spaceId)}`,
-      );
-    } else if (level < prevLevel) {
-      const ownerId = next.ownership[spaceId];
-      push(
-        `${nameOf(ownerId, playerNames)} sold a ${buildingLabel(prevLevel as BuildingLevel)} on ${spaceName(spaceId)}`,
-      );
+  if (!bankruptThisUpdate) {
+    for (const [spaceId, level] of Object.entries(next.buildings)) {
+      const prevLevel = prev.buildings[spaceId] ?? 0;
+      if (level > prevLevel) {
+        const ownerId = next.ownership[spaceId];
+        push(
+          `${nameOf(ownerId, playerNames)} built a ${buildingLabel(level as BuildingLevel)} on ${spaceName(spaceId)}`,
+        );
+      } else if (level < prevLevel) {
+        const ownerId = next.ownership[spaceId];
+        push(
+          `${nameOf(ownerId, playerNames)} sold a ${buildingLabel(prevLevel as BuildingLevel)} on ${spaceName(spaceId)}`,
+        );
+      }
     }
-  }
-  for (const [spaceId, mortgaged] of Object.entries(next.mortgaged)) {
-    const wasMortgaged = prev.mortgaged[spaceId] ?? false;
-    if (mortgaged && !wasMortgaged) {
-      const ownerId = next.ownership[spaceId];
-      push(
-        `${nameOf(ownerId, playerNames)} mortgaged ${spaceName(spaceId)}`,
-      );
-    } else if (!mortgaged && wasMortgaged) {
-      const ownerId = next.ownership[spaceId];
-      push(
-        `${nameOf(ownerId, playerNames)} unmortgaged ${spaceName(spaceId)}`,
-      );
+    for (const [spaceId, mortgaged] of Object.entries(next.mortgaged)) {
+      const wasMortgaged = prev.mortgaged[spaceId] ?? false;
+      if (mortgaged && !wasMortgaged) {
+        const ownerId = next.ownership[spaceId];
+        push(
+          `${nameOf(ownerId, playerNames)} mortgaged ${spaceName(spaceId)}`,
+        );
+      } else if (!mortgaged && wasMortgaged) {
+        const ownerId = next.ownership[spaceId];
+        push(
+          `${nameOf(ownerId, playerNames)} unmortgaged ${spaceName(spaceId)}`,
+        );
+      }
     }
   }
 
   // 10. Property acquisitions
-  if (!tradeJustCompleted) {
+  if (!tradeJustCompleted && !bankruptThisUpdate) {
     for (const [spaceId, ownerId] of Object.entries(next.ownership)) {
       if (prev.ownership[spaceId] !== ownerId) {
         const viaAuction =
           prev.auctionActive &&
           !next.auction &&
           prev.auctionSpaceId === spaceId;
-        push(
-          viaAuction
-            ? `${nameOf(ownerId, playerNames)} won ${spaceName(spaceId)} at auction`
-            : `${nameOf(ownerId, playerNames)} bought ${spaceName(spaceId)}`,
-        );
+        if (viaAuction || action === "auction_pass" || action === "auction_bid") {
+          push(
+            `${nameOf(ownerId, playerNames)} won ${spaceName(spaceId)} at auction`,
+          );
+        } else if (
+          action === "buy_property" ||
+          action === null ||
+          action === undefined
+        ) {
+          push(
+            `${nameOf(ownerId, playerNames)} bought ${spaceName(spaceId)}`,
+          );
+        }
       }
     }
+  }
+
+  if (
+    action === "pass_property" &&
+    prev.pendingSpaceId &&
+    !next.pendingSpaceId &&
+    !next.ownership[prev.pendingSpaceId]
+  ) {
+    const passerId = currentTurnId ?? prev.currentTurnPlayerId;
+    push(
+      `${nameOf(passerId, playerNames)} passed on buying ${spaceName(prev.pendingSpaceId)}`,
+    );
   }
 
   // 11. Auction

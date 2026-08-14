@@ -118,6 +118,7 @@ export interface TradeOffer {
 export interface TradeDraft {
   fromPlayerId: string;
   toPlayerId: string;
+  isCounter?: boolean;
 }
 
 export interface ResolvedCard {
@@ -206,6 +207,7 @@ export interface GameState {
   turnNumber: number;
   winnerId: string | null;
   finishReason: FinishReason | null;
+  lastActionType: GameAction["type"] | null;
 }
 
 export type GameAction =
@@ -242,6 +244,7 @@ export type GameAction =
   | { type: "draft_trade"; toPlayerId: string }
   | { type: "accept_trade" }
   | { type: "reject_trade" }
+  | { type: "counter_offer" }
   | { type: "cancel_trade" }
   | { type: "place_race_bet"; color: RaceColor; amount: number }
   | { type: "pass_race_bet" }

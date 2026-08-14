@@ -131,6 +131,7 @@ export function normalizeGameState(state: GameState): GameState {
     consecutiveDoubles: state.consecutiveDoubles ?? 0,
     winnerId: state.winnerId ?? null,
     finishReason: state.finishReason ?? null,
+    lastActionType: state.lastActionType ?? null,
     phase,
   };
 }

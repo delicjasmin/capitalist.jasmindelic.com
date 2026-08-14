@@ -95,11 +95,16 @@ export function describeTurnEvent(
   if (state.tradeDraft) {
     const fromId = state.tradeDraft.fromPlayerId;
     const fromName = formatActorName(fromId, playerNames, sessionUserId);
+    const isCounter = state.tradeDraft.isCounter === true;
     return {
       actorId: fromId,
       actorName: playerNames.get(fromId) ?? "A player",
-      headline: `${fromName} ${fromName === "You" ? "are" : "is"} considering a trade`,
-      detail: "Please hold while they compose their offer.",
+      headline: isCounter
+        ? `${fromName} ${fromName === "You" ? "are" : "is"} composing a counter-offer`
+        : `${fromName} ${fromName === "You" ? "are" : "is"} considering a trade`,
+      detail: isCounter
+        ? "The original offer is withdrawn until they send a new one."
+        : "Please hold while they compose their offer.",
     };
   }
 

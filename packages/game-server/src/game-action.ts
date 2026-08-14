@@ -60,6 +60,7 @@ export const gameActionSchema = z.discriminatedUnion("type", [
   }),
   z.object({ type: z.literal("accept_trade") }),
   z.object({ type: z.literal("reject_trade") }),
+  z.object({ type: z.literal("counter_offer") }),
   z.object({ type: z.literal("cancel_trade") }),
   z.object({
     type: z.literal("place_race_bet"),

@@ -59,6 +59,7 @@ import {
 import {
   acceptTrade,
   cancelTrade,
+  counterOffer,
   draftTrade,
   proposeTrade,
   rejectTrade,
@@ -760,6 +761,22 @@ export function applyAction(
   action: GameAction,
   actorId: string,
 ): ActionResult {
+  const result = applyActionBody(state, action, actorId);
+  if (!result.ok) {
+    return result;
+  }
+
+  return {
+    ok: true,
+    state: { ...result.state, lastActionType: action.type },
+  };
+}
+
+function applyActionBody(
+  state: GameState,
+  action: GameAction,
+  actorId: string,
+): ActionResult {
   if (isGameFinished(state)) {
     return failure("Game is over");
   }
@@ -768,6 +785,7 @@ export function applyAction(
     "draft_trade",
     "accept_trade",
     "reject_trade",
+    "counter_offer",
     "cancel_trade",
     "propose_trade",
     "end_turn",
@@ -883,6 +901,12 @@ export function applyAction(
     case "reject_trade":
       try {
         return success(rejectTrade(state, actorId));
+      } catch (error) {
+        return failure(error instanceof Error ? error.message : "Trade failed");
+      }
+    case "counter_offer":
+      try {
+        return success(counterOffer(state, actorId));
       } catch (error) {
         return failure(error instanceof Error ? error.message : "Trade failed");
       }

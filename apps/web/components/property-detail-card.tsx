@@ -36,7 +36,7 @@ const SPACE_DESCRIPTIONS: Partial<Record<SpaceKind, string>> = {
     "Open the vault and collect the tax pot. However, there's a small chance a thief can steal some of your cash instead.",
   go_to_audit:
     "Sent straight to The Audit Office for up to 3 turns. You do not pass PAYDAY or collect salary.",
-  wildcard: "Draw a Wildcard card.",
+  wildcard: "Draw a Wildcard.",
   bailout_fund: "Draw a Bailout Fund card.",
 };
 
