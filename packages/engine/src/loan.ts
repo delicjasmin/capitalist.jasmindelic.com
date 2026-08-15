@@ -4,6 +4,7 @@ import {
   LOAN_CEILING,
   LOAN_LTV,
   loanInterestDue,
+  mortgageValue,
 } from "@repo/shared";
 import type { GameState } from "@repo/types";
 import { getPlayerProperties } from "./properties";
@@ -31,7 +32,7 @@ export function loanCollateralValue(
       continue;
     }
 
-    total += Math.floor(space.price / 2);
+    total += mortgageValue(space.price);
 
     const level = state.buildings[spaceId] ?? 0;
     if (level > 0 && space.kind === "property") {

@@ -6,8 +6,9 @@ import {
   BOARD_SPACES,
   getPropertyMeta,
   getSpaceById,
+  mortgageValue,
   railroadRent,
-  UNMORTGAGE_INTEREST,
+  unmortgageCost,
 } from "@repo/shared";
 import type {
   GameAction,
@@ -39,14 +40,6 @@ const SPACE_DESCRIPTIONS: Partial<Record<SpaceKind, string>> = {
   wildcard: "Draw a Wildcard.",
   bailout_fund: "Draw a Bailout Fund card.",
 };
-
-function mortgageValue(price: number): number {
-  return Math.floor(price / 2);
-}
-
-function unmortgageCost(price: number): number {
-  return Math.ceil(mortgageValue(price) * (1 + UNMORTGAGE_INTEREST));
-}
 
 function countOwnedInGroup(
   state: GameState,

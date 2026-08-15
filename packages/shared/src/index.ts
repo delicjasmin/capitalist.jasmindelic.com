@@ -10,8 +10,11 @@ export {
   HOTEL_SUPPLY,
   HOUSE_SUPPLY,
   JAIL_FINE,
+  mortgageAssumeInterest,
+  mortgageValue,
   PROPERTY_META,
   UNMORTGAGE_INTEREST,
+  unmortgageCost,
   type PropertyMeta,
 } from "./property-meta";
 export {

@@ -1,5 +1,11 @@
 export { applyAction, createInitialState, getCurrentPlayer } from "./apply";
-export { canManageAssets, canRaiseCashForDebt, getDebtActor, hasPendingDebt, resolveUnpayableDebtState } from "./debt";
+export {
+  canManageAssets,
+  canRaiseCashForDebt,
+  getDebtActor,
+  hasPendingDebt,
+  resolveUnpayableDebtState,
+} from "./debt";
 export {
   buildHouse,
   canBuildHouse,
@@ -21,11 +27,7 @@ export {
   resolveGameEnd,
 } from "./game-end";
 export { resolveStaleGoRace } from "./go-race";
-export {
-  getJailTurns,
-  isInJail,
-  mustPayJailFine,
-} from "./jail";
+export { getJailTurns, isInJail, mustPayJailFine } from "./jail";
 export { ownsStreet, ownsProperty, getPlayerProperties } from "./properties";
 export { computeRent } from "./rent";
 export {
@@ -41,8 +43,8 @@ export {
 export {
   acceptTrade,
   cancelTrade,
+  computeMortgageAssumeCost,
   counterOffer,
-  getTradableProperties,
   proposeTrade,
   rejectTrade,
 } from "./trade";

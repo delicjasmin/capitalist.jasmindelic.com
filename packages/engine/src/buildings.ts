@@ -1,9 +1,8 @@
 import {
   getPropertyMeta,
   getSpaceById,
-  HOTEL_SUPPLY,
-  HOUSE_SUPPLY,
-  UNMORTGAGE_INTEREST,
+  mortgageValue,
+  unmortgageCost,
 } from "@repo/shared";
 import type { BuildingLevel, GameState } from "@repo/types";
 import {
@@ -275,7 +274,7 @@ export function mortgageProperty(
     throw new Error("Cannot mortgage this property");
   }
 
-  let next = creditPlayer(state, playerId, Math.floor(space.price / 2));
+  let next = creditPlayer(state, playerId, mortgageValue(space.price));
   next = cloneState(next);
   next.mortgaged[spaceId] = true;
   return next;
@@ -296,9 +295,7 @@ export function canUnmortgage(
     return false;
   }
 
-  const cost = Math.ceil(
-    Math.floor(space.price / 2) * (1 + UNMORTGAGE_INTEREST),
-  );
+  const cost = unmortgageCost(space.price);
   const player = state.players.find((entry) => entry.playerId === playerId);
 
   return !!player && player.cash >= cost;
@@ -315,9 +312,7 @@ export function unmortgageProperty(
     throw new Error("Cannot unmortgage this property");
   }
 
-  const cost = Math.ceil(
-    Math.floor(space.price / 2) * (1 + UNMORTGAGE_INTEREST),
-  );
+  const cost = unmortgageCost(space.price);
 
   let next = chargePlayer(state, playerId, cost);
   next = cloneState(next);

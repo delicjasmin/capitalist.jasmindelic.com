@@ -1,3 +1,4 @@
+import { computeMortgageAssumeCost } from "@repo/engine";
 import { BAILOUT_FUND_CARDS, BOARD_SPACES, WILDCARD_CARDS } from "@repo/shared";
 import {
   AuditCardInventory,
@@ -103,8 +104,7 @@ export function useTradeOfferOverlay({
     isCounterDraft && tradeDraft?.toPlayerId === sessionUserId;
   const open =
     !isAnimating &&
-    (!!pendingTrade ||
-      (!!tradeDraft && (isDraftProposer || isCounterTarget)));
+    (!!pendingTrade || (!!tradeDraft && (isDraftProposer || isCounterTarget)));
 
   function resetTradeForm() {
     setForm(EMPTY_TRADE_FORM);
@@ -151,21 +151,6 @@ export function useTradeOfferOverlay({
       .map(([spaceId]) => spaceId)
       .filter((spaceId) => (state.buildings[spaceId] ?? 0) === 0),
   );
-
-  function mortgageAssumeCost(propertyIds: string[]) {
-    return propertyIds.reduce((total, spaceId) => {
-      if (!state.mortgaged[spaceId]) {
-        return total;
-      }
-
-      const space = BOARD_SPACES.find((entry) => entry.id === spaceId);
-      if (!space?.price) {
-        return total;
-      }
-
-      return total + Math.ceil(Math.floor(space.price / 2) * 0.1);
-    }, 0);
-  }
 
   const myInventory = state.auditCardInventory[sessionUserId];
   const targetInventory = targetPlayerId
@@ -306,9 +291,9 @@ export function useTradeOfferOverlay({
         };
 
     const mortgageCost = isRecipient
-      ? mortgageAssumeCost(pendingTrade.fromProperties)
+      ? computeMortgageAssumeCost(state, pendingTrade.fromProperties)
       : isProposer
-        ? mortgageAssumeCost(pendingTrade.toProperties)
+        ? computeMortgageAssumeCost(state, pendingTrade.toProperties)
         : 0;
 
     return {
@@ -435,8 +420,14 @@ export function useTradeOfferOverlay({
   const partnerName = targetPlayerId
     ? (playerNames.get(targetPlayerId) ?? "Player")
     : "Player";
-  const partnerMortgageCost = mortgageAssumeCost(selectedOfferProperties);
-  const myMortgageCost = mortgageAssumeCost(selectedRequestProperties);
+  const partnerMortgageCost = computeMortgageAssumeCost(
+    state,
+    selectedOfferProperties,
+  );
+  const myMortgageCost = computeMortgageAssumeCost(
+    state,
+    selectedRequestProperties,
+  );
   const composeBlockReason = !targetPlayerId
     ? null
     : requestCash + partnerCash < partnerMortgageCost
@@ -457,9 +448,7 @@ export function useTradeOfferOverlay({
       <>
         <BoardActionButton
           label={isCounterDraft ? "Send counter" : "Send offer"}
-          disabled={
-            isActionPending || !targetPlayerId || !!composeBlockReason
-          }
+          disabled={isActionPending || !targetPlayerId || !!composeBlockReason}
           onClick={() => {
             if (!targetPlayerId || composeBlockReason) {
               return;
@@ -573,7 +562,7 @@ export function useTradeOfferOverlay({
           />
         </div>
         {composeBlockReason ? (
-          <p className="text-red-800/80 mt-2 text-xs">{composeBlockReason}</p>
+          <p className="mt-2 text-xs text-red-800/80">{composeBlockReason}</p>
         ) : targetPlayerId && myMortgageCost > 0 ? (
           <p className="text-ink/70 mt-2 text-xs">
             You would pay ${myMortgageCost} to assume mortgaged properties you
@@ -637,7 +626,10 @@ function TradeComposeSection({
       </p>
       <label className="text-ink/70 mt-2 block text-xs">
         Cash
-        <span className="text-ink/45"> · up to ${cashMax.toLocaleString()}</span>
+        <span className="text-ink/45">
+          {" "}
+          · up to ${cashMax.toLocaleString()}
+        </span>
         <input
           type="number"
           inputMode="numeric"

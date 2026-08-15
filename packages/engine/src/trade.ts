@@ -1,10 +1,10 @@
-import { getSpaceById, UNMORTGAGE_INTEREST } from "@repo/shared";
+import { getSpaceById, mortgageAssumeInterest } from "@repo/shared";
 import {
   EMPTY_AUDIT_CARD_COUNTS,
   type GameState,
   type TradeOffer,
 } from "@repo/types";
-import { getPlayerProperties, ownsProperty } from "./properties";
+import { ownsProperty } from "./properties";
 import { transferCash } from "./rent";
 import { cloneState, getCurrentPlayer, updatePlayer } from "./state";
 
@@ -15,7 +15,7 @@ function computeMortgageInterest(spaceId: string): number {
     return 0;
   }
 
-  return Math.ceil(Math.floor(space.price / 2) * UNMORTGAGE_INTEREST);
+  return mortgageAssumeInterest(space.price);
 }
 
 function getAuditCardCounts(state: GameState, playerId: string) {
@@ -133,7 +133,7 @@ function validateTradeAssets(
   return null;
 }
 
-function computeMortgageAssumeCost(
+export function computeMortgageAssumeCost(
   state: GameState,
   properties: string[],
 ): number {
@@ -484,14 +484,3 @@ export function cancelTrade(state: GameState, actorId: string): GameState {
   next.tradeDraft = null;
   return next;
 }
-
-export function getTradableProperties(
-  state: GameState,
-  playerId: string,
-): string[] {
-  return getPlayerProperties(state, playerId).filter((spaceId) => {
-    return (state.buildings[spaceId] ?? 0) === 0;
-  });
-}
-
-export { computeMortgageAssumeCost };

@@ -3,6 +3,18 @@ export const HOTEL_SUPPLY = 12;
 export const JAIL_FINE = 50;
 export const UNMORTGAGE_INTEREST = 0.1;
 
+export function mortgageValue(price: number): number {
+  return Math.floor(price / 2);
+}
+
+export function unmortgageCost(price: number): number {
+  return Math.ceil(mortgageValue(price) * (1 + UNMORTGAGE_INTEREST));
+}
+
+export function mortgageAssumeInterest(price: number): number {
+  return Math.ceil(mortgageValue(price) * UNMORTGAGE_INTEREST);
+}
+
 export interface PropertyMeta {
   houseCost: number;
   /** [base, 1 house, 2, 3, 4, hotel] */
