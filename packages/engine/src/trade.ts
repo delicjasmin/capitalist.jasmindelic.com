@@ -169,15 +169,12 @@ export function proposeTrade(
     throw new Error("Invalid trade partner");
   }
 
-  const fromAuditCards = offer.fromAuditCards ?? { ...EMPTY_AUDIT_CARD_COUNTS };
-  const toAuditCards = offer.toAuditCards ?? { ...EMPTY_AUDIT_CARD_COUNTS };
-
   const fromError = validateTradeAssets(
     state,
     fromPlayerId,
     offer.fromCash,
     offer.fromProperties,
-    fromAuditCards,
+    offer.fromAuditCards,
   );
 
   if (fromError) {
@@ -189,7 +186,7 @@ export function proposeTrade(
     offer.toPlayerId,
     offer.toCash,
     offer.toProperties,
-    toAuditCards,
+    offer.toAuditCards,
   );
 
   if (toError) {
@@ -232,8 +229,8 @@ export function proposeTrade(
     toCash: offer.toCash,
     fromProperties: [...offer.fromProperties],
     toProperties: [...offer.toProperties],
-    fromAuditCards: { ...fromAuditCards },
-    toAuditCards: { ...toAuditCards },
+    fromAuditCards: { ...offer.fromAuditCards },
+    toAuditCards: { ...offer.toAuditCards },
   };
 
   return next;
@@ -267,7 +264,7 @@ export function draftTrade(
   }
 
   const next = cloneState(state);
-  next.tradeDraft = { fromPlayerId: actorId, toPlayerId };
+  next.tradeDraft = { fromPlayerId: actorId, toPlayerId, isCounter: false };
   return next;
 }
 
@@ -458,7 +455,7 @@ export function cancelTrade(state: GameState, actorId: string): GameState {
     const draft = state.tradeDraft;
     const canCancel =
       actorId === draft.fromPlayerId ||
-      (draft.isCounter === true && actorId === draft.toPlayerId);
+      (draft.isCounter && actorId === draft.toPlayerId);
 
     if (!canCancel) {
       throw new Error("Only the proposer can cancel a trade draft");

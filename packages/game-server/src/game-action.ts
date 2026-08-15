@@ -1,5 +1,4 @@
 import type { GameAction, GameState } from "@repo/types";
-import { normalizeGameState } from "@repo/engine/game-end";
 import { resolveStaleGoRace } from "@repo/engine/go-race";
 import { getSalaryOffer } from "@repo/shared";
 import { z } from "zod";
@@ -22,7 +21,6 @@ export const gameActionSchema = z.discriminatedUnion("type", [
   }),
   z.object({ type: z.literal("auction_pass") }),
   z.object({ type: z.literal("pay_debt") }),
-  z.object({ type: z.literal("pay_rent") }),
   z.object({ type: z.literal("pay_tax") }),
   z.object({ type: z.literal("attempt_tax_bribe") }),
   z.object({ type: z.literal("end_turn") }),
@@ -51,8 +49,8 @@ export const gameActionSchema = z.discriminatedUnion("type", [
     requestCash: z.number().int().min(0),
     offerProperties: z.array(spaceIdSchema),
     requestProperties: z.array(spaceIdSchema),
-    offerAuditCards: auditCardCountsSchema.optional(),
-    requestAuditCards: auditCardCountsSchema.optional(),
+    offerAuditCards: auditCardCountsSchema,
+    requestAuditCards: auditCardCountsSchema,
   }),
   z.object({
     type: z.literal("draft_trade"),
@@ -97,5 +95,5 @@ export function parseGameState(state: unknown): GameState {
     throw new Error("Game state is missing");
   }
 
-  return resolveStaleGoRace(normalizeGameState(state as GameState));
+  return resolveStaleGoRace(state as GameState);
 }

@@ -17,7 +17,7 @@ export function getPlayerPaydaySalary(
   playerId: string,
 ): number {
   const player = state.players.find((entry) => entry.playerId === playerId);
-  return paydaySalary(player?.salaryRaisePercent ?? 0);
+  return paydaySalary(player ? player.salaryRaisePercent : 0);
 }
 
 export function beginSalaryNegotiation(
@@ -37,7 +37,7 @@ export function beginSalaryNegotiation(
     return finalizeTurnPhase(next);
   }
 
-  const offers = availableSalaryOffers(player.salaryRaisePercent ?? 0);
+  const offers = availableSalaryOffers(player.salaryRaisePercent);
   if (offers.length === 0) {
     const next = cloneState(state);
     next.phase = "turn_end";
@@ -74,7 +74,7 @@ export function selectSalaryOffer(
   }
 
   const player = state.players.find((entry) => entry.playerId === actorId);
-  const offers = availableSalaryOffers(player?.salaryRaisePercent ?? 0);
+  const offers = availableSalaryOffers(player ? player.salaryRaisePercent : 0);
   if (!offers.some((offer) => offer.raisePercent === raisePercent)) {
     throw new Error("That offer is not available");
   }
@@ -121,7 +121,7 @@ export function rollSalaryNegotiation(
     throw new Error("Player not found");
   }
 
-  const available = availableSalaryOffers(player.salaryRaisePercent ?? 0);
+  const available = availableSalaryOffers(player.salaryRaisePercent);
   if (!available.some((entry) => entry.raisePercent === offer.raisePercent)) {
     throw new Error("That offer no longer fits under the salary cap");
   }
@@ -141,7 +141,7 @@ export function rollSalaryNegotiation(
     next = updatePlayer(next, actorId, {
       salaryRaisePercent: Math.min(
         MAX_SALARY_RAISE_PERCENT,
-        (player.salaryRaisePercent ?? 0) + offer.raisePercent,
+        player.salaryRaisePercent + offer.raisePercent,
       ),
     });
   }

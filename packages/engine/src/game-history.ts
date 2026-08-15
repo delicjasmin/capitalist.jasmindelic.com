@@ -64,7 +64,7 @@ export function snapshotForHistory(state: GameState): HistorySnapshot {
     positions[player.playerId] = player.position;
     jailed[player.playerId] = player.playerId in state.jail;
     bankrupt[player.playerId] = player.bankrupt;
-    salaryRaisePercent[player.playerId] = player.salaryRaisePercent ?? 0;
+    salaryRaisePercent[player.playerId] = player.salaryRaisePercent;
     loans[player.playerId] = state.loans[player.playerId] ?? 0;
   }
 
@@ -96,7 +96,7 @@ export function snapshotForHistory(state: GameState): HistorySnapshot {
     pendingTradeFrom: state.pendingTrade?.fromPlayerId ?? null,
     pendingTradeTo: state.pendingTrade?.toPlayerId ?? null,
     tradeDraftFrom: state.tradeDraft?.fromPlayerId ?? null,
-    tradeDraftIsCounter: state.tradeDraft?.isCounter === true,
+    tradeDraftIsCounter: state.tradeDraft?.isCounter ?? false,
     taxBribeCaught: state.taxBribe?.caught ?? null,
     winnerId: state.winnerId,
   };
@@ -301,7 +301,7 @@ export function historyEntriesFromDiff(
     const sentToJail = wasSentToJail(prev, next, player.playerId);
 
     if (didCollectGoSalary(prevPos, player.position, cashDelta, sentToJail)) {
-      const salary = paydaySalary(player.salaryRaisePercent ?? 0);
+      const salary = paydaySalary(player.salaryRaisePercent);
       const interest = loanInterestDue(prev.loans?.[player.playerId] ?? 0);
       if (interest > 0) {
         push(
@@ -648,7 +648,7 @@ export function historyEntriesFromDiff(
   // 12. Salary negotiation
   for (const player of next.players) {
     const beforeRaise = prev.salaryRaisePercent[player.playerId] ?? 0;
-    const afterRaise = player.salaryRaisePercent ?? 0;
+    const afterRaise = player.salaryRaisePercent;
     if (afterRaise > beforeRaise) {
       const gained = afterRaise - beforeRaise;
       push(

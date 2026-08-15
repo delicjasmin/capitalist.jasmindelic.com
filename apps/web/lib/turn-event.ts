@@ -95,7 +95,7 @@ export function describeTurnEvent(
   if (state.tradeDraft) {
     const fromId = state.tradeDraft.fromPlayerId;
     const fromName = formatActorName(fromId, playerNames, sessionUserId);
-    const isCounter = state.tradeDraft.isCounter === true;
+    const isCounter = state.tradeDraft.isCounter;
     return {
       actorId: fromId,
       actorName: playerNames.get(fromId) ?? "A player",

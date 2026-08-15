@@ -1,6 +1,5 @@
 import { getSpace, isPurchasable, JAIL_FINE } from "@repo/shared";
 import {
-  EMPTY_AUDIT_CARD_COUNTS,
   type ActionResult,
   type CardDeck,
   type GameAction,
@@ -794,7 +793,6 @@ function applyActionBody(
     "auction_pass",
     "acknowledge_card",
     "pay_debt",
-    "pay_rent",
     "place_race_bet",
     "pass_race_bet",
     "advance_go_race",
@@ -844,7 +842,6 @@ function applyActionBody(
     case "auction_pass":
       return handleAuctionPass(state, actorId);
     case "pay_debt":
-    case "pay_rent":
       return handlePayDebt(state, actorId);
     case "pay_tax":
       return handlePayTax(state, actorId);
@@ -875,12 +872,8 @@ function applyActionBody(
             toCash: action.requestCash,
             fromProperties: action.offerProperties,
             toProperties: action.requestProperties,
-            fromAuditCards: action.offerAuditCards ?? {
-              ...EMPTY_AUDIT_CARD_COUNTS,
-            },
-            toAuditCards: action.requestAuditCards ?? {
-              ...EMPTY_AUDIT_CARD_COUNTS,
-            },
+            fromAuditCards: action.offerAuditCards,
+            toAuditCards: action.requestAuditCards,
           }),
         );
       } catch (error) {

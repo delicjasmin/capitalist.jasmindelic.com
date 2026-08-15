@@ -3,7 +3,6 @@ import {
   forceFinishGame,
   getActivePlayers,
   isGameFinished,
-  normalizeGameState,
 } from "@repo/engine";
 import {
   getRedisClient,
@@ -236,7 +235,7 @@ async function loadInProgressGame(
   }
 
   assertGameInProgress(hydrated);
-  const state = normalizeGameState(parseGameState(hydrated.state));
+  const state = parseGameState(hydrated.state);
 
   if (isGameFinished(state)) {
     throw new GameServiceError("BAD_REQUEST", "Game is over");

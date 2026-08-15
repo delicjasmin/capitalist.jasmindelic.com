@@ -97,7 +97,7 @@ export function useTradeOfferOverlay({
 
   const pendingTrade = state.pendingTrade;
   const tradeDraft = state.tradeDraft;
-  const isCounterDraft = tradeDraft?.isCounter === true;
+  const isCounterDraft = tradeDraft?.isCounter ?? false;
   const targetPlayerId = tradeDraft?.toPlayerId ?? null;
   const isDraftProposer = tradeDraft?.fromPlayerId === sessionUserId;
   const isCounterTarget =

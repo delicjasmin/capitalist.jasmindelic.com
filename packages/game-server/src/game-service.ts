@@ -2,7 +2,6 @@ import type { Prisma, PrismaClient } from "@repo/database";
 import {
   applyAction,
   isGameFinished,
-  normalizeGameState,
   resolveStaleGoRace,
   resolveUnpayableDebtState,
 } from "@repo/engine";
@@ -53,9 +52,7 @@ export interface PublicGameUpdate {
 }
 
 function reconcileState(state: GameState): GameState {
-  return resolveUnpayableDebtState(
-    resolveStaleGoRace(normalizeGameState(state)),
-  );
+  return resolveUnpayableDebtState(resolveStaleGoRace(state));
 }
 
 function mergeGameState(
@@ -210,10 +207,9 @@ export async function reconcileGameIfNeeded(
   const sourceState =
     (hydrated.state as GameState | null) ??
     (game.state as unknown as GameState);
-  const normalized = normalizeGameState(sourceState);
-  const reconciled = reconcileState(normalized);
+  const reconciled = reconcileState(sourceState);
 
-  if (!shouldPgCheckpointOnReconcile(normalized, reconciled)) {
+  if (!shouldPgCheckpointOnReconcile(sourceState, reconciled)) {
     return hydrated;
   }
 

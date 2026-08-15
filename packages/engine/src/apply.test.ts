@@ -14,7 +14,6 @@ import {
   historyEntriesFromDiff,
   type HistorySnapshot,
 } from "./game-history";
-import { normalizeGameState } from "./game-end";
 import { getAuctionOrder } from "./auction";
 import { resolveStaleGoRace, pickRaceWinner } from "./go-race";
 import { computeRent } from "./rent";
@@ -1241,6 +1240,7 @@ describe("applyAction", () => {
     expect(draft.state.tradeDraft).toEqual({
       fromPlayerId: "p1",
       toPlayerId: "p2",
+      isCounter: false,
     });
 
     const cancel = applyAction(draft.state, { type: "cancel_trade" }, "p1");
@@ -1265,6 +1265,8 @@ describe("applyAction", () => {
         requestCash: 0,
         offerProperties: [],
         requestProperties: [],
+        offerAuditCards: { wildcard: 0, bailout_fund: 0 },
+        requestAuditCards: { wildcard: 0, bailout_fund: 0 },
       },
       "p1",
     );
@@ -1291,6 +1293,8 @@ describe("applyAction", () => {
         requestCash: 0,
         offerProperties: ["scrap-yard"],
         requestProperties: [],
+        offerAuditCards: { wildcard: 0, bailout_fund: 0 },
+        requestAuditCards: { wildcard: 0, bailout_fund: 0 },
       },
       "p1",
     );
@@ -1321,6 +1325,8 @@ describe("applyAction", () => {
         requestCash: 100,
         offerProperties: ["corner-bodega"],
         requestProperties: ["scrap-yard"],
+        offerAuditCards: { wildcard: 0, bailout_fund: 0 },
+        requestAuditCards: { wildcard: 0, bailout_fund: 0 },
       },
       "p2",
     );
@@ -1501,19 +1507,6 @@ describe("applyAction", () => {
 
     expect(roll.state.jail["p1"]).toBeDefined();
     expect(roll.state.phase).toBe("turn_end");
-  });
-
-  it("repairs roll phase when the current player is jailed", () => {
-    const state = normalizeGameState({
-      ...createInitialState(["p1", "p2"]),
-      phase: "roll",
-      jail: { p1: { turns: 0 } },
-      players: players(createInitialState(["p1", "p2"])).map((player, index) =>
-        index === 0 ? { ...player, position: 10 } : player,
-      ),
-    });
-
-    expect(state.phase).toBe("jail_decision");
   });
 
   it("uses debt_decision for jail fine when short on cash", () => {
@@ -1987,10 +1980,18 @@ describe("historyEntriesFromDiff", () => {
   }
 
   function minimalState(
-    overrides: Partial<GameState> & {
-      players: GameState["players"];
+    overrides: Omit<Partial<GameState>, "players"> & {
+      players: Array<{
+        playerId: string;
+        seat: number;
+        position: number;
+        cash: number;
+        bankrupt: boolean;
+        salaryRaisePercent?: number;
+      }>;
     },
   ): GameState {
+    const { players: overridePlayers, ...rest } = overrides;
     return {
       ownership: {},
       buildings: {},
@@ -2004,11 +2005,15 @@ describe("historyEntriesFromDiff", () => {
       bailoutFundDeck: [],
       pendingCard: null,
       pendingTrade: null,
+      tradeDraft: null,
       pendingDebtQueue: [],
       resumePhase: null,
       auction: null,
       vaultPot: 0,
       goRace: null,
+      salaryNegotiation: null,
+      taxBribe: null,
+      pendingTaxJail: null,
       loans: {},
       eventSeq: 0,
       lastEvent: null,
@@ -2020,8 +2025,13 @@ describe("historyEntriesFromDiff", () => {
       lastDiceRoll: null,
       winnerId: null,
       finishReason: null,
-      ...overrides,
-    } as GameState;
+      lastActionType: null,
+      ...rest,
+      players: overridePlayers.map((player) => ({
+        ...player,
+        salaryRaisePercent: player.salaryRaisePercent ?? 0,
+      })),
+    };
   }
 
   it("records a property purchase", () => {

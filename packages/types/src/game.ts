@@ -55,7 +55,7 @@ export interface PlayerState {
   position: number;
   cash: number;
   bankrupt: boolean;
-  salaryRaisePercent?: number;
+  salaryRaisePercent: number;
 }
 
 export type TurnPhase =
@@ -118,7 +118,7 @@ export interface TradeOffer {
 export interface TradeDraft {
   fromPlayerId: string;
   toPlayerId: string;
-  isCounter?: boolean;
+  isCounter: boolean;
 }
 
 export interface ResolvedCard {
@@ -218,7 +218,6 @@ export type GameAction =
   | { type: "auction_bid"; amount: number }
   | { type: "auction_pass" }
   | { type: "pay_debt" }
-  | { type: "pay_rent" }
   | { type: "pay_tax" }
   | { type: "attempt_tax_bribe" }
   | { type: "end_turn" }
@@ -238,8 +237,8 @@ export type GameAction =
       requestCash: number;
       offerProperties: string[];
       requestProperties: string[];
-      offerAuditCards?: { wildcard: number; bailout_fund: number };
-      requestAuditCards?: { wildcard: number; bailout_fund: number };
+      offerAuditCards: { wildcard: number; bailout_fund: number };
+      requestAuditCards: { wildcard: number; bailout_fund: number };
     }
   | { type: "draft_trade"; toPlayerId: string }
   | { type: "accept_trade" }
