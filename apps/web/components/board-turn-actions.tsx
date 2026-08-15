@@ -124,7 +124,10 @@ export function BoardTurnActions({
   const [dismissThief, setDismissThief] = useState<number | null>(null);
   const myPlayer = state.players.find((p) => p.playerId === sessionUserId);
   const inJail = sessionUserId in state.jail;
-  const jailCards = state.auditCards[sessionUserId];
+  const holdsWildcardRelease =
+    state.auditReleaseHolder.wildcard === sessionUserId;
+  const holdsBailoutRelease =
+    state.auditReleaseHolder.bailout_fund === sessionUserId;
   const actionsLocked = isActionPending || isAnimating;
   const landed = !isAnimating;
 
@@ -495,7 +498,7 @@ export function BoardTurnActions({
               disabled={actionsLocked}
               onClick={() => void dispatchAction({ type: "pay_jail_fine" })}
             />
-            {jailCards?.wildcard ? (
+            {holdsWildcardRelease ? (
               <BoardActionButton
                 label="Use Wildcard"
                 variant="secondary"
@@ -508,7 +511,7 @@ export function BoardTurnActions({
                 }
               />
             ) : null}
-            {jailCards?.bailout_fund ? (
+            {holdsBailoutRelease ? (
               <BoardActionButton
                 label="Use Bailout card"
                 variant="secondary"

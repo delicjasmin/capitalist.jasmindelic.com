@@ -5,9 +5,9 @@ import { z } from "zod";
 
 const spaceIdSchema = z.string().min(1);
 
-const auditCardCountsSchema = z.object({
-  wildcard: z.number().int().min(0).max(4),
-  bailout_fund: z.number().int().min(0).max(4),
+const auditReleaseFlagsSchema = z.object({
+  wildcard: z.boolean(),
+  bailout_fund: z.boolean(),
 });
 
 export const gameActionSchema = z.discriminatedUnion("type", [
@@ -49,8 +49,8 @@ export const gameActionSchema = z.discriminatedUnion("type", [
     requestCash: z.number().int().min(0),
     offerProperties: z.array(spaceIdSchema),
     requestProperties: z.array(spaceIdSchema),
-    offerAuditCards: auditCardCountsSchema,
-    requestAuditCards: auditCardCountsSchema,
+    offerAuditRelease: auditReleaseFlagsSchema,
+    requestAuditRelease: auditReleaseFlagsSchema,
   }),
   z.object({
     type: z.literal("draft_trade"),

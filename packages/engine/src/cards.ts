@@ -19,29 +19,39 @@ import { resolveLanding } from "./resolve";
 import { getPlayerPaydaySalary } from "./salary";
 import { cloneState } from "./state";
 
-function heldAuditCardIndices(state: GameState, deck: CardDeck): Set<number> {
-  const held = new Set<number>();
+export function releaseCardIndex(deck: CardDeck): number {
+  const definitions = deck === "wildcard" ? WILDCARD_CARDS : BAILOUT_FUND_CARDS;
+  const index = definitions.findIndex(
+    (card) => card.effect.type === "get_out_of_audit_free",
+  );
 
-  for (const inventory of Object.values(state.auditCardInventory ?? {})) {
-    for (const cardIndex of inventory[deck]) {
-      held.add(cardIndex);
-    }
+  if (index < 0) {
+    throw new Error(`No audit release card in ${deck} deck`);
   }
 
-  return held;
+  return index;
 }
 
-/** Reshuffle draw pile, excluding get-out cards players are holding. */
+export function playerHoldsRelease(
+  state: GameState,
+  playerId: string,
+  deck: CardDeck,
+): boolean {
+  return state.auditReleaseHolder[deck] === playerId;
+}
+
+/** Reshuffle draw pile, excluding the release card if a player is holding it. */
 function reshuffleDeckExcludingHeld(
   state: GameState,
   deck: CardDeck,
   deckSize: number,
 ): number[] {
-  const held = heldAuditCardIndices(state, deck);
+  const heldIndex =
+    state.auditReleaseHolder[deck] !== null ? releaseCardIndex(deck) : null;
   const available = Array.from(
     { length: deckSize },
     (_, index) => index,
-  ).filter((index) => !held.has(index));
+  ).filter((index) => index !== heldIndex);
 
   for (let i = available.length - 1; i > 0; i -= 1) {
     const j = Math.floor(Math.random() * (i + 1));
@@ -310,28 +320,16 @@ function applyCardEffect(
   }
 }
 
-function addAuditCardToInventory(
+function assignAuditRelease(
   state: GameState,
   playerId: string,
   deck: CardDeck,
-  cardIndex: number,
 ): GameState {
   const next = cloneState(state);
-  const cards = next.auditCards[playerId] ?? { wildcard: 0, bailout_fund: 0 };
-  next.auditCards[playerId] = {
-    ...cards,
-    [deck]: cards[deck] + 1,
+  next.auditReleaseHolder = {
+    ...next.auditReleaseHolder,
+    [deck]: playerId,
   };
-
-  const inventory = next.auditCardInventory[playerId] ?? {
-    wildcard: [],
-    bailout_fund: [],
-  };
-  next.auditCardInventory[playerId] = {
-    ...inventory,
-    [deck]: [...inventory[deck], cardIndex],
-  };
-
   return next;
 }
 
@@ -340,46 +338,41 @@ export function returnAuditCardToDeck(
   playerId: string,
   deck: CardDeck,
 ): GameState {
-  const cards = state.auditCards[playerId];
-
-  if (!cards || cards[deck] < 1) {
+  if (!playerHoldsRelease(state, playerId, deck)) {
     throw new Error("You do not have that audit card");
   }
 
-  const inventory = state.auditCardInventory[playerId] ?? {
-    wildcard: [],
-    bailout_fund: [],
-  };
-  const deckInventory = [...inventory[deck]];
-  const cardIndex = deckInventory.pop();
-
-  if (cardIndex === undefined) {
-    throw new Error("Audit card inventory missing");
-  }
-
-  let next = cloneState(state);
-  next.auditCards[playerId] = { ...cards, [deck]: cards[deck] - 1 };
-
-  if (
-    next.auditCards[playerId]!.wildcard === 0 &&
-    next.auditCards[playerId]!.bailout_fund === 0
-  ) {
-    delete next.auditCards[playerId];
-  }
-
-  const updatedInventory = {
-    ...inventory,
-    [deck]: deckInventory,
+  const cardIndex = releaseCardIndex(deck);
+  const next = cloneState(state);
+  next.auditReleaseHolder = {
+    ...next.auditReleaseHolder,
+    [deck]: null,
   };
 
-  if (
-    updatedInventory.wildcard.length === 0 &&
-    updatedInventory.bailout_fund.length === 0
-  ) {
-    delete next.auditCardInventory[playerId];
+  if (deck === "wildcard") {
+    next.wildcardDeck = [...next.wildcardDeck, cardIndex];
   } else {
-    next.auditCardInventory[playerId] = updatedInventory;
+    next.bailoutFundDeck = [...next.bailoutFundDeck, cardIndex];
   }
+
+  return next;
+}
+
+/** Return a held release card to its deck bottom without requiring a player id. */
+export function returnHeldReleaseToDeck(
+  state: GameState,
+  deck: CardDeck,
+): GameState {
+  if (state.auditReleaseHolder[deck] === null) {
+    return state;
+  }
+
+  const cardIndex = releaseCardIndex(deck);
+  const next = cloneState(state);
+  next.auditReleaseHolder = {
+    ...next.auditReleaseHolder,
+    [deck]: null,
+  };
 
   if (deck === "wildcard") {
     next.wildcardDeck = [...next.wildcardDeck, cardIndex];
@@ -416,7 +409,7 @@ export function drawAndApplyCard(
   }
 
   if (card.effect.type === "get_out_of_audit_free") {
-    next = addAuditCardToInventory(next, playerId, deck, cardIndex);
+    next = assignAuditRelease(next, playerId, deck);
   } else if (!isMovementEffect(card.effect)) {
     // Cash / debt effects apply immediately; movement waits for Continue.
     next = applyCardEffect(next, playerId, card.effect);

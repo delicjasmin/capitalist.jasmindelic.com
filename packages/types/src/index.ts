@@ -1,6 +1,8 @@
 export type {
   ActionResult,
   AuctionState,
+  AuditReleaseFlags,
+  AuditReleaseHolder,
   BuildingLevel,
   CardDeck,
   DebtReason,
@@ -11,7 +13,6 @@ export type {
   GameState,
   GoRaceBet,
   GoRaceState,
-  AuditCardInventory,
   JailState,
   PendingDebt,
   PlayerState,
@@ -26,7 +27,7 @@ export type {
   TradeOffer,
   TurnPhase,
 } from "./game";
-export { COLOR_GROUP_ORDER, EMPTY_AUDIT_CARD_COUNTS } from "./game";
+export { CARD_DECKS, COLOR_GROUP_ORDER } from "./game";
 export {
   GIVE_UP_COOLDOWN_SECONDS,
   GIVE_UP_VOTE_DURATION_MS,

@@ -34,8 +34,7 @@ export function createInitialState(playerIds: string[]): GameState {
     mortgaged: {},
     houseSupply: HOUSE_SUPPLY,
     hotelSupply: HOTEL_SUPPLY,
-    auditCards: {},
-    auditCardInventory: {},
+    auditReleaseHolder: { wildcard: null, bailout_fund: null },
     jail: {},
     wildcardDeck: createShuffledDeck(WILDCARD_CARDS.length),
     bailoutFundDeck: createShuffledDeck(BAILOUT_FUND_CARDS.length),
@@ -82,18 +81,7 @@ export function cloneState(state: GameState): GameState {
     ownership: { ...state.ownership },
     buildings: { ...state.buildings },
     mortgaged: { ...state.mortgaged },
-    auditCards: Object.fromEntries(
-      Object.entries(state.auditCards).map(([id, cards]) => [id, { ...cards }]),
-    ),
-    auditCardInventory: Object.fromEntries(
-      Object.entries(state.auditCardInventory ?? {}).map(([id, inventory]) => [
-        id,
-        {
-          wildcard: [...inventory.wildcard],
-          bailout_fund: [...inventory.bailout_fund],
-        },
-      ]),
-    ),
+    auditReleaseHolder: { ...state.auditReleaseHolder },
     jail: { ...state.jail },
     wildcardDeck: [...state.wildcardDeck],
     bailoutFundDeck: [...state.bailoutFundDeck],
@@ -103,8 +91,8 @@ export function cloneState(state: GameState): GameState {
           ...state.pendingTrade,
           fromProperties: [...state.pendingTrade.fromProperties],
           toProperties: [...state.pendingTrade.toProperties],
-          fromAuditCards: { ...state.pendingTrade.fromAuditCards },
-          toAuditCards: { ...state.pendingTrade.toAuditCards },
+          fromAuditRelease: { ...state.pendingTrade.fromAuditRelease },
+          toAuditRelease: { ...state.pendingTrade.toAuditRelease },
         }
       : null,
     tradeDraft: state.tradeDraft ? { ...state.tradeDraft } : null,

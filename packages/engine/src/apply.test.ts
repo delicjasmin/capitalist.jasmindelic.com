@@ -788,8 +788,7 @@ describe("applyAction", () => {
     expect(roll.ok).toBe(true);
     if (!roll.ok) return;
 
-    expect(roll.state.auditCards.p1?.wildcard).toBe(1);
-    expect(roll.state.auditCardInventory.p1?.wildcard).toEqual([7]);
+    expect(roll.state.auditReleaseHolder.wildcard).toBe("p1");
     expect(roll.state.wildcardDeck).toEqual([]);
     expect(roll.state.wildcardDeck.includes(7)).toBe(false);
 
@@ -811,7 +810,7 @@ describe("applyAction", () => {
     expect(reshuffled.ok).toBe(true);
     if (!reshuffled.ok) return;
 
-    expect(reshuffled.state.auditCardInventory.p1?.wildcard).toEqual([7]);
+    expect(reshuffled.state.auditReleaseHolder.wildcard).toBe("p1");
     expect(reshuffled.state.wildcardDeck.includes(7)).toBe(false);
     // Held card must not reappear as a duplicate draw either.
     expect(reshuffled.state.pendingCard?.cardId).not.toBe("wildcard-8");
@@ -1208,8 +1207,8 @@ describe("applyAction", () => {
         requestCash: 0,
         offerProperties: ["scrap-yard"],
         requestProperties: [],
-        offerAuditCards: { wildcard: 0, bailout_fund: 0 },
-        requestAuditCards: { wildcard: 0, bailout_fund: 0 },
+        offerAuditRelease: { wildcard: false, bailout_fund: false },
+        requestAuditRelease: { wildcard: false, bailout_fund: false },
       },
       "p1",
     );
@@ -1265,8 +1264,8 @@ describe("applyAction", () => {
         requestCash: 0,
         offerProperties: [],
         requestProperties: [],
-        offerAuditCards: { wildcard: 0, bailout_fund: 0 },
-        requestAuditCards: { wildcard: 0, bailout_fund: 0 },
+        offerAuditRelease: { wildcard: false, bailout_fund: false },
+        requestAuditRelease: { wildcard: false, bailout_fund: false },
       },
       "p1",
     );
@@ -1293,8 +1292,8 @@ describe("applyAction", () => {
         requestCash: 0,
         offerProperties: ["scrap-yard"],
         requestProperties: [],
-        offerAuditCards: { wildcard: 0, bailout_fund: 0 },
-        requestAuditCards: { wildcard: 0, bailout_fund: 0 },
+        offerAuditRelease: { wildcard: false, bailout_fund: false },
+        requestAuditRelease: { wildcard: false, bailout_fund: false },
       },
       "p1",
     );
@@ -1325,8 +1324,8 @@ describe("applyAction", () => {
         requestCash: 100,
         offerProperties: ["corner-bodega"],
         requestProperties: ["scrap-yard"],
-        offerAuditCards: { wildcard: 0, bailout_fund: 0 },
-        requestAuditCards: { wildcard: 0, bailout_fund: 0 },
+        offerAuditRelease: { wildcard: false, bailout_fund: false },
+        requestAuditRelease: { wildcard: false, bailout_fund: false },
       },
       "p2",
     );
@@ -1340,8 +1339,8 @@ describe("applyAction", () => {
       toCash: 100,
       fromProperties: ["corner-bodega"],
       toProperties: ["scrap-yard"],
-      fromAuditCards: { wildcard: 0, bailout_fund: 0 },
-      toAuditCards: { wildcard: 0, bailout_fund: 0 },
+      fromAuditRelease: { wildcard: false, bailout_fund: false },
+      toAuditRelease: { wildcard: false, bailout_fund: false },
     });
 
     const cancelDraft = applyAction(
@@ -1360,8 +1359,7 @@ describe("applyAction", () => {
     state = {
       ...state,
       phase: "turn_end",
-      auditCards: { p1: { wildcard: 1, bailout_fund: 0 } },
-      auditCardInventory: { p1: { wildcard: [4], bailout_fund: [] } },
+      auditReleaseHolder: { wildcard: "p1", bailout_fund: null },
     };
 
     const propose = applyAction(
@@ -1373,8 +1371,8 @@ describe("applyAction", () => {
         requestCash: 0,
         offerProperties: [],
         requestProperties: [],
-        offerAuditCards: { wildcard: 1, bailout_fund: 0 },
-        requestAuditCards: { wildcard: 0, bailout_fund: 0 },
+        offerAuditRelease: { wildcard: true, bailout_fund: false },
+        requestAuditRelease: { wildcard: false, bailout_fund: false },
       },
       "p1",
     );
@@ -1385,12 +1383,8 @@ describe("applyAction", () => {
     expect(accept.ok).toBe(true);
     if (!accept.ok) return;
 
-    expect(accept.state.auditCards["p2"]).toEqual({
-      wildcard: 1,
-      bailout_fund: 0,
-    });
-    expect(accept.state.auditCardInventory["p2"]?.wildcard).toEqual([4]);
-    expect(accept.state.auditCards["p1"]).toBeUndefined();
+    expect(accept.state.auditReleaseHolder.wildcard).toBe("p2");
+    expect(accept.state.auditReleaseHolder.bailout_fund).toBeNull();
   });
 
   it("returns a used jail card to the bottom of the deck", () => {
@@ -1399,8 +1393,7 @@ describe("applyAction", () => {
       ...state,
       phase: "jail_decision",
       jail: { p1: { turns: 1 } },
-      auditCards: { p1: { wildcard: 1, bailout_fund: 0 } },
-      auditCardInventory: { p1: { wildcard: [7], bailout_fund: [] } },
+      auditReleaseHolder: { wildcard: "p1", bailout_fund: null },
       wildcardDeck: [1, 2, 3],
       players: players(state).map((player, index) =>
         index === 0 ? { ...player, position: 10 } : player,
@@ -1416,7 +1409,7 @@ describe("applyAction", () => {
     if (!use.ok) return;
 
     expect(use.state.wildcardDeck).toEqual([1, 2, 3, 7]);
-    expect(use.state.auditCards["p1"]).toBeUndefined();
+    expect(use.state.auditReleaseHolder.wildcard).toBeNull();
     expect(use.state.phase).toBe("roll");
   });
 
@@ -1998,8 +1991,7 @@ describe("historyEntriesFromDiff", () => {
       mortgaged: {},
       houseSupply: 32,
       hotelSupply: 12,
-      auditCards: {},
-      auditCardInventory: {},
+      auditReleaseHolder: { wildcard: null, bailout_fund: null },
       jail: {},
       wildcardDeck: [],
       bailoutFundDeck: [],

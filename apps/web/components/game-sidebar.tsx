@@ -5,7 +5,7 @@ import { canManageAssets } from "@repo/engine";
 import { moneyAnchorId, moneyNameAnchorId } from "@repo/engine/coin-flights";
 import type { HistoryEntry } from "@repo/engine/game-history";
 import { getLoanBalance } from "@repo/engine/loan";
-import { BOARD_SPACES, paydaySalary } from "@repo/shared";
+import { BOARD_SPACES, loanInterestDue, paydaySalary } from "@repo/shared";
 import {
   COLOR_GROUP_ORDER,
   type GameAction,
@@ -20,8 +20,9 @@ import {
   Landmark,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { BailoutIcon, WildcardIcon } from "./game-board/board-icons";
 import { getPlayerColor, GROUP_COLORS } from "./game-board/board-layout";
-import { PlayerPawn } from "./game-board/player-pawn";
+import { JailBars, PlayerPawn } from "./game-board/player-pawn";
 import { PropertyManagementPanel } from "./property-management";
 
 interface GameSidebarProps {
@@ -64,6 +65,8 @@ export function GameSidebar({
     }
     list.scrollTop = list.scrollHeight;
   }, [history, historyOpen]);
+
+  const sessionLoanBalance = getLoanBalance(state, sessionUserId);
 
   return (
     <div className="space-y-3">
@@ -120,21 +123,36 @@ export function GameSidebar({
           </div>
           <CoinStack id={moneyAnchorId({ kind: "bank" })} infinite />
         </div>
-        <div className="mt-3 flex items-center gap-4 text-emerald-100">
-          <span
-            className="inline-flex items-center gap-1.5 text-sm font-semibold tabular-nums"
-            title="Houses remaining"
+
+        <div className="mt-3 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-4 text-emerald-100">
+            <span
+              className="inline-flex items-center gap-1.5 text-sm font-semibold tabular-nums"
+              title="Houses remaining"
+            >
+              <Home className="h-4 w-4 text-emerald-300" />
+              {state.houseSupply}
+            </span>
+            <span
+              className="inline-flex items-center gap-1.5 text-sm font-semibold tabular-nums"
+              title="Hotels remaining"
+            >
+              <Hotel className="h-4 w-4 text-amber-300" />
+              {state.hotelSupply}
+            </span>
+          </div>
+
+          <button
+            type="button"
+            onClick={onOpenLoan}
+            disabled={!canUseLoan}
+            className="inline-flex items-center gap-1.5 rounded-md border border-amber-300/35 bg-amber-400/15 px-2.5 py-1.5 text-[0.7rem] font-semibold text-amber-50 transition hover:border-amber-200/50 hover:bg-amber-400/25 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-amber-300/35 disabled:hover:bg-amber-400/15"
           >
-            <Home className="h-4 w-4 text-emerald-300" />
-            {state.houseSupply}
-          </span>
-          <span
-            className="inline-flex items-center gap-1.5 text-sm font-semibold tabular-nums"
-            title="Hotels remaining"
-          >
-            <Hotel className="h-4 w-4 text-amber-300" />
-            {state.hotelSupply}
-          </span>
+            <Banknote className="h-3 w-3 shrink-0 text-amber-200" />
+            {sessionLoanBalance > 0
+              ? `Loan · $${sessionLoanBalance}`
+              : "Bank loan"}
+          </button>
         </div>
       </section>
 
@@ -163,8 +181,6 @@ export function GameSidebar({
                   player.playerId !== sessionUserId &&
                   !player.bankrupt
                 }
-                canUseLoan={canUseLoan}
-                onOpenLoan={onOpenLoan}
                 isActionPending={isActionPending}
                 dispatchAction={dispatchAction}
               />
@@ -187,8 +203,6 @@ function PlayerCollapsible({
   state,
   inJail,
   canOfferTrade,
-  canUseLoan,
-  onOpenLoan,
   isActionPending,
   dispatchAction,
 }: {
@@ -202,8 +216,6 @@ function PlayerCollapsible({
   state: GameState;
   inJail: boolean;
   canOfferTrade: boolean;
-  canUseLoan: boolean;
-  onOpenLoan: () => void;
   isActionPending: boolean;
   dispatchAction: (action: GameAction) => Promise<void>;
 }) {
@@ -225,9 +237,14 @@ function PlayerCollapsible({
       });
   }, [state.ownership, playerId]);
 
-  const jailCards = state.auditCards[playerId];
+  const holdsWildcardRelease = state.auditReleaseHolder.wildcard === playerId;
+  const holdsBailoutRelease =
+    state.auditReleaseHolder.bailout_fund === playerId;
   const salaryRaise =
     state.players.find((p) => p.playerId === playerId)?.salaryRaisePercent ?? 0;
+  const grossSalary = paydaySalary(salaryRaise);
+  const paydayInterest = loanInterestDue(loanBalance);
+  const netSalary = Math.max(0, grossSalary - paydayInterest);
 
   return (
     <li
@@ -251,20 +268,25 @@ function PlayerCollapsible({
               expanded ? "rotate-180" : ""
             }`}
           />
-          <PlayerPawn color={color} label={name} size="sm" />
+          <span
+            className="relative flex h-6 w-5 shrink-0 items-end justify-center overflow-hidden"
+            title={inJail ? `${name} · In audit` : undefined}
+          >
+            <PlayerPawn color={color} label={name} size="sm" />
+            {inJail ? <JailBars /> : null}
+          </span>
           <span
             id={moneyNameAnchorId({ kind: "player", playerId })}
-            className="truncate text-sm font-medium text-emerald-50"
+            className="min-w-0 truncate text-sm font-medium text-emerald-50"
           >
             {name}
-            {isCurrent ? " · turn" : ""}
           </span>
-          {salaryRaise > 0 ? (
+          {isCurrent ? (
             <span
-              className="shrink-0 rounded bg-amber-500/20 px-1.5 py-0.5 text-[0.6rem] font-semibold text-amber-200"
-              title="PAYDAY salary"
+              className="shrink-0 rounded-full px-2 py-0.5 text-[0.6rem] font-bold tracking-wide text-emerald-950 uppercase"
+              style={{ backgroundColor: color }}
             >
-              ${paydaySalary(salaryRaise)}
+              Turn
             </span>
           ) : null}
         </div>
@@ -276,58 +298,55 @@ function PlayerCollapsible({
       </button>
 
       {expanded ? (
-        <div className="border-t border-emerald-400/10 px-3 pt-2 pb-2.5">
+        <div className="space-y-2.5 border-t border-emerald-400/10 px-3 pt-2.5 pb-2.5">
           {bankrupt ? (
             <p className="text-xs text-red-300/80">Bankrupt</p>
           ) : null}
-          {inJail ? (
-            <p className="text-xs text-amber-200/80">In audit</p>
-          ) : null}
-          {!isSelf && loanBalance > 0 ? (
-            <p className="text-xs text-amber-200/70">Loan ${loanBalance}</p>
-          ) : null}
-          {jailCards &&
-          (jailCards.wildcard > 0 || jailCards.bailout_fund > 0) ? (
-            <p className="mt-1 text-xs text-emerald-200/70">
-              Cards:{" "}
-              {[
-                jailCards.wildcard ? `${jailCards.wildcard} Wildcard` : null,
-                jailCards.bailout_fund
-                  ? `${jailCards.bailout_fund} Bailout`
-                  : null,
-              ]
-                .filter(Boolean)
-                .join(" · ")}
-            </p>
+
+          {!bankrupt ? (
+            <div className="flex items-baseline justify-between gap-2 rounded-md border border-amber-400/20 bg-amber-500/10 px-2.5 py-2">
+              <span className="text-[0.65rem] font-semibold tracking-wide text-amber-200/80 uppercase">
+                PAYDAY
+                {paydayInterest > 0 ? (
+                  <span className="font-medium tracking-normal text-amber-200/65 normal-case">
+                    {" "}
+                    (-10% interest)
+                  </span>
+                ) : null}
+              </span>
+              <span className="text-sm font-semibold text-amber-50 tabular-nums">
+                ${netSalary}
+              </span>
+            </div>
           ) : null}
 
           {isSelf ? (
-            <div className="mt-2 space-y-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={onOpenLoan}
-                  disabled={!canUseLoan}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-amber-300/35 bg-amber-400/15 px-2.5 py-1.5 text-[0.7rem] font-semibold text-amber-50 transition hover:border-amber-200/50 hover:bg-amber-400/25 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-amber-300/35 disabled:hover:bg-amber-400/15"
-                >
-                  <Banknote className="h-3 w-3 shrink-0 text-amber-200" />
-                  {loanBalance > 0 ? `Loan · $${loanBalance}` : "Bank loan"}
-                </button>
-                {loanBalance > 0 ? (
-                  <span className="text-[0.65rem] text-amber-200/70">
-                    10% interest each PAYDAY
-                  </span>
-                ) : null}
-              </div>
+            <>
+              {holdsWildcardRelease || holdsBailoutRelease ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {holdsWildcardRelease ? (
+                    <span className="inline-flex items-center gap-1.5 rounded-md border border-orange-400/35 bg-orange-500/15 px-2 py-1 text-[0.65rem] font-semibold text-orange-100">
+                      <WildcardIcon className="h-3.5 w-3.5 shrink-0" />
+                      Audit release
+                    </span>
+                  ) : null}
+                  {holdsBailoutRelease ? (
+                    <span className="inline-flex items-center gap-1.5 rounded-md border border-pink-400/35 bg-pink-500/15 px-2 py-1 text-[0.65rem] font-semibold text-pink-100">
+                      <BailoutIcon className="h-3.5 w-3.5 shrink-0" />
+                      Audit release
+                    </span>
+                  ) : null}
+                </div>
+              ) : null}
               <PropertyManagementPanel
                 state={state}
                 sessionUserId={playerId}
                 isActionPending={isActionPending || !canManage}
                 dispatchAction={dispatchAction}
               />
-            </div>
+            </>
           ) : (
-            <div className="mt-2 space-y-2.5">
+            <>
               {canOfferTrade ? (
                 <button
                   type="button"
@@ -338,39 +357,83 @@ function PlayerCollapsible({
                     })
                   }
                   disabled={isActionPending}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-sky-300/35 bg-sky-400/15 px-2.5 py-1.5 text-[0.7rem] font-semibold text-sky-50 transition hover:border-sky-200/50 hover:bg-sky-400/25 disabled:cursor-not-allowed disabled:opacity-40"
+                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-md border border-sky-300/35 bg-sky-400/15 px-2.5 py-1.5 text-[0.7rem] font-semibold text-sky-50 transition hover:border-sky-200/50 hover:bg-sky-400/25 disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   <ArrowRightLeft className="h-3 w-3 shrink-0 text-sky-200" />
                   Propose trade
                 </button>
               ) : null}
 
+              {holdsWildcardRelease || holdsBailoutRelease ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {holdsWildcardRelease ? (
+                    <span className="inline-flex items-center gap-1.5 rounded-md border border-orange-400/35 bg-orange-500/15 px-2 py-1 text-[0.65rem] font-semibold text-orange-100">
+                      <WildcardIcon className="h-3.5 w-3.5 shrink-0" />
+                      Audit release
+                    </span>
+                  ) : null}
+                  {holdsBailoutRelease ? (
+                    <span className="inline-flex items-center gap-1.5 rounded-md border border-pink-400/35 bg-pink-500/15 px-2 py-1 text-[0.65rem] font-semibold text-pink-100">
+                      <BailoutIcon className="h-3.5 w-3.5 shrink-0" />
+                      Audit release
+                    </span>
+                  ) : null}
+                </div>
+              ) : null}
+
               {properties.length === 0 ? (
                 <p className="text-xs text-emerald-200/40">No properties</p>
               ) : (
-                <div className="flex flex-wrap gap-1">
+                <ul className="divide-y divide-emerald-400/10 overflow-hidden rounded-md border border-emerald-400/15">
                   {properties.map((space) => {
                     const groupColor =
                       space.group && space.group in GROUP_COLORS
                         ? GROUP_COLORS[space.group]
                         : "#64748b";
+                    const level = state.buildings[space.id] ?? 0;
+                    const mortgaged = Boolean(state.mortgaged[space.id]);
+
                     return (
-                      <span
+                      <li
                         key={space.id}
-                        className="rounded px-1.5 py-0.5 text-[0.65rem] font-medium text-white"
-                        style={{ backgroundColor: groupColor }}
-                        title={space.name}
+                        className="flex items-center gap-2 bg-emerald-950/25 px-2 py-1.5"
                       >
-                        {space.name.length > 14
-                          ? `${space.name.slice(0, 12)}…`
-                          : space.name}
-                        {state.mortgaged[space.id] ? " (M)" : ""}
-                      </span>
+                        <span
+                          className="h-7 w-1 shrink-0 rounded-full"
+                          style={{ backgroundColor: groupColor }}
+                          aria-hidden
+                        />
+                        <span
+                          className={`min-w-0 flex-1 truncate text-[0.7rem] font-medium ${
+                            mortgaged
+                              ? "text-emerald-200/45 line-through"
+                              : "text-emerald-50"
+                          }`}
+                          title={space.name}
+                        >
+                          {space.name}
+                        </span>
+                        {mortgaged ? (
+                          <span className="shrink-0 rounded bg-amber-500/20 px-1.5 py-0.5 text-[0.6rem] font-semibold text-amber-200">
+                            Mortgaged
+                          </span>
+                        ) : level === 5 ? (
+                          <span className="inline-flex shrink-0 items-center gap-0.5 text-amber-300">
+                            <Hotel className="h-3 w-3" />
+                          </span>
+                        ) : level > 0 ? (
+                          <span className="inline-flex shrink-0 items-center gap-px text-emerald-300">
+                            {Array.from({ length: level }, (_, index) => (
+                              <Home key={index} className="h-2.5 w-2.5" />
+                            ))}
+                          </span>
+                        ) : null}
+                      </li>
                     );
                   })}
-                </div>
+                </ul>
               )}
-            </div>
+            </>
           )}
         </div>
       ) : null}

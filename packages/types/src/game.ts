@@ -96,11 +96,17 @@ export interface PendingDebt {
   spaceId?: string;
 }
 
-export type CardDeck = "wildcard" | "bailout_fund";
+export const CARD_DECKS = ["wildcard", "bailout_fund"] as const;
+export type CardDeck = (typeof CARD_DECKS)[number];
 
-export interface AuditCardInventory {
-  wildcard: number[];
-  bailout_fund: number[];
+export interface AuditReleaseFlags {
+  wildcard: boolean;
+  bailout_fund: boolean;
+}
+
+export interface AuditReleaseHolder {
+  wildcard: string | null;
+  bailout_fund: string | null;
 }
 
 export interface TradeOffer {
@@ -110,8 +116,8 @@ export interface TradeOffer {
   toCash: number;
   fromProperties: string[];
   toProperties: string[];
-  fromAuditCards: { wildcard: number; bailout_fund: number };
-  toAuditCards: { wildcard: number; bailout_fund: number };
+  fromAuditRelease: AuditReleaseFlags;
+  toAuditRelease: AuditReleaseFlags;
 }
 
 /** Active player is composing a trade (before propose). */
@@ -180,8 +186,7 @@ export interface GameState {
   mortgaged: Record<string, boolean>;
   houseSupply: number;
   hotelSupply: number;
-  auditCards: Record<string, { wildcard: number; bailout_fund: number }>;
-  auditCardInventory: Record<string, AuditCardInventory>;
+  auditReleaseHolder: AuditReleaseHolder;
   jail: Record<string, JailState>;
   wildcardDeck: number[];
   bailoutFundDeck: number[];
@@ -237,8 +242,8 @@ export type GameAction =
       requestCash: number;
       offerProperties: string[];
       requestProperties: string[];
-      offerAuditCards: { wildcard: number; bailout_fund: number };
-      requestAuditCards: { wildcard: number; bailout_fund: number };
+      offerAuditRelease: AuditReleaseFlags;
+      requestAuditRelease: AuditReleaseFlags;
     }
   | { type: "draft_trade"; toPlayerId: string }
   | { type: "accept_trade" }
@@ -257,8 +262,3 @@ export type GameAction =
 
 export type ActionResult =
   { ok: true; state: GameState } | { ok: false; reason: string };
-
-export const EMPTY_AUDIT_CARD_COUNTS = {
-  wildcard: 0,
-  bailout_fund: 0,
-} as const;

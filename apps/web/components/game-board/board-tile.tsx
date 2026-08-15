@@ -42,7 +42,6 @@ interface BoardTileProps {
   highlighted: boolean;
   pending: boolean;
   selected?: boolean;
-  vaultPot?: number;
   onSelect?: () => void;
 }
 
@@ -651,7 +650,6 @@ export function BoardTile({
   highlighted,
   pending,
   selected = false,
-  vaultPot = 0,
   onSelect,
 }: BoardTileProps) {
   const isCorner = orientation === "corner";

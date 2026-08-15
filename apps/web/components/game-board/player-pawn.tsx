@@ -121,3 +121,57 @@ export function PlayerPawn({
     </span>
   );
 }
+
+export function JailBars() {
+  return (
+    <svg
+      viewBox="0 0 38 42"
+      className="pointer-events-none absolute inset-0 h-full w-full"
+      aria-hidden
+      preserveAspectRatio="none"
+    >
+      <rect
+        x="3"
+        y="2.2"
+        width="32"
+        height="3.4"
+        rx="0.8"
+        fill="#e8dcc8"
+        stroke="#1c1a24"
+        strokeWidth="0.75"
+      />
+      {[8, 15.5, 23, 30.5].map((x) => (
+        <g key={x}>
+          <rect
+            x={x}
+            y="4.8"
+            width="2.5"
+            height="32.2"
+            rx="0.75"
+            fill="#e8dcc8"
+            stroke="#1c1a24"
+            strokeWidth="0.7"
+          />
+          <rect
+            x={x + 0.55}
+            y="5.8"
+            width="0.6"
+            height="30"
+            rx="0.25"
+            fill="rgba(255,252,243,0.5)"
+          />
+        </g>
+      ))}
+      <rect
+        x="3"
+        y="36.2"
+        width="32"
+        height="3.4"
+        rx="0.8"
+        fill="#e8dcc8"
+        stroke="#1c1a24"
+        strokeWidth="0.75"
+      />
+    </svg>
+  );
+}

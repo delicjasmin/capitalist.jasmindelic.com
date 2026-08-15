@@ -1,9 +1,10 @@
 import { computeMortgageAssumeCost } from "@repo/engine";
-import { BAILOUT_FUND_CARDS, BOARD_SPACES, WILDCARD_CARDS } from "@repo/shared";
+import { BOARD_SPACES } from "@repo/shared";
 import {
-  AuditCardInventory,
+  AuditReleaseFlags,
+  CARD_DECKS,
+  CardDeck,
   COLOR_GROUP_ORDER,
-  EMPTY_AUDIT_CARD_COUNTS,
   GameAction,
   GameState,
   TradeOffer,
@@ -25,15 +26,18 @@ interface UseTradeOfferOverlayArgs {
   state: GameState;
 }
 
-type CardDeck = "wildcard" | "bailout_fund";
-
 type TradeFormState = {
   offerCash: number;
   requestCash: number;
   offerProperties: string[];
   requestProperties: string[];
-  offerJailCardKeys: string[];
-  requestJailCardKeys: string[];
+  offerAuditRelease: AuditReleaseFlags;
+  requestAuditRelease: AuditReleaseFlags;
+};
+
+const EMPTY_AUDIT_RELEASE: AuditReleaseFlags = {
+  wildcard: false,
+  bailout_fund: false,
 };
 
 const EMPTY_TRADE_FORM: TradeFormState = {
@@ -41,8 +45,13 @@ const EMPTY_TRADE_FORM: TradeFormState = {
   requestCash: 0,
   offerProperties: [],
   requestProperties: [],
-  offerJailCardKeys: [],
-  requestJailCardKeys: [],
+  offerAuditRelease: { ...EMPTY_AUDIT_RELEASE },
+  requestAuditRelease: { ...EMPTY_AUDIT_RELEASE },
+};
+
+const RELEASE_LABELS: Record<CardDeck, string> = {
+  wildcard: "Wildcard release",
+  bailout_fund: "Bailout release",
 };
 
 function clampTradeCash(value: number, max: number): number {
@@ -70,18 +79,45 @@ function sortSpaceIdsByGroup(spaceIds: string[]): string[] {
   });
 }
 
-const DECK_LABELS: Record<CardDeck, string> = {
-  wildcard: "Wildcard",
-  bailout_fund: "Bailout Fund",
-};
+function sanitizeAuditRelease(
+  flags: AuditReleaseFlags,
+  holderId: string | null | undefined,
+  holders: GameState["auditReleaseHolder"],
+): AuditReleaseFlags {
+  if (!holderId) {
+    return { ...EMPTY_AUDIT_RELEASE };
+  }
 
-const DECK_DEFINITIONS: Record<
-  CardDeck,
-  typeof WILDCARD_CARDS | typeof BAILOUT_FUND_CARDS
-> = {
-  wildcard: WILDCARD_CARDS,
-  bailout_fund: BAILOUT_FUND_CARDS,
-};
+  return {
+    wildcard: flags.wildcard && holders.wildcard === holderId,
+    bailout_fund: flags.bailout_fund && holders.bailout_fund === holderId,
+  };
+}
+
+function playerHoldsRelease(
+  holders: GameState["auditReleaseHolder"],
+  playerId: string | null | undefined,
+): boolean {
+  if (!playerId) {
+    return false;
+  }
+
+  return holders.wildcard === playerId || holders.bailout_fund === playerId;
+}
+
+function formatAuditRelease(flags: AuditReleaseFlags): string | null {
+  const parts: string[] = [];
+
+  if (flags.wildcard) {
+    parts.push(RELEASE_LABELS.wildcard);
+  }
+
+  if (flags.bailout_fund) {
+    parts.push(RELEASE_LABELS.bailout_fund);
+  }
+
+  return parts.length > 0 ? parts.join(", ") : null;
+}
 
 export function useTradeOfferOverlay({
   dispatchAction,
@@ -152,37 +188,24 @@ export function useTradeOfferOverlay({
       .filter((spaceId) => (state.buildings[spaceId] ?? 0) === 0),
   );
 
-  const myInventory = state.auditCardInventory[sessionUserId];
-  const targetInventory = targetPlayerId
-    ? state.auditCardInventory[targetPlayerId]
-    : undefined;
-  const myJailCardCounts = state.auditCards[sessionUserId] ?? {
-    ...EMPTY_AUDIT_CARD_COUNTS,
-  };
-  const targetJailCardCounts = targetPlayerId
-    ? (state.auditCards[targetPlayerId] ?? { ...EMPTY_AUDIT_CARD_COUNTS })
-    : { ...EMPTY_AUDIT_CARD_COUNTS };
-  const myTradableInventory = jailCardInventoryForTrade(
-    myInventory,
-    myJailCardCounts,
+  const validOfferAuditRelease = sanitizeAuditRelease(
+    form.offerAuditRelease,
+    sessionUserId,
+    state.auditReleaseHolder,
   );
-  const targetTradableInventory = targetPlayerId
-    ? jailCardInventoryForTrade(targetInventory, targetJailCardCounts)
-    : undefined;
-  const validOfferJailCardKeys = sanitizeJailCardKeys(
-    form.offerJailCardKeys,
-    myTradableInventory,
-    "offer",
+  const validRequestAuditRelease = sanitizeAuditRelease(
+    form.requestAuditRelease,
+    targetPlayerId,
+    state.auditReleaseHolder,
   );
-  const validRequestJailCardKeys = sanitizeJailCardKeys(
-    form.requestJailCardKeys,
-    targetTradableInventory,
-    "request",
+  const myHasRelease = playerHoldsRelease(
+    state.auditReleaseHolder,
+    sessionUserId,
   );
-  const myHasJailCards =
-    myJailCardCounts.wildcard > 0 || myJailCardCounts.bailout_fund > 0;
-  const targetHasJailCards =
-    targetJailCardCounts.wildcard > 0 || targetJailCardCounts.bailout_fund > 0;
+  const targetHasRelease = playerHoldsRelease(
+    state.auditReleaseHolder,
+    targetPlayerId,
+  );
 
   function toggleFormList(
     key: "offerProperties" | "requestProperties",
@@ -196,51 +219,51 @@ export function useTradeOfferOverlay({
     }));
   }
 
+  function toggleAuditRelease(
+    side: "offerAuditRelease" | "requestAuditRelease",
+    deck: CardDeck,
+  ) {
+    setForm((prev) => ({
+      ...prev,
+      [side]: {
+        ...prev[side],
+        [deck]: !prev[side][deck],
+      },
+    }));
+  }
+
   function seedFormFromPending(trade: TradeOffer) {
     const isRecipient = trade.toPlayerId === sessionUserId;
     const give = isRecipient
       ? {
           cash: trade.toCash,
           properties: trade.toProperties,
-          cards: trade.toAuditCards,
+          auditRelease: trade.toAuditRelease,
         }
       : {
           cash: trade.fromCash,
           properties: trade.fromProperties,
-          cards: trade.fromAuditCards,
+          auditRelease: trade.fromAuditRelease,
         };
     const receive = isRecipient
       ? {
           cash: trade.fromCash,
           properties: trade.fromProperties,
-          cards: trade.fromAuditCards,
+          auditRelease: trade.fromAuditRelease,
         }
       : {
           cash: trade.toCash,
           properties: trade.toProperties,
-          cards: trade.toAuditCards,
+          auditRelease: trade.toAuditRelease,
         };
-    const partnerId = isRecipient ? trade.fromPlayerId : trade.toPlayerId;
-    const partnerInventory = jailCardInventoryForTrade(
-      state.auditCardInventory[partnerId],
-      state.auditCards[partnerId] ?? { ...EMPTY_AUDIT_CARD_COUNTS },
-    );
 
     setForm({
       offerCash: give.cash,
       requestCash: receive.cash,
       offerProperties: [...give.properties],
       requestProperties: [...receive.properties],
-      offerJailCardKeys: jailCardKeysFromCounts(
-        "offer",
-        give.cards,
-        myTradableInventory,
-      ),
-      requestJailCardKeys: jailCardKeysFromCounts(
-        "request",
-        receive.cards,
-        partnerInventory,
-      ),
+      offerAuditRelease: { ...give.auditRelease },
+      requestAuditRelease: { ...receive.auditRelease },
     });
   }
 
@@ -270,24 +293,24 @@ export function useTradeOfferOverlay({
       ? {
           cash: pendingTrade.toCash,
           properties: pendingTrade.toProperties,
-          cards: pendingTrade.toAuditCards,
+          auditRelease: pendingTrade.toAuditRelease,
         }
       : {
           cash: pendingTrade.fromCash,
           properties: pendingTrade.fromProperties,
-          cards: pendingTrade.fromAuditCards,
+          auditRelease: pendingTrade.fromAuditRelease,
         };
 
     const myReceive = isRecipient
       ? {
           cash: pendingTrade.fromCash,
           properties: pendingTrade.fromProperties,
-          cards: pendingTrade.fromAuditCards,
+          auditRelease: pendingTrade.fromAuditRelease,
         }
       : {
           cash: pendingTrade.toCash,
           properties: pendingTrade.toProperties,
-          cards: pendingTrade.toAuditCards,
+          auditRelease: pendingTrade.toAuditRelease,
         };
 
     const mortgageCost = isRecipient
@@ -351,7 +374,7 @@ export function useTradeOfferOverlay({
               }
               cash={myGive.cash}
               properties={myGive.properties}
-              cards={myGive.cards}
+              auditRelease={myGive.auditRelease}
               mortgaged={state.mortgaged}
               variant="give"
             />
@@ -363,7 +386,7 @@ export function useTradeOfferOverlay({
               }
               cash={myReceive.cash}
               properties={myReceive.properties}
-              cards={myReceive.cards}
+              auditRelease={myReceive.auditRelease}
               mortgaged={state.mortgaged}
               variant="receive"
             />
@@ -460,16 +483,8 @@ export function useTradeOfferOverlay({
               requestCash,
               offerProperties: selectedOfferProperties,
               requestProperties: selectedRequestProperties,
-              offerAuditCards: jailCardsToCountsFromInventory(
-                form.offerJailCardKeys,
-                myTradableInventory,
-                "offer",
-              ),
-              requestAuditCards: jailCardsToCountsFromInventory(
-                form.requestJailCardKeys,
-                targetTradableInventory,
-                "request",
-              ),
+              offerAuditRelease: validOfferAuditRelease,
+              requestAuditRelease: validRequestAuditRelease,
             });
           }}
         />
@@ -501,25 +516,16 @@ export function useTradeOfferOverlay({
               toggleFormList("offerProperties", spaceId)
             }
             mortgaged={state.mortgaged}
-            showJailCards={myHasJailCards}
-            jailInventory={myTradableInventory}
-            jailPrefix="offer"
-            selectedJailKeys={validOfferJailCardKeys}
-            onToggleJail={(key) => {
-              setForm((prev) => {
-                const valid = sanitizeJailCardKeys(
-                  prev.offerJailCardKeys,
-                  myTradableInventory,
-                  "offer",
-                );
-                return {
-                  ...prev,
-                  offerJailCardKeys: valid.includes(key)
-                    ? valid.filter((entry) => entry !== key)
-                    : [...valid, key],
-                };
-              });
+            showAuditRelease={myHasRelease}
+            heldAuditRelease={{
+              wildcard: state.auditReleaseHolder.wildcard === sessionUserId,
+              bailout_fund:
+                state.auditReleaseHolder.bailout_fund === sessionUserId,
             }}
+            selectedAuditRelease={validOfferAuditRelease}
+            onToggleAuditRelease={(deck) =>
+              toggleAuditRelease("offerAuditRelease", deck)
+            }
           />
 
           <TradeComposeSection
@@ -540,25 +546,21 @@ export function useTradeOfferOverlay({
             }
             mortgaged={state.mortgaged}
             cashDisabled={!targetPlayerId}
-            showJailCards={!!targetPlayerId && targetHasJailCards}
-            jailInventory={targetTradableInventory}
-            jailPrefix="request"
-            selectedJailKeys={validRequestJailCardKeys}
-            onToggleJail={(key) => {
-              setForm((prev) => {
-                const valid = sanitizeJailCardKeys(
-                  prev.requestJailCardKeys,
-                  targetTradableInventory,
-                  "request",
-                );
-                return {
-                  ...prev,
-                  requestJailCardKeys: valid.includes(key)
-                    ? valid.filter((entry) => entry !== key)
-                    : [...valid, key],
-                };
-              });
-            }}
+            showAuditRelease={!!targetPlayerId && targetHasRelease}
+            heldAuditRelease={
+              targetPlayerId
+                ? {
+                    wildcard:
+                      state.auditReleaseHolder.wildcard === targetPlayerId,
+                    bailout_fund:
+                      state.auditReleaseHolder.bailout_fund === targetPlayerId,
+                  }
+                : EMPTY_AUDIT_RELEASE
+            }
+            selectedAuditRelease={validRequestAuditRelease}
+            onToggleAuditRelease={(deck) =>
+              toggleAuditRelease("requestAuditRelease", deck)
+            }
           />
         </div>
         {composeBlockReason ? (
@@ -585,11 +587,10 @@ function TradeComposeSection({
   onToggleProperty,
   mortgaged,
   cashDisabled,
-  showJailCards,
-  jailInventory,
-  jailPrefix,
-  selectedJailKeys,
-  onToggleJail,
+  showAuditRelease,
+  heldAuditRelease,
+  selectedAuditRelease,
+  onToggleAuditRelease,
 }: {
   title: string;
   variant: "give" | "receive";
@@ -601,11 +602,10 @@ function TradeComposeSection({
   onToggleProperty: (spaceId: string) => void;
   mortgaged: Record<string, boolean>;
   cashDisabled?: boolean;
-  showJailCards: boolean;
-  jailInventory: AuditCardInventory | undefined;
-  jailPrefix: string;
-  selectedJailKeys: string[];
-  onToggleJail: (key: string) => void;
+  showAuditRelease: boolean;
+  heldAuditRelease: AuditReleaseFlags;
+  selectedAuditRelease: AuditReleaseFlags;
+  onToggleAuditRelease: (deck: CardDeck) => void;
 }) {
   const isGive = variant === "give";
 
@@ -661,7 +661,7 @@ function TradeComposeSection({
 
             return (
               <label
-                key={`${jailPrefix}-${spaceId}`}
+                key={spaceId}
                 className="text-ink relative flex items-center gap-2 text-xs"
               >
                 <input
@@ -689,55 +689,68 @@ function TradeComposeSection({
           <p className="text-ink/40 text-xs">None available</p>
         )}
       </div>
-      {showJailCards ? (
+      {showAuditRelease ? (
         <div className="mt-2.5">
-          <p className="text-ink/70 text-xs">Audit cards</p>
-          <JailCardCheckboxList
-            inventory={jailInventory}
-            prefix={jailPrefix}
-            selectedKeys={selectedJailKeys}
-            onToggle={onToggleJail}
-          />
+          <p className="text-ink/70 text-xs">Audit release</p>
+          <div className="mt-1 space-y-1">
+            {CARD_DECKS.map((deck) => {
+              if (!heldAuditRelease[deck]) {
+                return null;
+              }
+
+              return (
+                <label
+                  key={deck}
+                  className="text-ink relative flex items-center gap-2 text-xs"
+                >
+                  <input
+                    type="checkbox"
+                    checked={selectedAuditRelease[deck]}
+                    onChange={() => onToggleAuditRelease(deck)}
+                    className="peer size-4 appearance-none rounded-sm border border-black/20"
+                    style={{
+                      backgroundColor:
+                        deck === "wildcard" ? "#F97316" : "#EC4899",
+                    }}
+                  />
+
+                  {selectedAuditRelease[deck] && (
+                    <Check
+                      className="pointer-events-none absolute left-0.5 text-white drop-shadow-[0_0_1px_black]"
+                      size={12}
+                      strokeWidth={3}
+                    />
+                  )}
+
+                  <span>{RELEASE_LABELS[deck]}</span>
+                </label>
+              );
+            })}
+          </div>
         </div>
       ) : null}
     </div>
   );
 }
 
-function jailCardInventoryForTrade(
-  inventory: AuditCardInventory | undefined,
-  counts: { wildcard: number; bailout_fund: number },
-): AuditCardInventory | undefined {
-  if (counts.wildcard === 0 && counts.bailout_fund === 0) {
-    return undefined;
-  }
-
-  const inv = inventory ?? { wildcard: [], bailout_fund: [] };
-
-  return {
-    wildcard: inv.wildcard.slice(-counts.wildcard),
-    bailout_fund: inv.bailout_fund.slice(-counts.bailout_fund),
-  };
-}
-
 function TradePanel({
   title,
   cash,
   properties,
-  cards,
+  auditRelease,
   mortgaged,
   variant,
 }: {
   title: string;
   cash: number;
   properties: string[];
-  cards: { wildcard: number; bailout_fund: number };
+  auditRelease: AuditReleaseFlags;
   mortgaged: Record<string, boolean>;
   variant: "give" | "receive";
 }) {
-  const cardLine = formatAuditCardCounts(cards);
+  const releaseLine = formatAuditRelease(auditRelease);
   const isGive = variant === "give";
-  const isEmpty = cash === 0 && properties.length === 0 && cardLine === null;
+  const isEmpty = cash === 0 && properties.length === 0 && releaseLine === null;
 
   return (
     <div
@@ -759,7 +772,7 @@ function TradePanel({
       ) : (
         <ul className="text-ink/85 mt-2 flex flex-col items-center justify-center space-y-1 text-xs">
           {cash > 0 ? <li>${cash.toLocaleString()} cash</li> : null}
-          {cardLine ? <li>{cardLine}</li> : null}
+          {releaseLine ? <li>{releaseLine}</li> : null}
           {properties.map((id) => {
             const space = BOARD_SPACES.find((s) => s.id === id);
             const groupColor =
@@ -779,168 +792,6 @@ function TradePanel({
           })}
         </ul>
       )}
-    </div>
-  );
-}
-
-function formatAuditCardCounts(counts: {
-  wildcard: number;
-  bailout_fund: number;
-}): string | null {
-  const parts: string[] = [];
-
-  if (counts.wildcard > 0) {
-    parts.push(
-      `${counts.wildcard} Wildcard${counts.wildcard === 1 ? "" : "s"}`,
-    );
-  }
-
-  if (counts.bailout_fund > 0) {
-    parts.push(
-      `${counts.bailout_fund} Bailout Fund card${counts.bailout_fund === 1 ? "" : "s"}`,
-    );
-  }
-
-  return parts.length > 0 ? parts.join(", ") : null;
-}
-
-function jailCardKey(prefix: string, deck: CardDeck, slot: number) {
-  return `${prefix}:${deck}:${slot}`;
-}
-
-function sanitizeJailCardKeys(
-  keys: string[],
-  inventory: AuditCardInventory | undefined,
-  prefix: string,
-): string[] {
-  if (!inventory) {
-    return [];
-  }
-
-  return keys.filter((key) => {
-    if (!key.startsWith(`${prefix}:`)) {
-      return false;
-    }
-
-    const parts = key.split(":");
-    const deck = parts[1];
-    const slot = Number(parts[2]);
-
-    if (deck !== "wildcard" && deck !== "bailout_fund") {
-      return false;
-    }
-
-    if (!Number.isInteger(slot) || slot < 0) {
-      return false;
-    }
-
-    return slot < (inventory[deck] ?? []).length;
-  });
-}
-
-function jailCardKeysFromCounts(
-  prefix: string,
-  counts: { wildcard: number; bailout_fund: number },
-  inventory: AuditCardInventory | undefined,
-): string[] {
-  if (!inventory) {
-    return [];
-  }
-
-  const keys: string[] = [];
-  const decks: CardDeck[] = ["wildcard", "bailout_fund"];
-
-  for (const deck of decks) {
-    const slots = inventory[deck] ?? [];
-    const count = Math.min(counts[deck], slots.length);
-    const start = slots.length - count;
-    for (let slot = start; slot < slots.length; slot++) {
-      keys.push(jailCardKey(prefix, deck, slot));
-    }
-  }
-
-  return keys;
-}
-
-function countJailCardsByDeck(keys: string[], deck: CardDeck): number {
-  return keys.filter((key) => key.includes(`:${deck}:`)).length;
-}
-
-function jailCardsToCountsFromInventory(
-  keys: string[],
-  inventory: AuditCardInventory | undefined,
-  prefix: string,
-) {
-  const validKeys = sanitizeJailCardKeys(keys, inventory, prefix);
-  return {
-    wildcard: countJailCardsByDeck(validKeys, "wildcard"),
-    bailout_fund: countJailCardsByDeck(validKeys, "bailout_fund"),
-  };
-}
-
-function jailCardLabel(deck: CardDeck, cardIndex: number, slot: number) {
-  const definition = DECK_DEFINITIONS[deck][cardIndex];
-  const deckLabel = DECK_LABELS[deck];
-
-  if (definition?.effect.type === "get_out_of_audit_free") {
-    return `${deckLabel} — Get out of Audit free`;
-  }
-
-  return `${deckLabel} card ${slot + 1}`;
-}
-
-function JailCardCheckboxList({
-  inventory,
-  prefix,
-  selectedKeys,
-  onToggle,
-}: {
-  inventory: AuditCardInventory | undefined;
-  prefix: string;
-  selectedKeys: string[];
-  onToggle: (key: string) => void;
-}) {
-  if (!inventory) {
-    return null;
-  }
-
-  const decks: CardDeck[] = ["wildcard", "bailout_fund"];
-
-  return (
-    <div className="mt-1 max-h-28 space-y-2 overflow-y-auto">
-      {decks.map((deck) => {
-        const slots = inventory[deck] ?? [];
-        if (!slots.length) {
-          return null;
-        }
-
-        return (
-          <div key={`${prefix}-${deck}`}>
-            <p className="text-ink/55 text-[0.65rem] font-semibold tracking-wide uppercase">
-              {DECK_LABELS[deck]}
-            </p>
-            <div className="mt-0.5 space-y-1">
-              {slots.map((cardIndex, slot) => {
-                const key = jailCardKey(prefix, deck, slot);
-                return (
-                  <label
-                    key={key}
-                    className="text-ink flex items-center gap-2 text-xs"
-                  >
-                    <input
-                      type="checkbox"
-                      className="mt-0.5 size-4"
-                      checked={selectedKeys.includes(key)}
-                      onChange={() => onToggle(key)}
-                    />
-                    <span>{jailCardLabel(deck, cardIndex, slot)}</span>
-                  </label>
-                );
-              })}
-            </div>
-          </div>
-        );
-      })}
     </div>
   );
 }

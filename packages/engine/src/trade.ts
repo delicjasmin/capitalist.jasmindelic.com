@@ -1,9 +1,11 @@
 import { getSpaceById, mortgageAssumeInterest } from "@repo/shared";
 import {
-  EMPTY_AUDIT_CARD_COUNTS,
+  CARD_DECKS,
+  type AuditReleaseFlags,
   type GameState,
   type TradeOffer,
 } from "@repo/types";
+import { playerHoldsRelease } from "./cards";
 import { ownsProperty } from "./properties";
 import { transferCash } from "./rent";
 import { cloneState, getCurrentPlayer, updatePlayer } from "./state";
@@ -18,72 +20,27 @@ function computeMortgageInterest(spaceId: string): number {
   return mortgageAssumeInterest(space.price);
 }
 
-function getAuditCardCounts(state: GameState, playerId: string) {
-  return state.auditCards[playerId] ?? { ...EMPTY_AUDIT_CARD_COUNTS };
-}
-
-function transferAuditCardsBetweenPlayers(
+function transferAuditReleaseBetweenPlayers(
   state: GameState,
   fromPlayerId: string,
   toPlayerId: string,
-  counts: { wildcard: number; bailout_fund: number },
+  flags: AuditReleaseFlags,
 ): GameState {
-  const fromCounts = getAuditCardCounts(state, fromPlayerId);
-  const fromInventory = state.auditCardInventory[fromPlayerId] ?? {
-    wildcard: [],
-    bailout_fund: [],
-  };
-
-  if (
-    fromCounts.wildcard < counts.wildcard ||
-    fromCounts.bailout_fund < counts.bailout_fund
-  ) {
-    throw new Error("Not enough audit cards for trade");
-  }
-
-  if (
-    fromInventory.wildcard.length < counts.wildcard ||
-    fromInventory.bailout_fund.length < counts.bailout_fund
-  ) {
-    throw new Error("Audit card inventory mismatch");
-  }
-
   let next = cloneState(state);
-  const toCounts = getAuditCardCounts(next, toPlayerId);
-  const toInventory = next.auditCardInventory[toPlayerId] ?? {
-    wildcard: [],
-    bailout_fund: [],
-  };
 
-  const wildcardTransferred = fromInventory.wildcard.slice(-counts.wildcard);
-  const bailoutFundTransferred = fromInventory.bailout_fund.slice(
-    -counts.bailout_fund,
-  );
+  for (const deck of CARD_DECKS) {
+    if (!flags[deck]) {
+      continue;
+    }
 
-  next.auditCardInventory[fromPlayerId] = {
-    wildcard: fromInventory.wildcard.slice(0, -counts.wildcard),
-    bailout_fund: fromInventory.bailout_fund.slice(0, -counts.bailout_fund),
-  };
-  next.auditCardInventory[toPlayerId] = {
-    wildcard: [...toInventory.wildcard, ...wildcardTransferred],
-    bailout_fund: [...toInventory.bailout_fund, ...bailoutFundTransferred],
-  };
+    if (next.auditReleaseHolder[deck] !== fromPlayerId) {
+      throw new Error("Not enough audit cards for trade");
+    }
 
-  next.auditCards[fromPlayerId] = {
-    wildcard: fromCounts.wildcard - counts.wildcard,
-    bailout_fund: fromCounts.bailout_fund - counts.bailout_fund,
-  };
-  next.auditCards[toPlayerId] = {
-    wildcard: toCounts.wildcard + counts.wildcard,
-    bailout_fund: toCounts.bailout_fund + counts.bailout_fund,
-  };
-
-  if (
-    next.auditCards[fromPlayerId]!.wildcard === 0 &&
-    next.auditCards[fromPlayerId]!.bailout_fund === 0
-  ) {
-    delete next.auditCards[fromPlayerId];
-    delete next.auditCardInventory[fromPlayerId];
+    next.auditReleaseHolder = {
+      ...next.auditReleaseHolder,
+      [deck]: toPlayerId,
+    };
   }
 
   return next;
@@ -94,7 +51,7 @@ function validateTradeAssets(
   playerId: string,
   cash: number,
   properties: string[],
-  auditCards: { wildcard: number; bailout_fund: number },
+  auditRelease: AuditReleaseFlags,
 ): string | null {
   const player = state.players.find((entry) => entry.playerId === playerId);
 
@@ -106,15 +63,10 @@ function validateTradeAssets(
     return "Invalid cash amount";
   }
 
-  const ownedCards = getAuditCardCounts(state, playerId);
-
-  if (auditCards.wildcard < 0 || auditCards.bailout_fund < 0) {
-    return "Invalid audit card count";
-  }
-
   if (
-    auditCards.wildcard > ownedCards.wildcard ||
-    auditCards.bailout_fund > ownedCards.bailout_fund
+    (auditRelease.wildcard && !playerHoldsRelease(state, playerId, "wildcard")) ||
+    (auditRelease.bailout_fund &&
+      !playerHoldsRelease(state, playerId, "bailout_fund"))
   ) {
     return "Not enough audit cards";
   }
@@ -174,7 +126,7 @@ export function proposeTrade(
     fromPlayerId,
     offer.fromCash,
     offer.fromProperties,
-    offer.fromAuditCards,
+    offer.fromAuditRelease,
   );
 
   if (fromError) {
@@ -186,7 +138,7 @@ export function proposeTrade(
     offer.toPlayerId,
     offer.toCash,
     offer.toProperties,
-    offer.toAuditCards,
+    offer.toAuditRelease,
   );
 
   if (toError) {
@@ -229,8 +181,8 @@ export function proposeTrade(
     toCash: offer.toCash,
     fromProperties: [...offer.fromProperties],
     toProperties: [...offer.toProperties],
-    fromAuditCards: { ...offer.fromAuditCards },
-    toAuditCards: { ...offer.toAuditCards },
+    fromAuditRelease: { ...offer.fromAuditRelease },
+    toAuditRelease: { ...offer.toAuditRelease },
   };
 
   return next;
@@ -311,7 +263,7 @@ export function acceptTrade(state: GameState, actorId: string): GameState {
     trade.fromPlayerId,
     trade.fromCash,
     trade.fromProperties,
-    trade.fromAuditCards,
+    trade.fromAuditRelease,
   );
 
   if (fromError) {
@@ -323,7 +275,7 @@ export function acceptTrade(state: GameState, actorId: string): GameState {
     trade.toPlayerId,
     trade.toCash,
     trade.toProperties,
-    trade.toAuditCards,
+    trade.toAuditRelease,
   );
 
   if (toError) {
@@ -408,23 +360,23 @@ export function acceptTrade(state: GameState, actorId: string): GameState {
   }
 
   if (
-    trade.fromAuditCards.wildcard > 0 ||
-    trade.fromAuditCards.bailout_fund > 0
+    trade.fromAuditRelease.wildcard ||
+    trade.fromAuditRelease.bailout_fund
   ) {
-    next = transferAuditCardsBetweenPlayers(
+    next = transferAuditReleaseBetweenPlayers(
       next,
       trade.fromPlayerId,
       trade.toPlayerId,
-      trade.fromAuditCards,
+      trade.fromAuditRelease,
     );
   }
 
-  if (trade.toAuditCards.wildcard > 0 || trade.toAuditCards.bailout_fund > 0) {
-    next = transferAuditCardsBetweenPlayers(
+  if (trade.toAuditRelease.wildcard || trade.toAuditRelease.bailout_fund) {
+    next = transferAuditReleaseBetweenPlayers(
       next,
       trade.toPlayerId,
       trade.fromPlayerId,
-      trade.toAuditCards,
+      trade.toAuditRelease,
     );
   }
 

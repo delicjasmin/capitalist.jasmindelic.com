@@ -141,7 +141,6 @@ export function GameBoard({
                   )}
                   pending={pendingSpaceId === space.id}
                   selected={selectedSpaceId === space.id}
-                  vaultPot={state.vaultPot}
                   onSelect={
                     onSelectSpace ? () => onSelectSpace(space.id) : undefined
                   }
@@ -256,7 +255,6 @@ export function GameBoard({
               );
             })}
           </div>
-
         </div>
       </div>
     </div>

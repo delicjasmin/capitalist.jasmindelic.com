@@ -872,8 +872,8 @@ function applyActionBody(
             toCash: action.requestCash,
             fromProperties: action.offerProperties,
             toProperties: action.requestProperties,
-            fromAuditCards: action.offerAuditCards,
-            toAuditCards: action.requestAuditCards,
+            fromAuditRelease: action.offerAuditRelease,
+            toAuditRelease: action.requestAuditRelease,
           }),
         );
       } catch (error) {
