@@ -21,7 +21,7 @@ export interface PropertyMeta {
   rents: [number, number, number, number, number, number];
 }
 
-export const PROPERTY_META: Record<string, PropertyMeta> = {
+const PROPERTY_META: Record<string, PropertyMeta> = {
   "scrap-yard": {
     houseCost: 50,
     rents: [2, 10, 30, 90, 160, 250],

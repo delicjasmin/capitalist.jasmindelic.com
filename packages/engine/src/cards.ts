@@ -6,11 +6,16 @@ import type {
   GameState,
   PendingDebt,
 } from "@repo/types";
-import { enqueueDebts, hasPendingDebt, tryChargeDebt } from "./debt";
+import {
+  enqueueDebts,
+  finalizeTurnPhase,
+  hasPendingDebt,
+  tryChargeDebt,
+} from "./debt";
 import { sendToJail } from "./jail";
 import { applyPaydayWithLoanInterest } from "./loan";
 import { creditPlayer } from "./rent";
-import { finalizeTurnPhase, resolveLanding } from "./resolve";
+import { resolveLanding } from "./resolve";
 import { getPlayerPaydaySalary } from "./salary";
 import { cloneState } from "./state";
 

@@ -12,7 +12,6 @@ export {
   JAIL_FINE,
   mortgageAssumeInterest,
   mortgageValue,
-  PROPERTY_META,
   UNMORTGAGE_INTEREST,
   unmortgageCost,
   type PropertyMeta,
@@ -23,7 +22,6 @@ export {
   BOARD_SPACES,
   GO_RACE_BETTING_MS,
   GO_RACE_DURATION_MS,
-  GO_RACE_FINISH_HOLD_MS,
   GO_RACE_MOTION_MS,
   GO_SALARY,
   GO_TO_AUDIT_INDEX,
@@ -33,10 +31,8 @@ export {
   RACE_COLORS,
   STARTING_CASH,
   TAX_BRIBE_CATCH_CHANCE,
-  TAX_BRIBE_RATE,
   taxBribeAmount,
   LOAN_CEILING,
-  LOAN_INTEREST_RATE,
   LOAN_LTV,
   loanInterestDue,
   VAULT_ROBBERY_CHANCE,
@@ -44,12 +40,10 @@ export {
 } from "./constants";
 export {
   MAX_SALARY_RAISE_PERCENT,
-  SALARY_OFFERS,
   availableSalaryOffers,
   getSalaryOffer,
   negotiationSucceeded,
   paydaySalary,
-  remainingSalaryRaiseRoom,
   type SalaryOffer,
 } from "./salary";
 export {

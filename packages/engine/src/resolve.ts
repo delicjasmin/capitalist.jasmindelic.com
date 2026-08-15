@@ -141,6 +141,3 @@ export function canBuyPendingSpace(
 
   return player.cash >= (space.price ?? 0);
 }
-
-export { payPendingDebt, getDebtActor, hasPendingDebt } from "./debt";
-export { finalizeTurnPhase, maybeGrantExtraRoll } from "./debt";

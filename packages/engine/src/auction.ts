@@ -1,6 +1,6 @@
 import type { AuctionState, GameState } from "@repo/types";
 import { cloneState } from "./state";
-import { finalizeTurnPhase } from "./resolve";
+import { finalizeTurnPhase } from "./debt";
 
 function getOrderedEligible(state: GameState): string[] {
   return [...state.players]
@@ -17,7 +17,10 @@ function getAuctionOrder(state: GameState, initiatorId: string): string[] {
     return ordered;
   }
 
-  return [...ordered.slice(startIndex + 1), ...ordered.slice(0, startIndex + 1)];
+  return [
+    ...ordered.slice(startIndex + 1),
+    ...ordered.slice(0, startIndex + 1),
+  ];
 }
 
 function getNextActiveBidder(
@@ -72,7 +75,10 @@ function shouldFinishAuction(state: GameState, auction: AuctionState): boolean {
     return true;
   }
 
-  return auction.passedPlayerIds.length + auction.disqualifiedBidderIds.length >= order.length;
+  return (
+    auction.passedPlayerIds.length + auction.disqualifiedBidderIds.length >=
+    order.length
+  );
 }
 
 function finishAuction(state: GameState): GameState {
@@ -109,7 +115,10 @@ function finishAuction(state: GameState): GameState {
       return finalizeTurnPhase(next);
     }
 
-    const disqualified = [...auction.disqualifiedBidderIds, auction.highBidderId];
+    const disqualified = [
+      ...auction.disqualifiedBidderIds,
+      auction.highBidderId,
+    ];
     const restarted: AuctionState = {
       ...auction,
       highBid: 0,

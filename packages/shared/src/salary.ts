@@ -12,12 +12,7 @@ export interface SalaryOffer {
   minDiceTotal: number;
 }
 
-/**
- * Higher roll = harder negotiation.
- * 2d6 thresholds approximate the displayed chances:
- * ≥7 ~58%→60%, ≥8 ~42%→40%, ≥9 ~28%→30%, ≥10 ~17%→15%, ≥11 ~8%→10%.
- */
-export const SALARY_OFFERS: readonly SalaryOffer[] = [
+const SALARY_OFFERS: readonly SalaryOffer[] = [
   { chanceLabel: "60%", raisePercent: 5, minDiceTotal: 7 },
   { chanceLabel: "40%", raisePercent: 10, minDiceTotal: 8 },
   { chanceLabel: "30%", raisePercent: 15, minDiceTotal: 9 },
@@ -38,7 +33,7 @@ export function paydaySalary(salaryRaisePercent: number): number {
   return Math.round((GO_SALARY * (100 + clamped)) / 100);
 }
 
-export function remainingSalaryRaiseRoom(salaryRaisePercent: number): number {
+function remainingSalaryRaiseRoom(salaryRaisePercent: number): number {
   return Math.max(0, MAX_SALARY_RAISE_PERCENT - salaryRaisePercent);
 }
 

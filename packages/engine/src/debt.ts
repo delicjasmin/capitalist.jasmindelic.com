@@ -346,7 +346,7 @@ export function finalizeTurnPhase(state: GameState): GameState {
   return maybeGrantExtraRoll(state, rolledDoubles);
 }
 
-export function maybeGrantExtraRoll(
+function maybeGrantExtraRoll(
   state: GameState,
   rolledDoubles: boolean,
 ): GameState {
