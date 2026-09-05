@@ -1,7 +1,7 @@
 "use client";
 
 import { CoinStack } from "@/components/coin-flight-overlay";
-import { canManageAssets } from "@repo/engine";
+import { canManageAssets } from "@repo/engine/debt";
 import { moneyAnchorId, moneyNameAnchorId } from "@repo/engine/coin-flights";
 import type { HistoryEntry } from "@repo/engine/game-history";
 import { getLoanBalance } from "@repo/engine/loan";

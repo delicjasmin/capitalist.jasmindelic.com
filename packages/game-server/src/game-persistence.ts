@@ -1,7 +1,7 @@
 import type { GameAction, GameState } from "@repo/types";
 import { isGameFinished } from "@repo/engine";
 
-export const PG_CHECKPOINT_DEBOUNCE_MS = 60_000;
+const PG_CHECKPOINT_DEBOUNCE_MS = 60_000;
 
 const GAME_STATE_TTL_SECONDS = 60 * 60 * 24;
 

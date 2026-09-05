@@ -17,7 +17,6 @@ export {
   mortgageAssumeInterest,
   mortgageValue,
   railroadRent,
-  UNMORTGAGE_INTEREST,
   unmortgageCost,
 } from "./property-meta";
 export {

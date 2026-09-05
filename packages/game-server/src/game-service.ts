@@ -2,9 +2,9 @@ import type { Prisma, PrismaClient } from "@repo/database";
 import {
   applyAction,
   isGameFinished,
-  resolveStaleGoRace,
   resolveUnpayableDebtState,
 } from "@repo/engine";
+import { resolveStaleGoRace } from "@repo/engine/go-race";
 import { isRedisEnabled } from "@repo/redis";
 import type { GameAction, GameState } from "@repo/types";
 import { parseGameState } from "./game-action";
@@ -158,7 +158,8 @@ export async function persistGameCheckpoint(
         : {}),
     },
     include: gameWithPlayersInclude,
-  });  await setRedisGameState(game.id, state);
+  });
+  await setRedisGameState(game.id, state);
   await setLastPgSaveMs(game.id, nowMs);
 
   if (gameFinished) {
@@ -355,5 +356,3 @@ export async function performGameAction(
 
   return performGameActionWithPostgres(prisma, gameId, userId, action);
 }
-
-export { warmRedisGameState };

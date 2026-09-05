@@ -1,4 +1,4 @@
-export { gameActionSchema, parseGameState } from "./game-action";
+export { gameActionSchema } from "./game-action";
 export {
   findActiveGameByCode,
   findActiveGameForUser,
@@ -13,7 +13,6 @@ export {
 export { leaveWaitingLobby, type LeaveLobbyResult } from "./game-leave";
 export {
   castGiveUpYes,
-  getGiveUpVoteStatus,
   getGiveUpVoteStatusForGame,
   startGiveUpVote,
   type GiveUpVoteResult,
@@ -29,8 +28,7 @@ export {
   persistGameCheckpoint,
   reconcileGameIfNeeded,
   serializePublicGame,
-  warmRedisGameState,
   type GameServiceErrorCode,
   type PublicGameUpdate,
 } from "./game-service";
-export { PG_CHECKPOINT_DEBOUNCE_MS } from "./game-persistence";
+export { warmRedisGameState } from "./game-redis";

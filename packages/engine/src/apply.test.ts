@@ -8,11 +8,12 @@ import {
 } from "@repo/shared";
 import type { GameState } from "@repo/types";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { applyAction, createInitialState } from "./apply";
+import { applyAction } from "./apply";
 import { getAuctionOrder } from "./auction";
 import { pickRaceWinner, resolveStaleGoRace } from "./go-race";
 import * as movement from "./movement";
 import { computeRent } from "./rent";
+import { createInitialState } from "./state";
 import { players } from "./test-helpers";
 
 afterEach(() => {

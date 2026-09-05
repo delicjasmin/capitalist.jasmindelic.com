@@ -932,5 +932,3 @@ function applyActionBody(
     }
   }
 }
-
-export { getCurrentPlayer, createInitialState } from "./state";

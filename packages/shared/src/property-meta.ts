@@ -1,7 +1,7 @@
 export const HOUSE_SUPPLY = 32;
 export const HOTEL_SUPPLY = 12;
 export const JAIL_FINE = 50;
-export const UNMORTGAGE_INTEREST = 0.1;
+const UNMORTGAGE_INTEREST = 0.1;
 
 export function mortgageValue(price: number): number {
   return Math.floor(price / 2);

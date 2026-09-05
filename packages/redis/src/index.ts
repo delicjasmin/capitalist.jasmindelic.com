@@ -12,4 +12,4 @@ export {
   invalidateCachedSession,
   setCachedSession,
 } from "./session-cache";
-export { RedisTimeoutError, withRedisTimeout } from "./timeout";
+export { withRedisTimeout } from "./timeout";

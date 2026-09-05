@@ -10,8 +10,6 @@ import { finalizeTurnPhase } from "./debt";
 import { isInJail } from "./jail";
 import { cloneState, updatePlayer } from "./state";
 
-export { paydaySalary };
-
 export function getPlayerPaydaySalary(
   state: GameState,
   playerId: string,

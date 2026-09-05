@@ -6,27 +6,6 @@ export function players(state: GameState): PlayerState[] {
   return state.players.map((player) => ({ ...player }));
 }
 
-export function withPlayer(
-  state: GameState,
-  playerId: string,
-  patch: Partial<PlayerState>,
-): GameState {
-  return {
-    ...state,
-    players: state.players.map((player) =>
-      player.playerId === playerId ? { ...player, ...patch } : player,
-    ),
-  };
-}
-
-export function atPosition(
-  state: GameState,
-  playerId: string,
-  position: number,
-): GameState {
-  return withPlayer(state, playerId, { position });
-}
-
 export function baseSnapshot(
   overrides: Partial<HistorySnapshot> = {},
 ): HistorySnapshot {

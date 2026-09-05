@@ -36,13 +36,6 @@ export function movePlayer(
   return next;
 }
 
-export function sendPlayerToJail(
-  state: GameState,
-  playerId: string,
-): GameState {
-  return updatePlayer(state, playerId, { position: AUDIT_OFFICE_INDEX });
-}
-
 export function setLastDiceRoll(
   state: GameState,
   dice: [number, number],

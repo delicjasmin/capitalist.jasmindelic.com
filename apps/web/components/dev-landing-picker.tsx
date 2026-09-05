@@ -58,7 +58,9 @@ export function DevLandingPicker({
   const position = me?.position ?? 0;
   const steps = die1 + die2;
   const landingIndex = (position + steps) % BOARD_SIZE;
-  const landingSpace = BOARD_SPACES.find((space) => space.index === landingIndex);
+  const landingSpace = BOARD_SPACES.find(
+    (space) => space.index === landingIndex,
+  );
   const canRoll = state.phase === "roll" || state.phase === "jail_decision";
 
   const reachableByDice = useMemo(() => {
@@ -243,5 +245,3 @@ export function DevLandingPicker({
     </div>
   );
 }
-
-export { DEV_TOOLS_ENABLED };
