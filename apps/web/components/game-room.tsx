@@ -405,6 +405,7 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
     trpc.game.rematch.mutationOptions({
       onSuccess: (lobby) => {
         setGameQueryData(lobby);
+        router.push(gamePathFromCode(lobby.code));
       },
       onError: (err) => showError(err.message),
     }),

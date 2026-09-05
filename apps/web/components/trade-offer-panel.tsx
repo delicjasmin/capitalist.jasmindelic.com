@@ -1,12 +1,13 @@
 import { computeMortgageAssumeCost } from "@repo/engine";
-import { BOARD_SPACES } from "@repo/shared";
+import { getPlayerProperties, sortSpacesByGroup } from "@repo/engine/properties";
+import { BOARD_BY_ID } from "@repo/shared";
 import {
   AuditReleaseFlags,
   CARD_DECKS,
   CardDeck,
-  COLOR_GROUP_ORDER,
   GameAction,
   GameState,
+  PurchasableSpace,
   TradeOffer,
 } from "@repo/types";
 import { Check } from "lucide-react";
@@ -60,23 +61,6 @@ function clampTradeCash(value: number, max: number): number {
   }
 
   return Math.min(Math.floor(value), Math.max(0, max));
-}
-
-function sortSpaceIdsByGroup(spaceIds: string[]): string[] {
-  return [...spaceIds].sort((a, b) => {
-    const spaceA = BOARD_SPACES.find((space) => space.id === a);
-    const spaceB = BOARD_SPACES.find((space) => space.id === b);
-    const groupA = spaceA?.group
-      ? COLOR_GROUP_ORDER.indexOf(spaceA.group)
-      : COLOR_GROUP_ORDER.length;
-    const groupB = spaceB?.group
-      ? COLOR_GROUP_ORDER.indexOf(spaceB.group)
-      : COLOR_GROUP_ORDER.length;
-    if (groupA !== groupB) {
-      return groupA - groupB;
-    }
-    return (spaceA?.index ?? 0) - (spaceB?.index ?? 0);
-  });
 }
 
 function sanitizeAuditRelease(
@@ -181,11 +165,10 @@ export function useTradeOfferOverlay({
     }
   }, [state.pendingTrade, state.tradeDraft]);
 
-  const myProperties = sortSpaceIdsByGroup(
-    Object.entries(state.ownership)
-      .filter(([, ownerId]) => ownerId === sessionUserId)
-      .map(([spaceId]) => spaceId)
-      .filter((spaceId) => (state.buildings[spaceId] ?? 0) === 0),
+  const myProperties = sortSpacesByGroup(
+    getPlayerProperties(state, sessionUserId).filter(
+      (space) => (state.buildings[space.id] ?? 0) === 0,
+    ),
   );
 
   const validOfferAuditRelease = sanitizeAuditRelease(
@@ -268,14 +251,10 @@ export function useTradeOfferOverlay({
   }
 
   const targetProperties = targetPlayerId
-    ? sortSpaceIdsByGroup(
-        Object.entries(state.ownership)
-          .filter(
-            ([spaceId, ownerId]) =>
-              ownerId === targetPlayerId &&
-              (state.buildings[spaceId] ?? 0) === 0,
-          )
-          .map(([spaceId]) => spaceId),
+    ? sortSpacesByGroup(
+        getPlayerProperties(state, targetPlayerId).filter(
+          (space) => (state.buildings[space.id] ?? 0) === 0,
+        ),
       )
     : [];
 
@@ -597,7 +576,7 @@ function TradeComposeSection({
   cash: number;
   cashMax: number;
   onCashChange: (value: number) => void;
-  properties: string[];
+  properties: PurchasableSpace[];
   selectedProperties: string[];
   onToggleProperty: (spaceId: string) => void;
   mortgaged: Record<string, boolean>;
@@ -652,27 +631,23 @@ function TradeComposeSection({
       <p className="text-ink/70 mt-2.5 text-xs">Properties</p>
       <div className="mt-1 max-h-24 space-y-1 overflow-y-auto">
         {properties.length ? (
-          properties.map((spaceId) => {
-            const space = BOARD_SPACES.find((s) => s.id === spaceId);
-            const groupColor =
-              space?.group && space.group in GROUP_COLORS
-                ? GROUP_COLORS[space.group]
-                : "#64748b";
+          properties.map((space) => {
+            const groupColor = GROUP_COLORS[space.group];
 
             return (
               <label
-                key={spaceId}
+                key={space.id}
                 className="text-ink relative flex items-center gap-2 text-xs"
               >
                 <input
                   type="checkbox"
-                  checked={selectedProperties.includes(spaceId)}
-                  onChange={() => onToggleProperty(spaceId)}
+                  checked={selectedProperties.includes(space.id)}
+                  onChange={() => onToggleProperty(space.id)}
                   className="peer size-4 appearance-none rounded-sm border border-black/20"
                   style={{ backgroundColor: groupColor }}
                 />
 
-                {selectedProperties.includes(spaceId) && (
+                {selectedProperties.includes(space.id) && (
                   <Check
                     className="pointer-events-none absolute left-0.5 text-white drop-shadow-[0_0_1px_black]"
                     size={12}
@@ -680,8 +655,8 @@ function TradeComposeSection({
                   />
                 )}
 
-                {space?.name ?? spaceId}
-                {mortgaged[spaceId] ? " (M)" : ""}
+                {space.name}
+                {mortgaged[space.id] ? " (M)" : ""}
               </label>
             );
           })
@@ -774,7 +749,7 @@ function TradePanel({
           {cash > 0 ? <li>${cash.toLocaleString()} cash</li> : null}
           {releaseLine ? <li>{releaseLine}</li> : null}
           {properties.map((id) => {
-            const space = BOARD_SPACES.find((s) => s.id === id);
+            const space = BOARD_BY_ID[id];
             const groupColor =
               space?.group && space.group in GROUP_COLORS
                 ? GROUP_COLORS[space.group]

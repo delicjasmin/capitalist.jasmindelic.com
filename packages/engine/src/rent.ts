@@ -1,55 +1,33 @@
-import { BOARD_SPACES, getPropertyMeta, railroadRent } from "@repo/shared";
-import type { GameState } from "@repo/types";
-import { ownsStreet } from "./properties";
+import type { GameState, PurchasableSpace, SpaceDefinition } from "@repo/types";
+import { railroadRent } from "@repo/shared";
+import { countOwnedInGroup, ownsStreet } from "./properties";
 import { updatePlayer } from "./state";
-
-function countOwnedInGroup(
-  state: GameState,
-  ownerId: string,
-  group: string,
-): number {
-  return Object.entries(state.ownership).filter(([spaceId, playerId]) => {
-    if (playerId !== ownerId) {
-      return false;
-    }
-
-    const space = BOARD_SPACES.find((entry) => entry.id === spaceId);
-    return space?.group === group;
-  }).length;
-}
 
 export function computeRent(
   state: GameState,
-  spaceId: string,
+  space: PurchasableSpace | SpaceDefinition,
   ownerId: string,
   rentMultiplier = 1,
 ): number {
-  const space = BOARD_SPACES.find((entry) => entry.id === spaceId);
-
-  if (!space) {
-    throw new Error(`Unknown space: ${spaceId}`);
-  }
-
-  if (state.mortgaged[spaceId]) {
+  if (state.mortgaged[space.id]) {
     return 0;
   }
 
   if (space.kind === "property") {
-    const meta = getPropertyMeta(spaceId);
-    if (!meta) {
-      throw new Error(`Missing property meta for ${spaceId}`);
+    if (!space.rents) {
+      throw new Error(`Missing rents for ${space.id}`);
     }
 
-    const level = state.buildings[spaceId] ?? 0;
+    const level = state.buildings[space.id] ?? 0;
     const rentIndex = level === 5 ? 5 : level;
-    const rent = meta.rents[rentIndex] ?? meta.rents[0];
+    const rent = space.rents[rentIndex] ?? space.rents[0];
 
     if (
       level === 0 &&
       space.group &&
       ownsStreet(state, ownerId, space.group)
     ) {
-      return meta.rents[0] * 2;
+      return space.rents[0] * 2;
     }
 
     return rent;

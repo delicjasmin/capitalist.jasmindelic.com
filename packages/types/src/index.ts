@@ -17,6 +17,8 @@ export type {
   PendingDebt,
   PlayerState,
   PropertyGroup,
+  PropertyRents,
+  PurchasableSpace,
   RaceColor,
   ResolvedCard,
   SalaryNegotiationState,
@@ -28,11 +30,6 @@ export type {
   TurnPhase,
 } from "./game";
 export { CARD_DECKS, COLOR_GROUP_ORDER } from "./game";
-export {
-  GIVE_UP_COOLDOWN_SECONDS,
-  type GiveUpVoteStatus,
-} from "./give-up";
-export {
-  type RematchLobbyPayload,
-} from "./rematch";
+export { GIVE_UP_COOLDOWN_SECONDS, type GiveUpVoteStatus } from "./give-up";
+export { type RematchLobbyPayload } from "./rematch";
 export { VOTE_DURATION_MS, type VotePublic } from "./vote";

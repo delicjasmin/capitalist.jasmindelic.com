@@ -1,12 +1,11 @@
 import {
-  getPropertyMeta,
-  getSpaceById,
   LOAN_CEILING,
   LOAN_LTV,
   loanInterestDue,
   mortgageValue,
 } from "@repo/shared";
 import type { GameState } from "@repo/types";
+import { getHouseSellRefund } from "./buildings";
 import { getPlayerProperties } from "./properties";
 import { chargePlayer, creditPlayer } from "./rent";
 import { cloneState, updatePlayer } from "./state";
@@ -15,31 +14,22 @@ export function getLoanBalance(state: GameState, playerId: string): number {
   return state.loans[playerId] ?? 0;
 }
 
-/** Mortgage value of unmortgaged deeds + half of invested building cost. */
 export function loanCollateralValue(
   state: GameState,
   playerId: string,
 ): number {
   let total = 0;
 
-  for (const spaceId of getPlayerProperties(state, playerId)) {
-    if (state.mortgaged[spaceId]) {
-      continue;
-    }
-
-    const space = getSpaceById(spaceId);
-    if (!space?.price) {
+  for (const space of getPlayerProperties(state, playerId)) {
+    if (state.mortgaged[space.id]) {
       continue;
     }
 
     total += mortgageValue(space.price);
 
-    const level = state.buildings[spaceId] ?? 0;
+    const level = state.buildings[space.id] ?? 0;
     if (level > 0 && space.kind === "property") {
-      const meta = getPropertyMeta(spaceId);
-      if (meta) {
-        total += Math.floor((level * meta.houseCost) / 2);
-      }
+      total += level * getHouseSellRefund(space.group);
     }
   }
 
@@ -47,13 +37,18 @@ export function loanCollateralValue(
 }
 
 export function loanCreditLimit(state: GameState, playerId: string): number {
-  const fromCollateral = Math.floor(loanCollateralValue(state, playerId) * LOAN_LTV);
+  const fromCollateral = Math.floor(
+    loanCollateralValue(state, playerId) * LOAN_LTV,
+  );
   return Math.min(LOAN_CEILING, fromCollateral);
 }
 
 /** How much more can be borrowed right now (option A: outstanding can exceed if equity drops). */
 export function loanBorrowRoom(state: GameState, playerId: string): number {
-  return Math.max(0, loanCreditLimit(state, playerId) - getLoanBalance(state, playerId));
+  return Math.max(
+    0,
+    loanCreditLimit(state, playerId) - getLoanBalance(state, playerId),
+  );
 }
 
 export function canBorrowLoan(

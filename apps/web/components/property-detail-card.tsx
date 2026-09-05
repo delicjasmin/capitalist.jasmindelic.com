@@ -1,21 +1,19 @@
 "use client";
 
-import { canMortgage, canUnmortgage } from "@repo/engine/buildings";
-import { ownsStreet } from "@repo/engine/properties";
 import {
-  BOARD_SPACES,
-  getPropertyMeta,
-  getSpaceById,
+  mortgageBlockReason,
+  unmortgageBlockReason,
+} from "@repo/engine/buildings";
+import { countOwnedInGroup, ownsStreet } from "@repo/engine/properties";
+import {
+  BOARD_BY_ID,
+  isPurchasable,
   mortgageValue,
+  PROPERTY_GROUPS,
   railroadRent,
   unmortgageCost,
 } from "@repo/shared";
-import type {
-  GameAction,
-  GameState,
-  PropertyGroup,
-  SpaceKind,
-} from "@repo/types";
+import type { GameAction, GameState, SpaceKind } from "@repo/types";
 import { Hotel, Home } from "lucide-react";
 import { GROUP_COLORS, GROUP_TEXT_COLORS } from "./game-board/board-layout";
 
@@ -41,16 +39,6 @@ const SPACE_DESCRIPTIONS: Partial<Record<SpaceKind, string>> = {
   bailout_fund: "Draw a Bailout Fund card.",
 };
 
-function countOwnedInGroup(
-  state: GameState,
-  playerId: string,
-  group: PropertyGroup,
-): number {
-  return BOARD_SPACES.filter((space) => space.group === group).filter(
-    (space) => state.ownership[space.id] === playerId,
-  ).length;
-}
-
 export interface PropertyFinanceActions {
   sessionUserId: string;
   canManage: boolean;
@@ -69,53 +57,18 @@ export interface PropertyDetailCardProps {
   financeActions?: PropertyFinanceActions;
 }
 
-function mortgageDisabledReason(
-  state: GameState,
-  playerId: string,
-  spaceId: string,
-): string {
-  const space = getSpaceById(spaceId);
-  if (!space?.price) {
-    return "Cannot mortgage";
-  }
-  if (state.mortgaged[spaceId]) {
-    return "Already mortgaged";
-  }
-  if ((state.buildings[spaceId] ?? 0) > 0) {
-    return "Sell buildings first";
-  }
-  if (space.group && space.kind === "property") {
-    const groupHasBuildings = BOARD_SPACES.filter(
-      (entry) => entry.group === space.group,
-    ).some((entry) => (state.buildings[entry.id] ?? 0) > 0);
-    if (groupHasBuildings) {
-      return "Sell buildings first";
-    }
-  }
-  if (!canMortgage(state, playerId, spaceId)) {
-    return "Cannot mortgage";
-  }
-  return "Cannot mortgage";
-}
-
-/**
- * Property info used for board inspect, buy, and auction.
- * Optional financeActions add mortgage / unmortgage for owned deeds.
- */
 export function PropertyDetailCard({
   spaceId,
   state,
   playerNames,
   compact = false,
-  className = "",
   financeActions,
 }: PropertyDetailCardProps) {
-  const space = BOARD_SPACES.find((entry) => entry.id === spaceId);
+  const space = BOARD_BY_ID[spaceId];
   if (!space) {
     return null;
   }
 
-  const meta = getPropertyMeta(spaceId);
   const ownerId = state.ownership[spaceId];
   const ownerName = ownerId ? (playerNames.get(ownerId) ?? "Player") : null;
   const level = state.buildings[spaceId] ?? 0;
@@ -129,15 +82,11 @@ export function PropertyDetailCard({
       ? GROUP_TEXT_COLORS[space.group]
       : "#fff";
   const hasStreet =
-    !!ownerId &&
-    space.kind === "property" &&
-    space.group != null &&
-    ownsStreet(state, ownerId, space.group);
+    !!ownerId && space.group != null && ownsStreet(state, ownerId, space.group);
   const price = space.price ?? 0;
-  const showFinance =
-    space.kind === "property" ||
-    space.kind === "railroad" ||
-    space.kind === "utility";
+  const groupDef = space.group ? PROPERTY_GROUPS[space.group] : null;
+  const houseCost = groupDef?.kind === "property" ? groupDef.houseCost : null;
+  const showFinance = isPurchasable(space);
 
   const ownedRailroads =
     space.kind === "railroad" && ownerId
@@ -153,15 +102,21 @@ export function PropertyDetailCard({
   const isOwnDeed =
     !!financeActions &&
     ownerId === financeActions.sessionUserId &&
-    showFinance &&
-    price > 0;
-  const canAct = isOwnDeed && financeActions!.canManage;
-  const mortgageOk =
-    canAct && canMortgage(state, financeActions!.sessionUserId, spaceId);
+    showFinance;
+  const deed = isOwnDeed ? space : null;
+  const canAct = !!deed && financeActions!.canManage;
+  const engineMortgageBlock = deed
+    ? mortgageBlockReason(state, financeActions!.sessionUserId, deed)
+    : null;
+  const mortgageOk = canAct && !engineMortgageBlock;
+  const engineUnmortgageBlock = deed
+    ? unmortgageBlockReason(state, financeActions!.sessionUserId, deed)
+    : null;
   const unmortgageOk =
     canAct &&
+    !!deed &&
     !financeActions!.blockUnmortgage &&
-    canUnmortgage(state, financeActions!.sessionUserId, spaceId);
+    !engineUnmortgageBlock;
   const showMortgageControl = isOwnDeed && !isMortgaged;
   const showUnmortgageControl =
     isOwnDeed && isMortgaged && !financeActions!.blockUnmortgage;
@@ -169,20 +124,16 @@ export function PropertyDetailCard({
     ? null
     : !financeActions!.canManage
       ? "Only on your turn (before you roll, or at end of turn)"
-      : !mortgageOk
-        ? mortgageDisabledReason(state, financeActions!.sessionUserId, spaceId)
-        : null;
+      : engineMortgageBlock;
   const unmortgageReason =
     showUnmortgageControl && !unmortgageOk
       ? !financeActions!.canManage
         ? "Only on your turn (before you roll, or at end of turn)"
-        : `Need $${unmortgageCost(price)} cash`
+        : engineUnmortgageBlock
       : null;
 
   return (
-    <div
-      className={`border-ink/15 text-ink overflow-hidden rounded-xl border-2 bg-[#FFFCF3] shadow-sm ${className}`}
-    >
+    <div className="border-ink/15 text-ink overflow-hidden rounded-xl border-2 bg-[#FFFCF3] shadow-sm">
       <div
         className="px-3 py-2.5"
         style={{
@@ -200,7 +151,7 @@ export function PropertyDetailCard({
         ) : null}
       </div>
 
-      <div className={`space-y-2 ${compact ? "px-3 py-2" : "px-3 py-3"}`}>
+      <div className={`space-y-2 ${compact ? "px-3 py-2" : "p-3"}`}>
         {ownerName ? (
           <p className="text-xs">
             <span className="opacity-60">Owner</span>{" "}
@@ -232,10 +183,10 @@ export function PropertyDetailCard({
           </p>
         ) : null}
 
-        {meta && space.kind === "property" ? (
+        {space.rents && space.kind === "property" ? (
           <ul className="space-y-1 text-xs">
             {RENT_LABELS.map((label, index) => {
-              const rent = meta.rents[index] ?? 0;
+              const rent = space.rents![index] ?? 0;
               const active =
                 !isMortgaged &&
                 ((level === 0 && index === 0) || level === index);
@@ -301,18 +252,18 @@ export function PropertyDetailCard({
 
         {showFinance && price > 0 ? (
           <ul className="border-ink/10 mt-1 space-y-1 border-t pt-2 text-xs">
-            {meta && space.kind === "property" ? (
+            {houseCost != null && space.kind === "property" ? (
               <>
                 <li className="flex justify-between gap-2">
                   <span className="opacity-70">House cost</span>
                   <span className="font-semibold tabular-nums">
-                    ${meta.houseCost}
+                    ${houseCost}
                   </span>
                 </li>
                 <li className="flex justify-between gap-2">
                   <span className="opacity-70">Hotel cost</span>
                   <span className="font-semibold tabular-nums">
-                    ${meta.houseCost} + 4 houses
+                    ${houseCost} + 4 houses
                   </span>
                 </li>
               </>

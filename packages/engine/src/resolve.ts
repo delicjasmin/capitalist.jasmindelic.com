@@ -19,13 +19,13 @@ interface ResolveOptions {
 function tryPayRent(
   state: GameState,
   playerId: string,
-  spaceId: string,
+  space: ReturnType<typeof getSpace>,
   ownerId: string,
   rentMultiplier = 1,
 ): GameState {
-  const rent = computeRent(state, spaceId, ownerId, rentMultiplier);
+  const rent = computeRent(state, space, ownerId, rentMultiplier);
 
-  return tryChargeDebt(state, playerId, rent, "rent", ownerId, null, spaceId);
+  return tryChargeDebt(state, playerId, rent, "rent", ownerId, null, space.id);
 }
 
 export function resolveLanding(
@@ -97,7 +97,7 @@ export function resolveLanding(
       return tryPayRent(
         next,
         playerId,
-        space.id,
+        space,
         ownerId,
         options.rentMultiplier ?? 1,
       );
@@ -139,5 +139,5 @@ export function canBuyPendingSpace(
     return false;
   }
 
-  return player.cash >= (space.price ?? 0);
+  return player.cash >= space.price;
 }

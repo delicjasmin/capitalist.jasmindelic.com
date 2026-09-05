@@ -4,10 +4,10 @@ import {
   canBuildHouse,
   canSellHouse,
   getGroupBuildCost,
-  getGroupBuildingLevel,
+  getGroupSellRefund,
 } from "@repo/engine/buildings";
-import { ownsStreet } from "@repo/engine/properties";
-import { BOARD_SPACES, getPropertyMeta } from "@repo/shared";
+import { groupOwnedDeeds, ownsStreet } from "@repo/engine/properties";
+import { PROPERTY_GROUPS } from "@repo/shared";
 import {
   COLOR_GROUP_ORDER,
   type GameAction,
@@ -64,44 +64,22 @@ export function PropertyManagementPanel({
   isActionPending,
   dispatchAction,
 }: PropertyManagementPanelProps) {
-  const ownedSpaceIds = Object.entries(state.ownership)
-    .filter(([, ownerId]) => ownerId === sessionUserId)
-    .map(([spaceId]) => spaceId)
-    .sort(
-      (a, b) =>
-        (BOARD_SPACES.find((space) => space.id === a)?.index ?? 0) -
-        (BOARD_SPACES.find((space) => space.id === b)?.index ?? 0),
-    );
+  const byGroup = groupOwnedDeeds(state, sessionUserId);
 
-  if (ownedSpaceIds.length === 0) {
+  if (byGroup.size === 0) {
     return <p className="text-xs text-emerald-200/40">No properties yet.</p>;
-  }
-
-  const byGroup = new Map<PropertyGroup, string[]>();
-
-  for (const spaceId of ownedSpaceIds) {
-    const space = BOARD_SPACES.find((entry) => entry.id === spaceId);
-    if (!space?.group) {
-      continue;
-    }
-
-    const existing = byGroup.get(space.group) ?? [];
-    byGroup.set(space.group, [...existing, spaceId]);
   }
 
   return (
     <div className="space-y-2">
       {COLOR_GROUP_ORDER.map((group) => {
-        const spaceIds = byGroup.get(group);
-        if (!spaceIds?.length) {
+        const spaces = byGroup.get(group);
+        if (!spaces?.length) {
           return null;
         }
-        const totalInGroup = BOARD_SPACES.filter(
-          (space) => space.group === group,
-        ).length;
-        const propertyNames = spaceIds
-          .map((id) => BOARD_SPACES.find((s) => s.id === id)?.name ?? id)
-          .join(", ");
+
+        const groupSize = PROPERTY_GROUPS[group].spaceIds.length;
+        const propertyNames = spaces.map((space) => space.name).join(", ");
 
         if (group === "railroad" || group === "utility") {
           return (
@@ -121,7 +99,7 @@ export function PropertyManagementPanel({
                   {GROUP_DISPLAY_NAMES[group]}
                 </span>
                 <span className="shrink-0 text-xs text-emerald-200/50 tabular-nums">
-                  {spaceIds.length}/{totalInGroup}
+                  {spaces.length}/{groupSize}
                 </span>
               </div>
               <div className="mt-1 flex min-w-0 flex-wrap items-center gap-1.5">
@@ -133,24 +111,11 @@ export function PropertyManagementPanel({
           );
         }
 
-        const spaceId = spaceIds[0]!;
+        const space = spaces[0];
         const hasStreet = ownsStreet(state, sessionUserId, group);
-        const groupLevel = getGroupBuildingLevel(state, group);
-        const currentTurnPlayerId =
-          state.players[state.currentTurnIndex]?.playerId ?? null;
-        const allowBuilding =
-          currentTurnPlayerId === sessionUserId &&
-          (state.phase === "turn_end" || state.phase === "roll");
-        const canBuild =
-          allowBuilding && canBuildHouse(state, sessionUserId, spaceId);
-        const buildCost = canBuild ? getGroupBuildCost(group) : 0;
-        const canSell = canSellHouse(state, sessionUserId, spaceId);
-        const sellRefund = canSell
-          ? spaceIds.reduce((total, id) => {
-              const meta = getPropertyMeta(id);
-              return total + Math.floor((meta?.houseCost ?? 0) / 2);
-            }, 0)
-          : 0;
+        const groupLevel = state.buildings[space.id] ?? 0;
+        const canBuild = canBuildHouse(state, sessionUserId, space);
+        const canSell = canSellHouse(state, sessionUserId, space);
 
         return (
           <section
@@ -166,7 +131,7 @@ export function PropertyManagementPanel({
                 {GROUP_DISPLAY_NAMES[group] ?? group}
               </span>
               <span className="shrink-0 text-xs text-emerald-200/50 tabular-nums">
-                {spaceIds.length}/{totalInGroup}
+                {spaces.length}/{groupSize}
               </span>
             </div>
 
@@ -180,9 +145,7 @@ export function PropertyManagementPanel({
                   {propertyNames}
                 </span>
               )}
-              {groupLevel != null && groupLevel > 0 ? (
-                <BuildingIndicator level={groupLevel} />
-              ) : null}
+              {groupLevel > 0 ? <BuildingIndicator level={groupLevel} /> : null}
             </div>
 
             {canBuild || canSell ? (
@@ -193,11 +156,14 @@ export function PropertyManagementPanel({
                       type="button"
                       disabled={isActionPending}
                       onClick={() =>
-                        dispatchAction({ type: "sell_house", spaceId })
+                        dispatchAction({
+                          type: "sell_house",
+                          spaceId: space.id,
+                        })
                       }
                       className="rounded-lg border border-emerald-400/30 bg-emerald-900/40 px-2.5 py-1 text-[0.65rem] font-semibold text-emerald-100 transition hover:bg-emerald-900/60 disabled:opacity-50"
                     >
-                      Sell · +${sellRefund}
+                      Sell · +${getGroupSellRefund(group)}
                     </button>
                   ) : null}
                 </div>
@@ -207,12 +173,15 @@ export function PropertyManagementPanel({
                       type="button"
                       disabled={isActionPending}
                       onClick={() =>
-                        dispatchAction({ type: "build_house", spaceId })
+                        dispatchAction({
+                          type: "build_house",
+                          spaceId: space.id,
+                        })
                       }
                       className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[0.65rem] font-semibold text-white transition hover:bg-emerald-500 disabled:opacity-50"
                     >
                       <Building2 className="h-3 w-3" />
-                      Build · ${buildCost}
+                      Build · ${getGroupBuildCost(group)}
                     </button>
                   ) : null}
                 </div>

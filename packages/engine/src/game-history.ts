@@ -1,6 +1,7 @@
 import {
   AUDIT_OFFICE_INDEX,
   BOARD_SPACES,
+  BOARD_BY_ID,
   JAIL_FINE,
   loanInterestDue,
   paydaySalary,
@@ -142,7 +143,7 @@ function nameOf(
 }
 
 function spaceName(spaceId: string): string {
-  return BOARD_SPACES.find((space) => space.id === spaceId)?.name ?? spaceId;
+  return BOARD_BY_ID[spaceId]?.name ?? spaceId;
 }
 
 function spaceAtPosition(state: GameState, playerId: string) {

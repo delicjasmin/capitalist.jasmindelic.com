@@ -6,7 +6,11 @@ export {
   type CardEffect,
 } from "./cards";
 export {
-  getPropertyMeta,
+  PROPERTY_GROUPS,
+  isStreetGroup,
+  type PropertyGroupDefinition,
+} from "./property-groups";
+export {
   HOTEL_SUPPLY,
   HOUSE_SUPPLY,
   JAIL_FINE,
@@ -15,12 +19,12 @@ export {
   railroadRent,
   UNMORTGAGE_INTEREST,
   unmortgageCost,
-  type PropertyMeta,
 } from "./property-meta";
 export {
   AUDIT_OFFICE_INDEX,
   BOARD_SIZE,
   BOARD_SPACES,
+  BOARD_BY_ID,
   GO_RACE_BETTING_MS,
   GO_RACE_DURATION_MS,
   GO_RACE_MOTION_MS,
@@ -52,7 +56,7 @@ export {
   gamePathFromCode,
   generateGameCode,
   getSpace,
-  getSpaceById,
+  getDeedById,
   isGameCode,
   isPurchasable,
 } from "./utils";

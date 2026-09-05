@@ -1,6 +1,7 @@
 import type { GameState, PendingDebt, TurnPhase } from "@repo/types";
 import { declareBankruptcy } from "./bankruptcy";
 import { canMortgage, canSellHouse } from "./buildings";
+import { getPlayerProperties } from "./properties";
 import { transferDebtPayment } from "./vault";
 import { resolveGameEnd, isGameFinished } from "./game-end";
 import { isInJail, releaseFromJail, sendToJail } from "./jail";
@@ -77,16 +78,12 @@ export function enqueueDebt(
 }
 
 function canRaiseCashForDebt(state: GameState, playerId: string): boolean {
-  for (const [spaceId, ownerId] of Object.entries(state.ownership)) {
-    if (ownerId !== playerId) {
-      continue;
-    }
-
-    if (canSellHouse(state, playerId, spaceId)) {
+  for (const space of getPlayerProperties(state, playerId)) {
+    if (canSellHouse(state, playerId, space)) {
       return true;
     }
 
-    if (canMortgage(state, playerId, spaceId)) {
+    if (canMortgage(state, playerId, space)) {
       return true;
     }
   }

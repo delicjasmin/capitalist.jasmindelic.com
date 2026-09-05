@@ -1,21 +1,8 @@
-import type { SpaceDefinition } from "@repo/types";
-import { getPropertyMeta, railroadRent } from "./property-meta";
+import type { PropertyRents, SpaceDefinition } from "@repo/types";
 
-type BoardSpaceInput = Omit<SpaceDefinition, "baseRent">;
-
-function deriveBaseRent(space: BoardSpaceInput): number | null {
-  if (space.kind === "property") {
-    const meta = getPropertyMeta(space.id);
-    if (!meta) {
-      throw new Error(`Missing property meta for ${space.id}`);
-    }
-    return meta.rents[0];
-  }
-  if (space.kind === "railroad") {
-    return railroadRent(1);
-  }
-  return null;
-}
+type BoardSpaceInput = Omit<SpaceDefinition, "rents"> & {
+  rents?: PropertyRents | null;
+};
 
 export const STARTING_CASH = 1500;
 export const GO_SALARY = 200;
@@ -73,6 +60,7 @@ const BOARD_SPACE_INPUTS: BoardSpaceInput[] = [
     price: 60,
     group: "brown",
     taxAmount: null,
+    rents: [2, 10, 30, 90, 160, 250],
   },
   {
     id: "bailout-fund-1",
@@ -91,6 +79,7 @@ const BOARD_SPACE_INPUTS: BoardSpaceInput[] = [
     price: 60,
     group: "brown",
     taxAmount: null,
+    rents: [4, 20, 60, 180, 320, 450],
   },
   {
     id: "income-tax",
@@ -118,6 +107,7 @@ const BOARD_SPACE_INPUTS: BoardSpaceInput[] = [
     price: 100,
     group: "light_blue",
     taxAmount: null,
+    rents: [6, 30, 90, 270, 400, 550],
   },
   {
     id: "wildcard-1",
@@ -136,6 +126,7 @@ const BOARD_SPACE_INPUTS: BoardSpaceInput[] = [
     price: 100,
     group: "light_blue",
     taxAmount: null,
+    rents: [6, 30, 90, 270, 400, 550],
   },
   {
     id: "pawn-shop-plaza",
@@ -145,6 +136,7 @@ const BOARD_SPACE_INPUTS: BoardSpaceInput[] = [
     price: 120,
     group: "light_blue",
     taxAmount: null,
+    rents: [8, 40, 100, 300, 450, 600],
   },
   {
     id: "audit-office",
@@ -163,6 +155,7 @@ const BOARD_SPACE_INPUTS: BoardSpaceInput[] = [
     price: 140,
     group: "pink",
     taxAmount: null,
+    rents: [10, 50, 150, 450, 625, 750],
   },
   {
     id: "power-grid-utility",
@@ -181,6 +174,7 @@ const BOARD_SPACE_INPUTS: BoardSpaceInput[] = [
     price: 140,
     group: "pink",
     taxAmount: null,
+    rents: [10, 50, 150, 450, 625, 750],
   },
   {
     id: "open-mic-cafe",
@@ -190,6 +184,7 @@ const BOARD_SPACE_INPUTS: BoardSpaceInput[] = [
     price: 160,
     group: "pink",
     taxAmount: null,
+    rents: [12, 60, 180, 500, 700, 900],
   },
   {
     id: "continental-cargo",
@@ -208,6 +203,7 @@ const BOARD_SPACE_INPUTS: BoardSpaceInput[] = [
     price: 180,
     group: "orange",
     taxAmount: null,
+    rents: [14, 70, 200, 550, 750, 950],
   },
   {
     id: "bailout-fund-2",
@@ -226,6 +222,7 @@ const BOARD_SPACE_INPUTS: BoardSpaceInput[] = [
     price: 180,
     group: "orange",
     taxAmount: null,
+    rents: [14, 70, 200, 550, 750, 950],
   },
   {
     id: "discount-depot",
@@ -235,6 +232,7 @@ const BOARD_SPACE_INPUTS: BoardSpaceInput[] = [
     price: 200,
     group: "orange",
     taxAmount: null,
+    rents: [16, 80, 220, 600, 800, 1000],
   },
   {
     id: "the-vault",
@@ -253,6 +251,7 @@ const BOARD_SPACE_INPUTS: BoardSpaceInput[] = [
     price: 220,
     group: "red",
     taxAmount: null,
+    rents: [18, 90, 250, 700, 875, 1050],
   },
   {
     id: "wildcard-2",
@@ -271,6 +270,7 @@ const BOARD_SPACE_INPUTS: BoardSpaceInput[] = [
     price: 220,
     group: "red",
     taxAmount: null,
+    rents: [18, 90, 250, 700, 875, 1050],
   },
   {
     id: "ironclad-insurance",
@@ -280,6 +280,7 @@ const BOARD_SPACE_INPUTS: BoardSpaceInput[] = [
     price: 240,
     group: "red",
     taxAmount: null,
+    rents: [20, 100, 300, 750, 925, 1100],
   },
   {
     id: "harborline-shipping",
@@ -298,6 +299,7 @@ const BOARD_SPACE_INPUTS: BoardSpaceInput[] = [
     price: 260,
     group: "yellow",
     taxAmount: null,
+    rents: [22, 110, 330, 800, 975, 1150],
   },
   {
     id: "coalstack-energy",
@@ -307,6 +309,7 @@ const BOARD_SPACE_INPUTS: BoardSpaceInput[] = [
     price: 260,
     group: "yellow",
     taxAmount: null,
+    rents: [22, 110, 330, 800, 975, 1150],
   },
   {
     id: "aquaflow-water",
@@ -325,6 +328,7 @@ const BOARD_SPACE_INPUTS: BoardSpaceInput[] = [
     price: 280,
     group: "yellow",
     taxAmount: null,
+    rents: [24, 120, 360, 850, 1025, 1200],
   },
   {
     id: "audited",
@@ -343,6 +347,7 @@ const BOARD_SPACE_INPUTS: BoardSpaceInput[] = [
     price: 300,
     group: "green",
     taxAmount: null,
+    rents: [26, 130, 390, 900, 1100, 1275],
   },
   {
     id: "quantum-dynamics",
@@ -352,6 +357,7 @@ const BOARD_SPACE_INPUTS: BoardSpaceInput[] = [
     price: 300,
     group: "green",
     taxAmount: null,
+    rents: [26, 130, 390, 900, 1100, 1275],
   },
   {
     id: "bailout-fund-3",
@@ -370,6 +376,7 @@ const BOARD_SPACE_INPUTS: BoardSpaceInput[] = [
     price: 320,
     group: "green",
     taxAmount: null,
+    rents: [28, 150, 450, 1000, 1200, 1400],
   },
   {
     id: "skyway-express",
@@ -397,6 +404,7 @@ const BOARD_SPACE_INPUTS: BoardSpaceInput[] = [
     price: 350,
     group: "dark_blue",
     taxAmount: null,
+    rents: [35, 175, 500, 1100, 1300, 1500],
   },
   {
     id: "yacht-tax",
@@ -415,12 +423,16 @@ const BOARD_SPACE_INPUTS: BoardSpaceInput[] = [
     price: 400,
     group: "dark_blue",
     taxAmount: null,
+    rents: [50, 200, 600, 1400, 1700, 2000],
   },
 ];
 
 export const BOARD_SPACES: SpaceDefinition[] = BOARD_SPACE_INPUTS.map(
   (space) => ({
     ...space,
-    baseRent: deriveBaseRent(space),
+    rents: space.rents ?? null,
   }),
 );
+
+export const BOARD_BY_ID: Readonly<Record<string, SpaceDefinition>> =
+  Object.fromEntries(BOARD_SPACES.map((space) => [space.id, space]));

@@ -38,16 +38,35 @@ export const COLOR_GROUP_ORDER = [
 
 export type BuildingLevel = 0 | 1 | 2 | 3 | 4 | 5;
 
+/** [base, 1 house, 2 houses, 3 houses, 4 houses, hotel] */
+export type PropertyRents = readonly [
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+];
+
 export interface SpaceDefinition {
   id: string;
   index: number;
   name: string;
   kind: SpaceKind;
   price: number | null;
-  baseRent: number | null;
+  rents: PropertyRents | null;
   group: PropertyGroup | null;
   taxAmount: number | null;
 }
+
+export type PurchasableSpace = Omit<
+  SpaceDefinition,
+  "kind" | "price" | "group"
+> & {
+  kind: "property" | "railroad" | "utility";
+  price: number;
+  group: PropertyGroup;
+};
 
 export interface PlayerState {
   playerId: string;

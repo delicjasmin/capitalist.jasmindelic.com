@@ -1,5 +1,5 @@
 import type { CardEffect } from "@repo/shared";
-import { BAILOUT_FUND_CARDS, WILDCARD_CARDS, getSpaceById } from "@repo/shared";
+import { BAILOUT_FUND_CARDS, WILDCARD_CARDS, BOARD_BY_ID } from "@repo/shared";
 import type {
   BuildingLevel,
   CardDeck,
@@ -162,7 +162,7 @@ function moveToSpace(
   rentMultiplier?: number,
   nowMs = Date.now(),
 ): GameState {
-  const space = getSpaceById(spaceId);
+  const space = BOARD_BY_ID[spaceId];
 
   if (!space) {
     throw new Error(`Unknown space: ${spaceId}`);

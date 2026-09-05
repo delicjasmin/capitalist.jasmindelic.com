@@ -1,4 +1,4 @@
-import { getSpace, isPurchasable, JAIL_FINE } from "@repo/shared";
+import { getDeedById, getSpace, isPurchasable, JAIL_FINE } from "@repo/shared";
 import {
   type ActionResult,
   type CardDeck,
@@ -49,12 +49,7 @@ import {
   selectSalaryOffer,
 } from "./salary";
 import { attemptTaxBribe, payTax } from "./tax";
-import {
-  borrowLoan,
-  canBorrowLoan,
-  canRepayLoan,
-  repayLoan,
-} from "./loan";
+import { borrowLoan, canBorrowLoan, canRepayLoan, repayLoan } from "./loan";
 import {
   acceptTrade,
   cancelTrade,
@@ -239,7 +234,7 @@ function handleBuyProperty(state: GameState, actorId: string): ActionResult {
     state.players.find((player) => player.playerId === actorId)?.position ?? -1,
   );
 
-  if (!isPurchasable(space) || space.price === null) {
+  if (!isPurchasable(space)) {
     return failure("This space cannot be purchased");
   }
 
@@ -398,12 +393,13 @@ function handleBuildHouse(
     return actorError;
   }
 
-  if (!canBuildHouse(state, actorId, spaceId)) {
+  const space = getDeedById(spaceId);
+  if (!space || !canBuildHouse(state, actorId, space)) {
     return failure("Cannot build on this property");
   }
 
   try {
-    return success(buildHouse(state, actorId, spaceId));
+    return success(buildHouse(state, actorId, space));
   } catch (error) {
     return failure(error instanceof Error ? error.message : "Build failed");
   }
@@ -423,14 +419,15 @@ function handleSellHouse(
     return actorError;
   }
 
-  if (!canSellHouse(state, actorId, spaceId)) {
+  const space = getDeedById(spaceId);
+  if (!space || !canSellHouse(state, actorId, space)) {
     return failure("Cannot sell building on this property");
   }
 
   try {
     return success(
       maybeBankruptAfterDebtAssetChange(
-        sellHouse(state, actorId, spaceId),
+        sellHouse(state, actorId, space),
         actorId,
       ),
     );
@@ -453,14 +450,15 @@ function handleMortgage(
     return actorError;
   }
 
-  if (!canMortgage(state, actorId, spaceId)) {
+  const space = getDeedById(spaceId);
+  if (!space || !canMortgage(state, actorId, space)) {
     return failure("Cannot mortgage this property");
   }
 
   try {
     return success(
       maybeBankruptAfterDebtAssetChange(
-        mortgageProperty(state, actorId, spaceId),
+        mortgageProperty(state, actorId, space),
         actorId,
       ),
     );
@@ -479,12 +477,13 @@ function handleUnmortgage(
     return actorError;
   }
 
-  if (!canUnmortgage(state, actorId, spaceId)) {
+  const space = getDeedById(spaceId);
+  if (!space || !canUnmortgage(state, actorId, space)) {
     return failure("Cannot unmortgage this property");
   }
 
   try {
-    return success(unmortgageProperty(state, actorId, spaceId));
+    return success(unmortgageProperty(state, actorId, space));
   } catch (error) {
     return failure(
       error instanceof Error ? error.message : "Unmortgage failed",

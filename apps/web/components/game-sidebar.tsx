@@ -5,12 +5,12 @@ import { canManageAssets } from "@repo/engine";
 import { moneyAnchorId, moneyNameAnchorId } from "@repo/engine/coin-flights";
 import type { HistoryEntry } from "@repo/engine/game-history";
 import { getLoanBalance } from "@repo/engine/loan";
-import { BOARD_SPACES, loanInterestDue, paydaySalary } from "@repo/shared";
 import {
-  COLOR_GROUP_ORDER,
-  type GameAction,
-  type GameState,
-} from "@repo/types";
+  getPlayerProperties,
+  sortSpacesByGroup,
+} from "@repo/engine/properties";
+import { loanInterestDue, paydaySalary } from "@repo/shared";
+import type { GameAction, GameState } from "@repo/types";
 import {
   ArrowRightLeft,
   Banknote,
@@ -225,17 +225,8 @@ function PlayerCollapsible({
   const canManage = isSelf && canManageAssets(state, playerId);
 
   const properties = useMemo(() => {
-    return Object.entries(state.ownership)
-      .filter(([, ownerId]) => ownerId === playerId)
-      .map(([spaceId]) => BOARD_SPACES.find((s) => s.id === spaceId))
-      .filter((space): space is NonNullable<typeof space> => space != null)
-      .sort((a, b) => {
-        const byGroup =
-          COLOR_GROUP_ORDER.indexOf(a.group!) -
-          COLOR_GROUP_ORDER.indexOf(b.group!);
-        return byGroup !== 0 ? byGroup : a.index - b.index;
-      });
-  }, [state.ownership, playerId]);
+    return sortSpacesByGroup(getPlayerProperties(state, playerId));
+  }, [state, playerId]);
 
   const holdsWildcardRelease = state.auditReleaseHolder.wildcard === playerId;
   const holdsBailoutRelease =
@@ -386,10 +377,7 @@ function PlayerCollapsible({
               ) : (
                 <ul className="divide-y divide-emerald-400/10 overflow-hidden rounded-md border border-emerald-400/15">
                   {properties.map((space) => {
-                    const groupColor =
-                      space.group && space.group in GROUP_COLORS
-                        ? GROUP_COLORS[space.group]
-                        : "#64748b";
+                    const groupColor = GROUP_COLORS[space.group];
                     const level = state.buildings[space.id] ?? 0;
                     const mortgaged = Boolean(state.mortgaged[space.id]);
 

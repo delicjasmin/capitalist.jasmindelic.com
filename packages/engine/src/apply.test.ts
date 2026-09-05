@@ -1,17 +1,18 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   GO_RACE_BETTING_MS,
   GO_RACE_DURATION_MS,
   GO_SALARY,
   JAIL_FINE,
   STARTING_CASH,
+  getSpace,
 } from "@repo/shared";
 import type { GameState } from "@repo/types";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { applyAction, createInitialState } from "./apply";
 import { getAuctionOrder } from "./auction";
 import { pickRaceWinner, resolveStaleGoRace } from "./go-race";
-import { computeRent } from "./rent";
 import * as movement from "./movement";
+import { computeRent } from "./rent";
 import { players } from "./test-helpers";
 
 afterEach(() => {
@@ -19,10 +20,7 @@ afterEach(() => {
 });
 
 /** Roll onto a go_back-3 wildcard and acknowledge; returns post-ack state. */
-function acknowledgeGoBack(
-  state: GameState,
-  actorId: string,
-): GameState {
+function acknowledgeGoBack(state: GameState, actorId: string): GameState {
   const roll = applyAction(state, { type: "roll_dice" }, actorId);
   expect(roll.ok).toBe(true);
   if (!roll.ok) {
@@ -555,7 +553,7 @@ describe("applyAction", () => {
       ),
     };
 
-    expect(computeRent(state, "scrap-yard", "p2")).toBe(4);
+    expect(computeRent(state, getSpace(1), "p2")).toBe(4);
   });
 
   it("draws a bailout fund card when landing on one", () => {
@@ -674,7 +672,11 @@ describe("applyAction", () => {
     expect(ack.state.phase).toBe("card_decision");
     expect(ack.state.players[0]?.cash).toBe(STARTING_CASH + 10);
 
-    const ackBailout = applyAction(ack.state, { type: "acknowledge_card" }, "p1");
+    const ackBailout = applyAction(
+      ack.state,
+      { type: "acknowledge_card" },
+      "p1",
+    );
     expect(ackBailout.ok).toBe(true);
     if (!ackBailout.ok) return;
     expect(ackBailout.state.phase).toBe("turn_end");
@@ -1027,7 +1029,11 @@ describe("applyAction", () => {
     };
 
     // mortgage values 30+30 = 60; LTV 1 → limit 60
-    const tooMuch = applyAction(state, { type: "borrow_loan", amount: 61 }, "p1");
+    const tooMuch = applyAction(
+      state,
+      { type: "borrow_loan", amount: 61 },
+      "p1",
+    );
     expect(tooMuch.ok).toBe(false);
 
     const exact = applyAction(state, { type: "borrow_loan", amount: 60 }, "p1");
@@ -1052,19 +1058,31 @@ describe("applyAction", () => {
       })),
     };
     // prices 60+60+200+100+100+120 = 640; mortgage 320; LTV 1 → limit 320
-    const borrow = applyAction(state, { type: "borrow_loan", amount: 300 }, "p1");
+    const borrow = applyAction(
+      state,
+      { type: "borrow_loan", amount: 300 },
+      "p1",
+    );
     expect(borrow.ok).toBe(true);
     if (!borrow.ok) return;
 
     expect(borrow.state.loans.p1).toBe(300);
     expect(borrow.state.players[0]?.cash).toBe(STARTING_CASH + 300);
 
-    const topUp = applyAction(borrow.state, { type: "borrow_loan", amount: 20 }, "p1");
+    const topUp = applyAction(
+      borrow.state,
+      { type: "borrow_loan", amount: 20 },
+      "p1",
+    );
     expect(topUp.ok).toBe(true);
     if (!topUp.ok) return;
     expect(topUp.state.loans.p1).toBe(320);
 
-    const over = applyAction(topUp.state, { type: "borrow_loan", amount: 1 }, "p1");
+    const over = applyAction(
+      topUp.state,
+      { type: "borrow_loan", amount: 1 },
+      "p1",
+    );
     expect(over.ok).toBe(false);
   });
 
@@ -1082,11 +1100,19 @@ describe("applyAction", () => {
     };
     // 350+400 → mortgage 175+200=375; LTV 1 → room 375
 
-    const borrow = applyAction(state, { type: "borrow_loan", amount: 100 }, "p1");
+    const borrow = applyAction(
+      state,
+      { type: "borrow_loan", amount: 100 },
+      "p1",
+    );
     expect(borrow.ok).toBe(true);
     if (!borrow.ok) return;
 
-    const more = applyAction(borrow.state, { type: "borrow_loan", amount: 50 }, "p1");
+    const more = applyAction(
+      borrow.state,
+      { type: "borrow_loan", amount: 50 },
+      "p1",
+    );
     expect(more.ok).toBe(true);
     if (!more.ok) return;
     expect(more.state.loans.p1).toBe(150);
@@ -1106,7 +1132,9 @@ describe("applyAction", () => {
     // position 38 + 3 = 41 → wrap to 1, pass GO; salary 200 - interest 15
     expect(roll.state.players[0]?.position).toBe(1);
     expect(roll.state.loans.p1).toBe(150);
-    expect(roll.state.players[0]?.cash).toBe(STARTING_CASH + 150 + GO_SALARY - 15);
+    expect(roll.state.players[0]?.cash).toBe(
+      STARTING_CASH + 150 + GO_SALARY - 15,
+    );
   });
 
   it("allows partial loan repayment of any amount", () => {
@@ -1127,7 +1155,11 @@ describe("applyAction", () => {
     expect(repay.state.loans.p1).toBe(150);
     expect(repay.state.players[0]?.cash).toBe(STARTING_CASH - 50);
 
-    const clear = applyAction(repay.state, { type: "repay_loan", amount: 150 }, "p1");
+    const clear = applyAction(
+      repay.state,
+      { type: "repay_loan", amount: 150 },
+      "p1",
+    );
     expect(clear.ok).toBe(true);
     if (!clear.ok) return;
     expect(clear.state.loans.p1).toBeUndefined();

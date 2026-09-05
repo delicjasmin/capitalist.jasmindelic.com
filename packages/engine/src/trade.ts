@@ -1,4 +1,4 @@
-import { getSpaceById, mortgageAssumeInterest } from "@repo/shared";
+import { getDeedById, mortgageAssumeInterest } from "@repo/shared";
 import {
   CARD_DECKS,
   type AuditReleaseFlags,
@@ -6,19 +6,8 @@ import {
   type TradeOffer,
 } from "@repo/types";
 import { playerHoldsRelease } from "./cards";
-import { ownsProperty } from "./properties";
 import { transferCash } from "./rent";
 import { cloneState, getCurrentPlayer, updatePlayer } from "./state";
-
-function computeMortgageInterest(spaceId: string): number {
-  const space = getSpaceById(spaceId);
-
-  if (!space?.price) {
-    return 0;
-  }
-
-  return mortgageAssumeInterest(space.price);
-}
 
 function transferAuditReleaseBetweenPlayers(
   state: GameState,
@@ -64,7 +53,8 @@ function validateTradeAssets(
   }
 
   if (
-    (auditRelease.wildcard && !playerHoldsRelease(state, playerId, "wildcard")) ||
+    (auditRelease.wildcard &&
+      !playerHoldsRelease(state, playerId, "wildcard")) ||
     (auditRelease.bailout_fund &&
       !playerHoldsRelease(state, playerId, "bailout_fund"))
   ) {
@@ -72,8 +62,8 @@ function validateTradeAssets(
   }
 
   for (const spaceId of properties) {
-    if (!ownsProperty(state, playerId, spaceId)) {
-      const space = getSpaceById(spaceId);
+    if (state.ownership[spaceId] !== playerId) {
+      const space = getDeedById(spaceId);
       return `You do not own ${space?.name ?? spaceId}`;
     }
 
@@ -93,7 +83,8 @@ export function computeMortgageAssumeCost(
 
   for (const spaceId of properties) {
     if (state.mortgaged[spaceId]) {
-      total += computeMortgageInterest(spaceId);
+      const space = getDeedById(spaceId);
+      if (space) total += mortgageAssumeInterest(space.price);
     }
   }
 
@@ -359,10 +350,7 @@ export function acceptTrade(state: GameState, actorId: string): GameState {
     });
   }
 
-  if (
-    trade.fromAuditRelease.wildcard ||
-    trade.fromAuditRelease.bailout_fund
-  ) {
+  if (trade.fromAuditRelease.wildcard || trade.fromAuditRelease.bailout_fund) {
     next = transferAuditReleaseBetweenPlayers(
       next,
       trade.fromPlayerId,

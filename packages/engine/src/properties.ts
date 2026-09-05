@@ -1,16 +1,19 @@
-import { BOARD_SPACES } from "@repo/shared";
-import type { GameState, PropertyGroup } from "@repo/types";
+import { getDeedById, isStreetGroup, PROPERTY_GROUPS } from "@repo/shared";
+import {
+  COLOR_GROUP_ORDER,
+  type GameState,
+  type PropertyGroup,
+  type PurchasableSpace,
+} from "@repo/types";
 
-export function getGroupSpaceIds(group: PropertyGroup): string[] {
-  return BOARD_SPACES.filter((space) => space.group === group).map(
-    (space) => space.id,
-  );
-}
-
-export function getColorGroupSpaceIds(group: PropertyGroup): string[] {
-  return BOARD_SPACES.filter(
-    (space) => space.group === group && space.kind === "property",
-  ).map((space) => space.id);
+export function countOwnedInGroup(
+  state: GameState,
+  playerId: string,
+  group: PropertyGroup,
+): number {
+  return PROPERTY_GROUPS[group].spaceIds.filter(
+    (spaceId) => state.ownership[spaceId] === playerId,
+  ).length;
 }
 
 export function ownsStreet(
@@ -18,50 +21,63 @@ export function ownsStreet(
   playerId: string,
   group: PropertyGroup,
 ): boolean {
-  const spaces = getColorGroupSpaceIds(group);
-
-  if (spaces.length === 0) {
+  if (!isStreetGroup(group)) {
     return false;
   }
 
-  return spaces.every(
+  return PROPERTY_GROUPS[group].spaceIds.every(
     (spaceId) =>
       state.ownership[spaceId] === playerId && !state.mortgaged[spaceId],
-  );
-}
-
-export function ownsProperty(
-  state: GameState,
-  playerId: string,
-  spaceId: string,
-): boolean {
-  return state.ownership[spaceId] === playerId;
-}
-
-export function countBuildingsInGroup(
-  state: GameState,
-  group: PropertyGroup,
-): number {
-  return getColorGroupSpaceIds(group).reduce((total, spaceId) => {
-    const level = state.buildings[spaceId] ?? 0;
-    return total + (level === 5 ? 4 : level);
-  }, 0);
-}
-
-export function hasMortgagedPropertyInGroup(
-  state: GameState,
-  group: PropertyGroup,
-): boolean {
-  return getColorGroupSpaceIds(group).some(
-    (spaceId) => state.mortgaged[spaceId],
   );
 }
 
 export function getPlayerProperties(
   state: GameState,
   playerId: string,
-): string[] {
-  return Object.entries(state.ownership)
-    .filter(([, ownerId]) => ownerId === playerId)
-    .map(([spaceId]) => spaceId);
+): PurchasableSpace[] {
+  const spaces: PurchasableSpace[] = [];
+
+  for (const [spaceId, ownerId] of Object.entries(state.ownership)) {
+    if (ownerId !== playerId) {
+      continue;
+    }
+
+    const space = getDeedById(spaceId);
+    if (space) {
+      spaces.push(space);
+    }
+  }
+
+  return spaces;
+}
+
+const COLOR_GROUP_RANK = Object.fromEntries(
+  COLOR_GROUP_ORDER.map((group, index) => [group, index]),
+) as Record<PropertyGroup, number>;
+
+export function sortSpacesByGroup(
+  spaces: PurchasableSpace[],
+): PurchasableSpace[] {
+  return [...spaces].sort((a, b) => {
+    const byGroup = COLOR_GROUP_RANK[a.group] - COLOR_GROUP_RANK[b.group];
+    return byGroup !== 0 ? byGroup : a.index - b.index;
+  });
+}
+
+export function groupOwnedDeeds(
+  state: GameState,
+  playerId: string,
+): Map<PropertyGroup, PurchasableSpace[]> {
+  const byGroup = new Map<PropertyGroup, PurchasableSpace[]>();
+
+  for (const space of sortSpacesByGroup(getPlayerProperties(state, playerId))) {
+    const bucket = byGroup.get(space.group);
+    if (bucket) {
+      bucket.push(space);
+    } else {
+      byGroup.set(space.group, [space]);
+    }
+  }
+
+  return byGroup;
 }

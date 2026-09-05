@@ -1,4 +1,4 @@
-import { BOARD_SPACES } from "@repo/shared";
+import { BOARD_BY_ID } from "@repo/shared";
 import type { GameState } from "@repo/types";
 
 export interface TurnEventDescription {
@@ -76,7 +76,7 @@ export function describeTurnEvent(
   const actorName = playerNames.get(actorId ?? "") ?? "A player";
   const name = formatActorName(actorId, playerNames, sessionUserId);
   const pendingSpace = state.pendingSpaceId
-    ? BOARD_SPACES.find((space) => space.id === state.pendingSpaceId)
+    ? BOARD_BY_ID[state.pendingSpaceId]
     : null;
 
   if (state.pendingTrade) {

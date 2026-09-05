@@ -1,7 +1,7 @@
 "use client";
 
 import { canManageAssets, canRaiseCashForDebt } from "@repo/engine/debt";
-import { BOARD_SPACES, taxBribeAmount } from "@repo/shared";
+import { BOARD_BY_ID, taxBribeAmount } from "@repo/shared";
 import type { GameAction, GameEvent, GameState } from "@repo/types";
 import { canResolvePendingCard } from "@/lib/turn-event";
 import Image from "next/image";
@@ -207,7 +207,7 @@ export function BoardTurnActions({
   const bribeAmount = taxBribeAmount(taxAmount);
   const taxSpaceName =
     taxBribe &&
-    (BOARD_SPACES.find((s) => s.id === taxBribe.spaceId)?.name ?? "Tax");
+    (BOARD_BY_ID[taxBribe.spaceId]?.name ?? "Tax");
 
   const isAuctionTurn =
     state.phase === "auction" && auction?.activeBidderId === sessionUserId;
@@ -284,7 +284,7 @@ export function BoardTurnActions({
   };
 
   const inspectSpace = selectedSpaceId
-    ? BOARD_SPACES.find((s) => s.id === selectedSpaceId)
+    ? BOARD_BY_ID[selectedSpaceId]
     : null;
 
   const raiseHint = (() => {
@@ -301,7 +301,7 @@ export function BoardTurnActions({
   })();
 
   const debtSubtitle = pendingDebt?.spaceId
-    ? (BOARD_SPACES.find((s) => s.id === pendingDebt.spaceId)?.name ??
+    ? (BOARD_BY_ID[pendingDebt.spaceId]?.name ??
       "Property")
     : pendingDebt?.reason === "tax"
       ? state.taxBribe?.caught
@@ -550,7 +550,7 @@ export function BoardTurnActions({
                 actionsLocked ||
                 (myPlayer &&
                   myPlayer.cash <
-                    (BOARD_SPACES.find((s) => s.id === pendingSpaceId)?.price ??
+                    (BOARD_BY_ID[pendingSpaceId]?.price ??
                       0))
               }
               onClick={() => void dispatchAction({ type: "buy_property" })}
@@ -584,7 +584,7 @@ export function BoardTurnActions({
       return {
         key: "auction",
         title: "Auction",
-        subtitle: `${BOARD_SPACES.find((s) => s.id === auction.spaceId)?.name ?? "Property"} · high bid $${auction.highBid}${
+        subtitle: `${BOARD_BY_ID[auction.spaceId]?.name ?? "Property"} · high bid $${auction.highBid}${
           auction.highBidderId
             ? ` · ${playerNames.get(auction.highBidderId) ?? "player"}`
             : ""

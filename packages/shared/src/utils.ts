@@ -1,5 +1,10 @@
-import type { SpaceDefinition } from "@repo/types";
-import { BOARD_SIZE, BOARD_SPACES, GAME_CODE_LENGTH } from "./constants";
+import type { PurchasableSpace, SpaceDefinition } from "@repo/types";
+import {
+  BOARD_BY_ID,
+  BOARD_SIZE,
+  BOARD_SPACES,
+  GAME_CODE_LENGTH,
+} from "./constants";
 
 const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const GAME_CODE_PATTERN = new RegExp(`^[${CODE_CHARS}]{${GAME_CODE_LENGTH}}$`);
@@ -15,8 +20,9 @@ export function getSpace(index: number): SpaceDefinition {
   return space;
 }
 
-export function getSpaceById(id: string): SpaceDefinition | undefined {
-  return BOARD_SPACES.find((space) => space.id === id);
+export function getDeedById(id: string): PurchasableSpace | undefined {
+  const space = BOARD_BY_ID[id];
+  return space && isPurchasable(space) ? space : undefined;
 }
 
 export function isGameCode(value: string): boolean {
@@ -50,10 +56,14 @@ export function generateGameCode(length = 6): string {
   return code;
 }
 
-export function isPurchasable(space: SpaceDefinition): boolean {
+export function isPurchasable(
+  space: SpaceDefinition,
+): space is PurchasableSpace {
   return (
-    space.kind === "property" ||
-    space.kind === "railroad" ||
-    space.kind === "utility"
+    (space.kind === "property" ||
+      space.kind === "railroad" ||
+      space.kind === "utility") &&
+    space.price != null &&
+    space.group != null
   );
 }

@@ -25,7 +25,7 @@ import {
   playWinSound,
 } from "@/lib/game-sounds";
 import { getActiveActorId } from "@/lib/turn-event";
-import { BOARD_SPACES, getSpace } from "@repo/shared";
+import { getSpace, BOARD_BY_ID } from "@repo/shared";
 import type { GameEvent, GameEventType, GameState } from "@repo/types";
 import { useEffect, useRef, useState } from "react";
 
@@ -434,7 +434,7 @@ export function useGameEvents(
       pendingSpaceId !== prev.pendingSpaceId &&
       pendingSpaceId !== "audit-office"
     ) {
-      const space = BOARD_SPACES.find((entry) => entry.id === pendingSpaceId);
+      const space = BOARD_BY_ID[pendingSpaceId];
       const lander =
         state.players.find((p) => {
           const prevPos = prev.positions[p.playerId];
