@@ -8,23 +8,34 @@ import {
 } from "@repo/shared";
 import type { GameState } from "@repo/types";
 import { applyAction, createInitialState } from "./apply";
-import { planCoinFlights } from "./coin-flights";
-import {
-  appendHistory,
-  historyEntriesFromDiff,
-  type HistorySnapshot,
-} from "./game-history";
 import { getAuctionOrder } from "./auction";
-import { resolveStaleGoRace, pickRaceWinner } from "./go-race";
+import { pickRaceWinner, resolveStaleGoRace } from "./go-race";
 import { computeRent } from "./rent";
 import * as movement from "./movement";
+import { players } from "./test-helpers";
 
 afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function players(state: GameState) {
-  return state.players.map((player) => ({ ...player }));
+/** Roll onto a go_back-3 wildcard and acknowledge; returns post-ack state. */
+function acknowledgeGoBack(
+  state: GameState,
+  actorId: string,
+): GameState {
+  const roll = applyAction(state, { type: "roll_dice" }, actorId);
+  expect(roll.ok).toBe(true);
+  if (!roll.ok) {
+    throw new Error(roll.reason);
+  }
+  expect(roll.state.phase).toBe("card_decision");
+
+  const ack = applyAction(roll.state, { type: "acknowledge_card" }, actorId);
+  expect(ack.ok).toBe(true);
+  if (!ack.ok) {
+    throw new Error(ack.reason);
+  }
+  return ack.state;
 }
 
 describe("createInitialState", () => {
@@ -335,26 +346,31 @@ describe("applyAction", () => {
     expect(ack.state.salaryNegotiation).toBeNull();
   });
 
-  it("pays raised PAYDAY salary when passing GO", () => {
-    vi.spyOn(movement, "rollDice").mockReturnValue([3, 2]);
+  it.each([
+    { raisePercent: 0, expectedSalary: GO_SALARY },
+    { raisePercent: 20, expectedSalary: 240 },
+  ])(
+    "pays PAYDAY salary with $raisePercent% raise (+$expectedSalary)",
+    ({ raisePercent, expectedSalary }) => {
+      vi.spyOn(movement, "rollDice").mockReturnValue([3, 2]);
 
-    let state = createInitialState(["p1", "p2"]);
-    state = {
-      ...state,
-      players: players(state).map((player, index) =>
-        index === 0
-          ? { ...player, position: 36, salaryRaisePercent: 20 }
-          : player,
-      ),
-    };
+      let state = createInitialState(["p1", "p2"]);
+      state = {
+        ...state,
+        players: players(state).map((player, index) =>
+          index === 0
+            ? { ...player, position: 36, salaryRaisePercent: raisePercent }
+            : player,
+        ),
+      };
 
-    const roll = applyAction(state, { type: "roll_dice" }, "p1");
-    expect(roll.ok).toBe(true);
-    if (!roll.ok) return;
+      const roll = applyAction(state, { type: "roll_dice" }, "p1");
+      expect(roll.ok).toBe(true);
+      if (!roll.ok) return;
 
-    // 200 * 1.20 = 240
-    expect(roll.state.players[0]?.cash).toBe(STARTING_CASH + 240);
-  });
+      expect(roll.state.players[0]?.cash).toBe(STARTING_CASH + expectedSalary);
+    },
+  );
 
   it("hides offers that would exceed the 50% salary cap", () => {
     let state = createInitialState(["p1", "p2"]);
@@ -422,25 +438,6 @@ describe("applyAction", () => {
     if (buy.ok) return;
 
     expect(buy.reason).toBe("Cannot buy this property");
-  });
-
-  it("adds GO salary when passing GO", () => {
-    vi.spyOn(movement, "rollDice").mockReturnValue([2, 3]);
-
-    let state = createInitialState(["p1", "p2"]);
-    state = {
-      ...state,
-      players: players(state).map((player, index) =>
-        index === 0 ? { ...player, position: 38 } : player,
-      ),
-    };
-
-    const roll = applyAction(state, { type: "roll_dice" }, "p1");
-    expect(roll.ok).toBe(true);
-    if (!roll.ok) return;
-
-    expect(roll.state.players[0]?.position).toBe(3);
-    expect(roll.state.players[0]?.cash).toBe(STARTING_CASH + GO_SALARY);
   });
 
   it("scales railroad rent by number owned", () => {
@@ -683,93 +680,59 @@ describe("applyAction", () => {
     expect(ackBailout.state.phase).toBe("turn_end");
   });
 
-  it("offers buy after go_back onto an unowned street", () => {
-    // From Wildcard (22) go_back 3 → Discount Depot (19).
-    vi.spyOn(movement, "rollDice").mockReturnValue([1, 0]);
-
-    let state = createInitialState(["p1", "p2"]);
-    state = {
-      ...state,
-      wildcardDeck: [8, 0, 1],
-      players: players(state).map((player, index) =>
-        index === 0 ? { ...player, position: 21, cash: STARTING_CASH } : player,
-      ),
-    };
-
-    const roll = applyAction(state, { type: "roll_dice" }, "p1");
-    expect(roll.ok).toBe(true);
-    if (!roll.ok) return;
-
-    expect(roll.state.players[0]?.position).toBe(22);
-    expect(roll.state.phase).toBe("card_decision");
-
-    const ack = applyAction(roll.state, { type: "acknowledge_card" }, "p1");
-    expect(ack.ok).toBe(true);
-    if (!ack.ok) return;
-
-    expect(ack.state.players[0]?.position).toBe(19);
-    expect(ack.state.pendingSpaceId).toBe("discount-depot");
-    expect(ack.state.phase).toBe("buy_decision");
-  });
-
-  it("charges rent after go_back onto an opponent street", () => {
-    vi.spyOn(movement, "rollDice").mockReturnValue([1, 0]);
-
-    let state = createInitialState(["p1", "p2"]);
-    state = {
-      ...state,
-      wildcardDeck: [8, 0, 1],
+  it.each([
+    {
+      name: "unowned street → buy_decision",
+      ownership: {} as Record<string, string>,
+      phase: "buy_decision" as const,
+      pendingSpaceId: "discount-depot",
+      cashDelta: 0,
+      landlordDelta: 0,
+    },
+    {
+      name: "opponent street → rent",
       ownership: { "discount-depot": "p2" },
-      players: players(state).map((player, index) =>
-        index === 0 ? { ...player, position: 21, cash: STARTING_CASH } : player,
-      ),
-    };
-
-    const roll = applyAction(state, { type: "roll_dice" }, "p1");
-    expect(roll.ok).toBe(true);
-    if (!roll.ok) return;
-
-    expect(roll.state.players[0]?.position).toBe(22);
-    expect(roll.state.players[0]?.cash).toBe(STARTING_CASH);
-
-    const ack = applyAction(roll.state, { type: "acknowledge_card" }, "p1");
-    expect(ack.ok).toBe(true);
-    if (!ack.ok) return;
-
-    expect(ack.state.players[0]?.position).toBe(19);
-    expect(ack.state.players[0]?.cash).toBe(STARTING_CASH - 16);
-    expect(ack.state.players[1]?.cash).toBe(STARTING_CASH + 16);
-    expect(ack.state.phase).toBe("turn_end");
-  });
-
-  it("ends turn after go_back onto own street", () => {
-    vi.spyOn(movement, "rollDice").mockReturnValue([1, 0]);
-
-    let state = createInitialState(["p1", "p2"]);
-    state = {
-      ...state,
-      wildcardDeck: [8, 0, 1],
+      phase: "turn_end" as const,
+      pendingSpaceId: null as string | null,
+      cashDelta: -16,
+      landlordDelta: 16,
+    },
+    {
+      name: "own street → turn_end",
       ownership: { "discount-depot": "p1" },
-      players: players(state).map((player, index) =>
-        index === 0 ? { ...player, position: 21, cash: STARTING_CASH } : player,
-      ),
-    };
+      phase: "turn_end" as const,
+      pendingSpaceId: null,
+      cashDelta: 0,
+      landlordDelta: 0,
+    },
+  ])(
+    "resolves go_back onto Discount Depot ($name)",
+    ({ ownership, phase, pendingSpaceId, cashDelta, landlordDelta }) => {
+      // From Wildcard (22) go_back 3 → Discount Depot (19).
+      vi.spyOn(movement, "rollDice").mockReturnValue([1, 0]);
 
-    const roll = applyAction(state, { type: "roll_dice" }, "p1");
-    expect(roll.ok).toBe(true);
-    if (!roll.ok) return;
+      let state = createInitialState(["p1", "p2"]);
+      state = {
+        ...state,
+        wildcardDeck: [8, 0, 1],
+        ownership,
+        players: players(state).map((player, index) =>
+          index === 0
+            ? { ...player, position: 21, cash: STARTING_CASH }
+            : player,
+        ),
+      };
 
-    expect(roll.state.players[0]?.position).toBe(22);
-    expect(roll.state.players[0]?.cash).toBe(STARTING_CASH);
-
-    const ack = applyAction(roll.state, { type: "acknowledge_card" }, "p1");
-    expect(ack.ok).toBe(true);
-    if (!ack.ok) return;
-
-    expect(ack.state.players[0]?.position).toBe(19);
-    expect(ack.state.players[0]?.cash).toBe(STARTING_CASH);
-    expect(ack.state.phase).toBe("turn_end");
-  });
+      const ack = acknowledgeGoBack(state, "p1");
+      expect(ack.players[0]?.position).toBe(19);
+      expect(ack.phase).toBe(phase);
+      if (pendingSpaceId) {
+        expect(ack.pendingSpaceId).toBe(pendingSpaceId);
+      }
+      expect(ack.players[0]?.cash).toBe(STARTING_CASH + cashDelta);
+      expect(ack.players[1]?.cash).toBe(STARTING_CASH + landlordDelta);
+    },
+  );
 
   it("keeps get-out-of-audit cards out of the deck until returned", () => {
     vi.spyOn(movement, "rollDice").mockReturnValue([7, 0]);
@@ -1768,27 +1731,6 @@ describe("applyAction", () => {
     expect(again.state).toEqual(finish.state);
   });
 
-  it("derives a different winner for each new race instance", () => {
-    const makeState = (turnNumber: number, bettingDeadlineMs: number) => ({
-      ...createInitialState(["p1", "p2"]),
-      turnNumber,
-      goRace: {
-        landingPlayerId: "p1",
-        stage: "betting" as const,
-        bets: {},
-        winnerColor: null,
-        bettingDeadlineMs,
-        raceStartedAtMs: null,
-      },
-    });
-
-    const first = pickRaceWinner(makeState(1, 1_000));
-    const second = pickRaceWinner(makeState(2, 2_000));
-    const third = pickRaceWinner(makeState(3, 3_000));
-
-    expect(new Set([first, second, third]).size).toBeGreaterThan(1);
-  });
-
   it("auto-resolves stale GO race phases on reconcile", () => {
     const now = 1_000_000;
     vi.spyOn(Date, "now").mockReturnValue(now);
@@ -1815,1071 +1757,5 @@ describe("applyAction", () => {
     expect(resolved.phase).toBe("turn_end");
     expect(resolved.goRace).toBeNull();
     expect(resolved.players[0]?.cash).toBe(510);
-  });
-
-  it("debug_land_on teleports the current player and resolves landing", () => {
-    let state = createInitialState(["p1", "p2"]);
-    state = {
-      ...state,
-      phase: "roll",
-      players: players(state).map((player, index) =>
-        index === 0 ? { ...player, position: 10 } : player,
-      ),
-    };
-
-    const land = applyAction(
-      state,
-      { type: "debug_land_on", spaceIndex: 0 },
-      "p1",
-    );
-    expect(land.ok).toBe(true);
-    if (!land.ok) return;
-
-    expect(land.state.players[0]?.position).toBe(0);
-    expect(land.state.phase).toBe("go_race_betting");
-    expect(land.state.goRace?.landingPlayerId).toBe("p1");
-  });
-
-  it("debug_roll_dice forces dice and walks a normal turn", () => {
-    let state = createInitialState(["p1", "p2"]);
-    state = {
-      ...state,
-      phase: "roll",
-      players: players(state).map((player, index) =>
-        index === 0 ? { ...player, position: 0 } : player,
-      ),
-    };
-
-    const roll = applyAction(
-      state,
-      { type: "debug_roll_dice", die1: 2, die2: 3 },
-      "p1",
-    );
-    expect(roll.ok).toBe(true);
-    if (!roll.ok) return;
-
-    expect(roll.state.lastDiceRoll).toEqual([2, 3]);
-    expect(roll.state.players[0]?.position).toBe(5);
-  });
-});
-
-describe("planCoinFlights", () => {
-  it("plans a single player-to-player rent payment", () => {
-    const flights = planCoinFlights(
-      { a: 1500, b: 1500 },
-      { a: 1450, b: 1550 },
-      0,
-      0,
-    );
-
-    expect(flights).toHaveLength(1);
-    expect(flights[0]).toMatchObject({
-      from: { kind: "player", playerId: "a" },
-      to: { kind: "player", playerId: "b" },
-      amount: 50,
-      delayMs: 0,
-    });
-  });
-
-  it("staggers simultaneous payers to one receiver", () => {
-    const flights = planCoinFlights(
-      { a: 1000, b: 1000, c: 1000, d: 1000 },
-      { a: 950, b: 950, c: 950, d: 1150 },
-      0,
-      0,
-      { staggerMs: 180 },
-    );
-
-    expect(flights).toHaveLength(3);
-    expect(
-      flights.every((f) => f.to.kind === "player" && f.to.playerId === "d"),
-    ).toBe(true);
-    expect(flights.map((f) => f.delayMs)).toEqual([0, 180, 360]);
-    expect(new Set(flights.map((f) => f.arcOffset)).size).toBeGreaterThan(1);
-  });
-
-  it("routes buy/tax to the bank", () => {
-    const flights = planCoinFlights({ a: 1500 }, { a: 1400 }, 0, 0);
-    expect(flights).toHaveLength(1);
-    expect(flights[0]).toMatchObject({
-      from: { kind: "player", playerId: "a" },
-      to: { kind: "bank" },
-      amount: 100,
-    });
-  });
-
-  it("routes bank collect to the player", () => {
-    const flights = planCoinFlights({ a: 1400 }, { a: 1500 }, 200, 100);
-    expect(flights).toHaveLength(1);
-    expect(flights[0]).toMatchObject({
-      from: { kind: "bank" },
-      to: { kind: "player", playerId: "a" },
-      amount: 100,
-    });
-  });
-
-  it("routes player payment into the vault", () => {
-    const flights = planCoinFlights({ a: 1500 }, { a: 1400 }, 50, 150);
-    expect(flights).toHaveLength(1);
-    expect(flights[0]).toMatchObject({
-      from: { kind: "player", playerId: "a" },
-      to: { kind: "bank" },
-      amount: 100,
-    });
-  });
-});
-
-describe("historyEntriesFromDiff", () => {
-  const names = new Map([
-    ["a", "Alice"],
-    ["b", "Bob"],
-  ]);
-
-  function baseSnapshot(
-    overrides: Partial<HistorySnapshot> = {},
-  ): HistorySnapshot {
-    return {
-      phase: "roll",
-      ownership: {},
-      cash: { a: 1500, b: 1500 },
-      positions: { a: 0, b: 0 },
-      jailed: { a: false, b: false },
-      bankrupt: { a: false, b: false },
-      salaryRaisePercent: { a: 0, b: 0 },
-      negotiationSuccess: null,
-      loans: { a: 0, b: 0 },
-      vaultPot: 0,
-      pendingCardId: null,
-      pendingSpaceId: null,
-      auctionActive: false,
-      auctionSpaceId: null,
-      auctionHighBid: 0,
-      auctionHighBidderId: null,
-      turnNumber: 1,
-      currentTurnPlayerId: "a",
-      buildings: {},
-      mortgaged: {},
-      eventSeq: 0,
-      lastDiceRoll: null,
-      goRaceBets: {},
-      pendingTradeFrom: null,
-      pendingTradeTo: null,
-      tradeDraftFrom: null,
-      tradeDraftIsCounter: false,
-      taxBribeCaught: null,
-      winnerId: null,
-      ...overrides,
-    };
-  }
-
-  function minimalState(
-    overrides: Omit<Partial<GameState>, "players"> & {
-      players: Array<{
-        playerId: string;
-        seat: number;
-        position: number;
-        cash: number;
-        bankrupt: boolean;
-        salaryRaisePercent?: number;
-      }>;
-    },
-  ): GameState {
-    const { players: overridePlayers, ...rest } = overrides;
-    return {
-      ownership: {},
-      buildings: {},
-      mortgaged: {},
-      houseSupply: 32,
-      hotelSupply: 12,
-      auditReleaseHolder: { wildcard: null, bailout_fund: null },
-      jail: {},
-      wildcardDeck: [],
-      bailoutFundDeck: [],
-      pendingCard: null,
-      pendingTrade: null,
-      tradeDraft: null,
-      pendingDebtQueue: [],
-      resumePhase: null,
-      auction: null,
-      vaultPot: 0,
-      goRace: null,
-      salaryNegotiation: null,
-      taxBribe: null,
-      pendingTaxJail: null,
-      loans: {},
-      eventSeq: 0,
-      lastEvent: null,
-      consecutiveDoubles: 0,
-      turnNumber: 1,
-      currentTurnIndex: 0,
-      phase: "roll",
-      pendingSpaceId: null,
-      lastDiceRoll: null,
-      winnerId: null,
-      finishReason: null,
-      lastActionType: null,
-      ...rest,
-      players: overridePlayers.map((player) => ({
-        ...player,
-        salaryRaisePercent: player.salaryRaisePercent ?? 0,
-      })),
-    };
-  }
-
-  it("records a property purchase", () => {
-    const prev = baseSnapshot();
-    const next = minimalState({
-      players: [
-        {
-          playerId: "a",
-          seat: 0,
-          cash: 1440,
-          position: 1,
-          bankrupt: false,
-        },
-        {
-          playerId: "b",
-          seat: 1,
-          cash: 1500,
-          position: 0,
-          bankrupt: false,
-        },
-      ],
-      ownership: { "scrap-yard": "a" },
-      lastActionType: "buy_property",
-      phase: "turn_end",
-    });
-
-    const entries = historyEntriesFromDiff(prev, next, names, 1);
-    expect(entries.some((e) => e.text.includes("Alice bought"))).toBe(true);
-  });
-
-  it("records passing on an unowned property", () => {
-    const prev = baseSnapshot({
-      pendingSpaceId: "scrap-yard",
-      currentTurnPlayerId: "a",
-    });
-    const next = minimalState({
-      players: [
-        {
-          playerId: "a",
-          seat: 0,
-          cash: 1500,
-          position: 1,
-          bankrupt: false,
-        },
-        {
-          playerId: "b",
-          seat: 1,
-          cash: 1500,
-          position: 0,
-          bankrupt: false,
-        },
-      ],
-      pendingSpaceId: null,
-      lastActionType: "pass_property",
-      phase: "turn_end",
-    });
-
-    const entries = historyEntriesFromDiff(prev, next, names, 16);
-    expect(
-      entries.some((e) => e.text === "Alice passed on buying Scrap Yard"),
-    ).toBe(true);
-  });
-
-  it("does not record bankruptcy asset transfers as purchases", () => {
-    const prev = baseSnapshot({
-      ownership: { "scrap-yard": "a", "rustbelt-foundry": "a" },
-      cash: { a: 0, b: 1500 },
-      bankrupt: { a: false, b: false },
-    });
-    const next = minimalState({
-      players: [
-        {
-          playerId: "a",
-          seat: 0,
-          cash: 0,
-          position: 1,
-          bankrupt: true,
-        },
-        {
-          playerId: "b",
-          seat: 1,
-          cash: 1500,
-          position: 0,
-          bankrupt: false,
-        },
-      ],
-      ownership: { "scrap-yard": "b", "rustbelt-foundry": "b" },
-      lastActionType: "pay_debt",
-      phase: "turn_end",
-    });
-
-    const entries = historyEntriesFromDiff(prev, next, names, 17);
-    expect(entries.some((e) => e.text === "Alice went bankrupt")).toBe(true);
-    expect(entries.some((e) => e.text.includes("bought"))).toBe(false);
-    expect(entries.some((e) => e.text.includes("won") && e.text.includes("auction"))).toBe(
-      false,
-    );
-  });
-
-  it("records leaving jail with an Audit release card", () => {
-    const prev = baseSnapshot({
-      jailed: { a: true, b: false },
-      currentTurnPlayerId: "a",
-    });
-    const next = minimalState({
-      players: [
-        {
-          playerId: "a",
-          seat: 0,
-          cash: 1500,
-          position: 10,
-          bankrupt: false,
-        },
-        {
-          playerId: "b",
-          seat: 1,
-          cash: 1500,
-          position: 0,
-          bankrupt: false,
-        },
-      ],
-      jail: {},
-      lastActionType: "use_audit_card",
-      phase: "roll",
-    });
-
-    const entries = historyEntriesFromDiff(prev, next, names, 18);
-    expect(
-      entries.some(
-        (e) => e.text === "Alice used an Audit release card and left jail",
-      ),
-    ).toBe(true);
-    expect(entries.some((e) => e.text.includes("paid $"))).toBe(false);
-  });
-
-  it("records paying a jail fine via lastActionType", () => {
-    const prev = baseSnapshot({
-      jailed: { a: true, b: false },
-      cash: { a: 1500, b: 1500 },
-      currentTurnPlayerId: "a",
-    });
-    const next = minimalState({
-      players: [
-        {
-          playerId: "a",
-          seat: 0,
-          cash: 1450,
-          position: 10,
-          bankrupt: false,
-        },
-        {
-          playerId: "b",
-          seat: 1,
-          cash: 1500,
-          position: 0,
-          bankrupt: false,
-        },
-      ],
-      jail: {},
-      lastActionType: "pay_jail_fine",
-      phase: "roll",
-    });
-
-    const entries = historyEntriesFromDiff(prev, next, names, 19);
-    expect(
-      entries.some((e) => e.text === "Alice paid $50 to leave jail"),
-    ).toBe(true);
-  });
-
-  it("records rent between players", () => {
-    const prev = baseSnapshot({
-      ownership: { "scrap-yard": "b" },
-    });
-    const next = minimalState({
-      players: [
-        {
-          playerId: "a",
-          seat: 0,
-          cash: 1498,
-          position: 1,
-          bankrupt: false,
-        },
-        {
-          playerId: "b",
-          seat: 1,
-          cash: 1502,
-          position: 0,
-          bankrupt: false,
-        },
-      ],
-      ownership: { "scrap-yard": "b" },
-    });
-
-    const entries = historyEntriesFromDiff(prev, next, names, 2);
-    expect(
-      entries.some(
-        (e) =>
-          e.text ===
-          "Alice paid $2 rent on Scrap Yard to Bob",
-      ),
-    ).toBe(true);
-  });
-
-  it("records card draw", () => {
-    const prev = baseSnapshot();
-    const next = minimalState({
-      players: [
-        {
-          playerId: "a",
-          seat: 0,
-          cash: 1500,
-          position: 7,
-          bankrupt: false,
-        },
-        {
-          playerId: "b",
-          seat: 1,
-          cash: 1500,
-          position: 0,
-          bankrupt: false,
-        },
-      ],
-      phase: "card_decision",
-      pendingCard: {
-        deck: "wildcard",
-        cardId: "w1",
-        text: "Collect $50",
-        playerId: "a",
-      },
-    });
-
-    const entries = historyEntriesFromDiff(prev, next, names, 3);
-    expect(
-      entries.some(
-        (e) =>
-          e.text ===
-          "Alice landed on Wildcard and drew a Wildcard: Collect $50",
-      ),
-    ).toBe(true);
-    expect(entries.filter((e) => e.text.includes("landed on")).length).toBe(1);
-  });
-
-  it("records card draw before card-caused payment in the same update", () => {
-    const prev = baseSnapshot({
-      positions: { a: 0, b: 0 },
-      cash: { a: 1500, b: 1500 },
-    });
-    const next = minimalState({
-      players: [
-        {
-          playerId: "a",
-          seat: 0,
-          cash: 1450,
-          position: 7,
-          bankrupt: false,
-        },
-        {
-          playerId: "b",
-          seat: 1,
-          cash: 1550,
-          position: 0,
-          bankrupt: false,
-        },
-      ],
-      phase: "card_decision",
-      pendingCard: {
-        deck: "wildcard",
-        cardId: "wildcard-15",
-        text: "You're elected Chair of the Board. Pay each player $50.",
-        playerId: "a",
-      },
-    });
-
-    const entries = historyEntriesFromDiff(prev, next, names, 3);
-    const cardIndex = entries.findIndex((e) =>
-      e.text.includes("drew a Wildcard"),
-    );
-    const payIndex = entries.findIndex((e) => e.text.includes("paid $50 to Bob"));
-    expect(cardIndex).toBeGreaterThanOrEqual(0);
-    expect(payIndex).toBeGreaterThan(cardIndex);
-    expect(entries[cardIndex]?.text).toBe(
-      "Alice landed on Wildcard and drew a Wildcard: You're elected Chair of the Board. Pay each player $50.",
-    );
-  });
-
-  it("records the final race bet before GO Grand Prix started", () => {
-    const prev = baseSnapshot({
-      goRaceBets: {
-        a: { color: "blue", amount: 10 },
-        b: { color: "red", amount: 10 },
-      },
-      eventSeq: 0,
-      phase: "go_race_betting",
-    });
-    const next = minimalState({
-      players: [
-        {
-          playerId: "a",
-          seat: 0,
-          cash: 1490,
-          position: 0,
-          bankrupt: false,
-        },
-        {
-          playerId: "b",
-          seat: 1,
-          cash: 1490,
-          position: 5,
-          bankrupt: false,
-        },
-        {
-          playerId: "c",
-          seat: 2,
-          cash: 1490,
-          position: 8,
-          bankrupt: false,
-        },
-      ],
-      phase: "go_race",
-      goRace: {
-        landingPlayerId: "a",
-        stage: "racing",
-        bets: {
-          a: { color: "blue", amount: 10 },
-          b: { color: "red", amount: 10 },
-          c: { color: "green", amount: 10 },
-        },
-        winnerColor: "red",
-        bettingDeadlineMs: Date.now(),
-        raceStartedAtMs: Date.now(),
-      },
-      eventSeq: 1,
-      lastEvent: {
-        seq: 1,
-        type: "go_race_started",
-        winnerColor: "red",
-      },
-    });
-
-    const threeNames = new Map([
-      ["a", "Alice"],
-      ["b", "Bob"],
-      ["c", "Carol"],
-    ]);
-    const entries = historyEntriesFromDiff(prev, next, threeNames, 14);
-    const betIndex = entries.findIndex((e) =>
-      e.text.includes("Carol bet $10 on Green"),
-    );
-    const startedIndex = entries.findIndex(
-      (e) => e.text === "GO Grand Prix started",
-    );
-    expect(betIndex).toBeGreaterThanOrEqual(0);
-    expect(startedIndex).toBeGreaterThan(betIndex);
-  });
-
-  it("records auction win", () => {
-    const prev = baseSnapshot({
-      auctionActive: true,
-      auctionSpaceId: "scrap-yard",
-      cash: { a: 1500, b: 1400 },
-    });
-    const next = minimalState({
-      players: [
-        {
-          playerId: "a",
-          seat: 0,
-          cash: 1500,
-          position: 1,
-          bankrupt: false,
-        },
-        {
-          playerId: "b",
-          seat: 1,
-          cash: 1400,
-          position: 0,
-          bankrupt: false,
-        },
-      ],
-      ownership: { "scrap-yard": "b" },
-      phase: "turn_end",
-    });
-
-    const entries = historyEntriesFromDiff(prev, next, names, 4);
-    expect(
-      entries.some(
-        (e) => e.text.includes("Bob won") && e.text.includes("auction"),
-      ),
-    ).toBe(true);
-  });
-
-  it("records passing PAYDAY and collecting salary", () => {
-    const prev = baseSnapshot({
-      positions: { a: 36, b: 0 },
-      cash: { a: 1500, b: 1500 },
-    });
-    const next = minimalState({
-      players: [
-        {
-          playerId: "a",
-          seat: 0,
-          cash: 1500 + GO_SALARY,
-          position: 2,
-          bankrupt: false,
-        },
-        {
-          playerId: "b",
-          seat: 1,
-          cash: 1500,
-          position: 0,
-          bankrupt: false,
-        },
-      ],
-      phase: "turn_end",
-    });
-
-    const entries = historyEntriesFromDiff(prev, next, names, 5);
-    expect(
-      entries.some(
-        (e) => e.text === `Alice passed PAYDAY and collected $${GO_SALARY}`,
-      ),
-    ).toBe(true);
-  });
-
-  it("records PAYDAY salary when a card advance wraps past Start", () => {
-    const prev = baseSnapshot({
-      positions: { a: 30, b: 0 },
-      cash: { a: 1500, b: 1500 },
-    });
-    // Advance to Ironclad Insurance (index 24) — wraps and pays GO.
-    const next = minimalState({
-      players: [
-        {
-          playerId: "a",
-          seat: 0,
-          cash: 1500 + GO_SALARY,
-          position: 24,
-          bankrupt: false,
-        },
-        {
-          playerId: "b",
-          seat: 1,
-          cash: 1500,
-          position: 0,
-          bankrupt: false,
-        },
-      ],
-      phase: "buy_decision",
-      pendingSpaceId: "ironclad-insurance",
-    });
-
-    const entries = historyEntriesFromDiff(prev, next, names, 6);
-    expect(
-      entries.some(
-        (e) => e.text === `Alice passed PAYDAY and collected $${GO_SALARY}`,
-      ),
-    ).toBe(true);
-  });
-
-  it("does not record PAYDAY salary for go_back without wrapping pay", () => {
-    const prev = baseSnapshot({
-      positions: { a: 10, b: 0 },
-      cash: { a: 1500, b: 1500 },
-    });
-    const next = minimalState({
-      players: [
-        {
-          playerId: "a",
-          seat: 0,
-          cash: 1500,
-          position: 7,
-          bankrupt: false,
-        },
-        {
-          playerId: "b",
-          seat: 1,
-          cash: 1500,
-          position: 0,
-          bankrupt: false,
-        },
-      ],
-      phase: "turn_end",
-    });
-
-    const entries = historyEntriesFromDiff(prev, next, names, 7);
-    expect(entries.some((e) => e.text.includes("passed PAYDAY"))).toBe(false);
-  });
-
-  it("does not record PAYDAY salary when sent to jail", () => {
-    const prev = baseSnapshot({
-      positions: { a: 30, b: 0 },
-      cash: { a: 1500, b: 1500 },
-    });
-    const next = minimalState({
-      players: [
-        {
-          playerId: "a",
-          seat: 0,
-          cash: 1500,
-          position: 10,
-          bankrupt: false,
-        },
-        {
-          playerId: "b",
-          seat: 1,
-          cash: 1500,
-          position: 0,
-          bankrupt: false,
-        },
-      ],
-      jail: {
-        a: { turns: 0 },
-      },
-      phase: "turn_end",
-    });
-
-    const entries = historyEntriesFromDiff(prev, next, names, 8);
-    expect(entries.some((e) => e.text.includes("passed PAYDAY"))).toBe(false);
-  });
-
-  it("records PAYDAY and landing in the same roll", () => {
-    const prev = baseSnapshot({
-      positions: { a: 36, b: 0 },
-      cash: { a: 1500, b: 1500 },
-    });
-    const next = minimalState({
-      players: [
-        {
-          playerId: "a",
-          seat: 0,
-          cash: 1500 + GO_SALARY,
-          position: 2,
-          bankrupt: false,
-        },
-        {
-          playerId: "b",
-          seat: 1,
-          cash: 1500,
-          position: 0,
-          bankrupt: false,
-        },
-      ],
-      phase: "buy_decision",
-      pendingSpaceId: "bailout-fund-1",
-      lastDiceRoll: [3, 5],
-    });
-
-    const entries = historyEntriesFromDiff(prev, next, names, 9);
-    expect(
-      entries.some(
-        (e) => e.text === `Alice passed PAYDAY and collected $${GO_SALARY}`,
-      ),
-    ).toBe(true);
-    expect(entries.some((e) => e.text.includes("landed on Bailout Fund"))).toBe(
-      true,
-    );
-  });
-
-  it("records vault robbery from game event", () => {
-    const prev = baseSnapshot({ vaultPot: 100 });
-    const next = minimalState({
-      players: [
-        {
-          playerId: "a",
-          seat: 0,
-          cash: 1380,
-          position: 20,
-          bankrupt: false,
-        },
-        {
-          playerId: "b",
-          seat: 1,
-          cash: 1500,
-          position: 0,
-          bankrupt: false,
-        },
-      ],
-      vaultPot: 100,
-      eventSeq: 1,
-      lastEvent: {
-        seq: 1,
-        type: "vault_robbery",
-        playerId: "a",
-        amount: 120,
-      },
-    });
-
-    const entries = historyEntriesFromDiff(prev, next, names, 10);
-    expect(
-      entries.some(
-        (e) => e.text === "Alice was robbed of $120 at The Vault",
-      ),
-    ).toBe(true);
-  });
-
-  it("records GO race bet and finish payouts", () => {
-    const prev = baseSnapshot({
-      goRaceBets: { a: { color: "red", amount: 10 } },
-      eventSeq: 1,
-    });
-    const next = minimalState({
-      players: [
-        {
-          playerId: "a",
-          seat: 0,
-          cash: 1520,
-          position: 0,
-          bankrupt: false,
-        },
-        {
-          playerId: "b",
-          seat: 1,
-          cash: 1480,
-          position: 5,
-          bankrupt: false,
-        },
-      ],
-      phase: "turn_end",
-      eventSeq: 2,
-      lastEvent: {
-        seq: 2,
-        type: "go_race_finished",
-        winnerColor: "red",
-        raceBets: {
-          a: { color: "red", amount: 10 },
-          b: { color: "blue", amount: 20 },
-        },
-      },
-    });
-
-    const entries = historyEntriesFromDiff(prev, next, names, 11);
-    expect(entries.some((e) => e.text === "Red won the GO Grand Prix")).toBe(
-      true,
-    );
-    expect(
-      entries.some(
-        (e) =>
-          e.text ===
-          "Alice won $10 on GO Grand Prix (bet on Red)",
-      ),
-    ).toBe(true);
-    expect(
-      entries.some(
-        (e) =>
-          e.text ===
-          "Bob lost $20 on GO Grand Prix (bet on Blue)",
-      ),
-    ).toBe(true);
-  });
-
-  it("records trade completion without individual purchase lines", () => {
-    const prev = baseSnapshot({
-      ownership: { "scrap-yard": "a" },
-      pendingTradeFrom: "a",
-      pendingTradeTo: "b",
-    });
-    const next = minimalState({
-      players: [
-        {
-          playerId: "a",
-          seat: 0,
-          cash: 1500,
-          position: 0,
-          bankrupt: false,
-        },
-        {
-          playerId: "b",
-          seat: 1,
-          cash: 1500,
-          position: 0,
-          bankrupt: false,
-        },
-      ],
-      ownership: { "scrap-yard": "b" },
-      pendingTrade: null,
-      lastActionType: "accept_trade",
-      phase: "turn_end",
-    });
-
-    const entries = historyEntriesFromDiff(prev, next, names, 12);
-    expect(
-      entries.some((e) => e.text === "Alice and Bob completed a trade"),
-    ).toBe(true);
-    expect(entries.some((e) => e.text.includes("bought"))).toBe(false);
-  });
-
-  it("records a declined trade instead of a completed trade", () => {
-    const prev = baseSnapshot({
-      ownership: { "scrap-yard": "a" },
-      pendingTradeFrom: "a",
-      pendingTradeTo: "b",
-    });
-    const next = minimalState({
-      players: [
-        {
-          playerId: "a",
-          seat: 0,
-          cash: 1500,
-          position: 0,
-          bankrupt: false,
-        },
-        {
-          playerId: "b",
-          seat: 1,
-          cash: 1500,
-          position: 0,
-          bankrupt: false,
-        },
-      ],
-      ownership: { "scrap-yard": "a" },
-      pendingTrade: null,
-      lastActionType: "reject_trade",
-      phase: "turn_end",
-    });
-
-    const entries = historyEntriesFromDiff(prev, next, names, 14);
-    expect(
-      entries.some(
-        (e) => e.text === "Alice and Bob's trade was rejected",
-      ),
-    ).toBe(true);
-    expect(
-      entries.some((e) => e.text === "Alice and Bob completed a trade"),
-    ).toBe(false);
-  });
-
-  it("records a cancelled pending trade", () => {
-    const prev = baseSnapshot({
-      pendingTradeFrom: "a",
-      pendingTradeTo: "b",
-    });
-    const next = minimalState({
-      players: [
-        {
-          playerId: "a",
-          seat: 0,
-          cash: 1500,
-          position: 0,
-          bankrupt: false,
-        },
-        {
-          playerId: "b",
-          seat: 1,
-          cash: 1500,
-          position: 0,
-          bankrupt: false,
-        },
-      ],
-      pendingTrade: null,
-      lastActionType: "cancel_trade",
-      phase: "turn_end",
-    });
-
-    const entries = historyEntriesFromDiff(prev, next, names, 15);
-    expect(
-      entries.some((e) => e.text === "Alice cancelled a trade with Bob"),
-    ).toBe(true);
-    expect(
-      entries.some((e) => e.text === "Alice and Bob completed a trade"),
-    ).toBe(false);
-  });
-
-  it("records a counter-offer draft instead of a completed trade", () => {
-    const prev = baseSnapshot({
-      pendingTradeFrom: "a",
-      pendingTradeTo: "b",
-    });
-    const next = minimalState({
-      players: [
-        {
-          playerId: "a",
-          seat: 0,
-          cash: 1500,
-          position: 0,
-          bankrupt: false,
-        },
-        {
-          playerId: "b",
-          seat: 1,
-          cash: 1500,
-          position: 0,
-          bankrupt: false,
-        },
-      ],
-      pendingTrade: null,
-      tradeDraft: {
-        fromPlayerId: "b",
-        toPlayerId: "a",
-        isCounter: true,
-      },
-      lastActionType: "counter_offer",
-      phase: "turn_end",
-    });
-
-    const entries = historyEntriesFromDiff(prev, next, names, 13);
-    expect(
-      entries.some((e) => e.text === "Bob is composing a counter-offer"),
-    ).toBe(true);
-    expect(entries.some((e) => e.text.includes("completed a trade"))).toBe(
-      false,
-    );
-  });
-
-  it("records rent even when buildings change in the same update", () => {
-    const prev = baseSnapshot({
-      ownership: { "scrap-yard": "b" },
-      buildings: { "scrap-yard": 1 },
-      positions: { a: 0, b: 0 },
-    });
-    const next = minimalState({
-      players: [
-        {
-          playerId: "a",
-          seat: 0,
-          cash: 1498,
-          position: 1,
-          bankrupt: false,
-        },
-        {
-          playerId: "b",
-          seat: 1,
-          cash: 1502,
-          position: 0,
-          bankrupt: false,
-        },
-      ],
-      ownership: { "scrap-yard": "b" },
-      buildings: { "scrap-yard": 2 },
-    });
-
-    const entries = historyEntriesFromDiff(prev, next, names, 13);
-    expect(
-      entries.some(
-        (e) =>
-          e.text ===
-          "Alice paid $2 rent on Scrap Yard to Bob",
-      ),
-    ).toBe(true);
-    expect(
-      entries.some((e) => e.text.includes("built a house on Scrap Yard")),
-    ).toBe(true);
-  });
-});
-
-describe("appendHistory", () => {
-  it("caps at max entries", () => {
-    const existing = Array.from({ length: 48 }, (_, i) => ({
-      id: `e${i}`,
-      text: `t${i}`,
-      at: i,
-    }));
-    const next = appendHistory(existing, [
-      { id: "n1", text: "a", at: 100 },
-      { id: "n2", text: "b", at: 101 },
-      { id: "n3", text: "c", at: 102 },
-    ]);
-    expect(next).toHaveLength(50);
-    expect(next.at(-1)?.id).toBe("n3");
   });
 });
