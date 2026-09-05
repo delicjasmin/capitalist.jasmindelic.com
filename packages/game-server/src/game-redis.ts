@@ -11,7 +11,6 @@ import {
   gameGiveUpKey,
   gameLastPgSaveKey,
   gameLockKey,
-  gameRematchKey,
   gameStateKey,
 } from "./game-persistence";
 
@@ -111,7 +110,6 @@ export async function clearRedisGame(gameId: string): Promise<void> {
         gameLastPgSaveKey(gameId),
         gameGiveUpKey(gameId),
         gameGiveUpCooldownKey(gameId),
-        gameRematchKey(gameId),
       ]),
       { label: `game.clear:${gameId}` },
     );

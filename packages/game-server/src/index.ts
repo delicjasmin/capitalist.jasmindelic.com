@@ -1,13 +1,16 @@
 export { gameActionSchema, parseGameState } from "./game-action";
 export {
+  findActiveGameByCode,
   findActiveGameForUser,
   gameWithPlayersInclude,
   generateUniqueGameCode,
   getNextAvailableSeat,
+  pickNextHostUserId,
   serializeLobby,
   type GameWithPlayers,
   type LobbySnapshot,
 } from "./game-lobby";
+export { leaveWaitingLobby, type LeaveLobbyResult } from "./game-leave";
 export {
   castGiveUpYes,
   getGiveUpVoteStatus,
@@ -15,27 +18,7 @@ export {
   startGiveUpVote,
   type GiveUpVoteResult,
 } from "./game-give-up";
-export {
-  GIVE_UP_COOLDOWN_SECONDS,
-  GIVE_UP_VOTE_DURATION_MS,
-  type GiveUpVotePublic,
-  type GiveUpVoteStatus,
-} from "@repo/types";
-export {
-  acknowledgeRematchExpiry,
-  castRematchYes,
-  getRematchVoteStatusForGame,
-  isRematchEligible,
-  startRematchVote,
-  type RematchVoteResult,
-} from "./game-rematch";
-export {
-  REMATCH_VOTE_DURATION_MS,
-  REMATCH_WINDOW_MS,
-  type RematchReadyPayload,
-  type RematchVotePublic,
-  type RematchVoteStatus,
-} from "@repo/types";
+export { rematchFromFinished, joinOrCreateRematchLobby } from "./game-rematch";
 export {
   assertGameInProgress,
   assertGameMember,

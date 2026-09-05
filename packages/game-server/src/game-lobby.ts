@@ -52,7 +52,6 @@ export interface LobbySnapshot {
   isHost: boolean;
   isMember: boolean;
   finishedAt: string | null;
-  rematchConsumedAt: string | null;
 }
 
 export function serializeLobby(
@@ -77,7 +76,6 @@ export function serializeLobby(
     isHost: game.hostId === callerId,
     isMember,
     finishedAt: game.finishedAt?.toISOString() ?? null,
-    rematchConsumedAt: game.rematchConsumedAt?.toISOString() ?? null,
   };
 }
 
@@ -91,8 +89,11 @@ export async function generateUniqueGameCode(
 ): Promise<string> {
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     const code = generateGameCode(GAME_CODE_LENGTH);
-    const existing = await tx.game.findUnique({
-      where: { code },
+    const existing = await tx.game.findFirst({
+      where: {
+        code,
+        status: { in: ["WAITING", "IN_PROGRESS"] },
+      },
       select: { id: true },
     });
 
@@ -102,6 +103,19 @@ export async function generateUniqueGameCode(
   }
 
   throw new Error("Failed to generate a unique game code");
+}
+
+export async function findActiveGameByCode(
+  prisma: PrismaClient,
+  code: string,
+): Promise<GameWithPlayers | null> {
+  return prisma.game.findFirst({
+    where: {
+      code,
+      status: { in: ["WAITING", "IN_PROGRESS"] },
+    },
+    include: gameWithPlayersInclude,
+  });
 }
 
 export async function findActiveGameForUser(
@@ -144,4 +158,15 @@ export function getNextAvailableSeat(
   }
 
   return null;
+}
+
+export function pickNextHostUserId(
+  players: Array<{ userId: string; seat: number }>,
+  excludingUserId: string,
+): string | null {
+  const remaining = players
+    .filter((player) => player.userId !== excludingUserId)
+    .sort((a, b) => a.seat - b.seat);
+
+  return remaining[0]?.userId ?? null;
 }

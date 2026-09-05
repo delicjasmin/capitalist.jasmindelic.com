@@ -5,6 +5,7 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import {
   assertGameMember,
+  findActiveGameByCode,
   findActiveGameForUser,
   gameActionSchema,
   gameWithPlayersInclude,
@@ -12,7 +13,9 @@ import {
   generateUniqueGameCode,
   getNextAvailableSeat,
   hydrateGameFromRedis,
+  leaveWaitingLobby,
   performGameAction,
+  rematchFromFinished,
   serializeLobby,
   serializePublicGame,
   warmRedisGameState,
@@ -37,12 +40,12 @@ const gameLookupSchema = z
     "Provide either gameId or code",
   );
 
-async function loadGame(
+async function loadGameById(
   prisma: PrismaClient,
-  where: { id: string } | { code: string },
+  gameId: string,
 ): Promise<GameWithPlayers> {
   const game = await prisma.game.findUnique({
-    where,
+    where: { id: gameId },
     include: gameWithPlayersInclude,
   });
 
@@ -51,6 +54,34 @@ async function loadGame(
   }
 
   return hydrateGameFromRedis(game);
+}
+
+/** Resolve live lobby/match by code; fall back to caller's latest finished match for post-game/rematch. */
+async function loadGameByCode(
+  prisma: PrismaClient,
+  code: string,
+  userId: string,
+): Promise<GameWithPlayers> {
+  const active = await findActiveGameByCode(prisma, code);
+  if (active) {
+    return hydrateGameFromRedis(active);
+  }
+
+  const finished = await prisma.game.findFirst({
+    where: {
+      code,
+      status: "FINISHED",
+      players: { some: { userId } },
+    },
+    orderBy: [{ finishedAt: "desc" }, { updatedAt: "desc" }],
+    include: gameWithPlayersInclude,
+  });
+
+  if (finished) {
+    return finished;
+  }
+
+  throw new TRPCError({ code: "NOT_FOUND", message: "Game not found" });
 }
 
 function toTRPCError(error: GameServiceError): TRPCError {
@@ -91,7 +122,7 @@ function assertNoOtherActiveGame(
 
   throw new TRPCError({
     code: "BAD_REQUEST",
-    message: `You are already in game ${activeGame.code}. Rejoin that game or wait until it finishes.`,
+    message: `You are already in game ${activeGame.code}. Rejoin that game or leave it first.`,
   });
 }
 
@@ -139,64 +170,152 @@ export const gameRouter = createTRPCRouter({
   join: protectedProcedure
     .input(z.object({ code: gameCodeSchema }))
     .mutation(async ({ ctx, input }) => {
-      const game = await loadGame(ctx.prisma, { code: input.code });
-      const existingMember = game.players.find(
-        (player) => player.userId === ctx.user.id,
-      );
+      const existing = await findActiveGameByCode(ctx.prisma, input.code);
 
-      if (existingMember) {
-        return serializeLobby(game, ctx.user.id);
-      }
+      if (existing) {
+        const game = await hydrateGameFromRedis(existing);
+        const existingMember = game.players.find(
+          (player) => player.userId === ctx.user.id,
+        );
 
-      const activeGame = await findActiveGameForUser(ctx.prisma, ctx.user.id);
-      assertNoOtherActiveGame(activeGame, game.id);
+        if (existingMember) {
+          return serializeLobby(game, ctx.user.id);
+        }
 
-      assertWaiting(game);
+        const activeGame = await findActiveGameForUser(ctx.prisma, ctx.user.id);
+        assertNoOtherActiveGame(activeGame, game.id);
+        assertWaiting(game);
 
-      if (game.players.length >= MAX_PLAYERS) {
-        throw new TRPCError({
-          code: "BAD_REQUEST",
-          message: "Game is full",
-        });
-      }
+        if (game.players.length >= MAX_PLAYERS) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "Game is full",
+          });
+        }
 
-      const seat = getNextAvailableSeat(game.players);
+        const seat = getNextAvailableSeat(game.players);
 
-      if (seat === null) {
-        throw new TRPCError({
-          code: "BAD_REQUEST",
-          message: "No seats available",
-        });
-      }
+        if (seat === null) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "No seats available",
+          });
+        }
 
-      const updatedGame = await ctx.prisma.game.update({
-        where: { id: game.id },
-        data: {
-          players: {
-            create: {
-              userId: ctx.user.id,
-              seat,
-              isReady: false,
+        const updatedGame = await ctx.prisma.game.update({
+          where: { id: game.id },
+          data: {
+            players: {
+              create: {
+                userId: ctx.user.id,
+                seat,
+                isReady: false,
+              },
             },
           },
-        },
-        include: gameWithPlayersInclude,
-      });
+          include: gameWithPlayersInclude,
+        });
 
-      await notifyGameRoomUpdate(
-        updatedGame.id,
-        serializePublicGame(updatedGame),
-      );
+        await notifyGameRoomUpdate(
+          updatedGame.id,
+          serializePublicGame(updatedGame),
+        );
 
-      return serializeLobby(updatedGame, ctx.user.id);
+        return serializeLobby(updatedGame, ctx.user.id);
+      }
+
+      // Code is free — open a new waiting lobby with this code.
+      const activeGame = await findActiveGameForUser(ctx.prisma, ctx.user.id);
+      assertNoOtherActiveGame(activeGame);
+
+      try {
+        const created = await ctx.prisma.game.create({
+          data: {
+            code: input.code,
+            hostId: ctx.user.id,
+            players: {
+              create: {
+                userId: ctx.user.id,
+                seat: 0,
+                isReady: true,
+              },
+            },
+          },
+          include: gameWithPlayersInclude,
+        });
+
+        return serializeLobby(created, ctx.user.id);
+      } catch {
+        // Race: another player claimed the code first.
+        const raced = await findActiveGameByCode(ctx.prisma, input.code);
+        if (!raced) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "Could not join or create lobby for this code",
+          });
+        }
+
+        return serializeLobby(await hydrateGameFromRedis(raced), ctx.user.id);
+      }
+    }),
+
+  leave: protectedProcedure
+    .input(z.object({ gameId: z.string().cuid() }))
+    .mutation(async ({ ctx, input }) => {
+      try {
+        const result = await leaveWaitingLobby(
+          ctx.prisma,
+          input.gameId,
+          ctx.user.id,
+        );
+
+        if (result.broadcast) {
+          await notifyGameRoomUpdate(result.gameId, result.broadcast);
+        }
+
+        return {
+          deleted: result.deleted,
+          lobby: result.lobby,
+        };
+      } catch (error) {
+        if (error instanceof GameServiceError) {
+          throw toTRPCError(error);
+        }
+        throw error;
+      }
+    }),
+
+  /** Open or join a same-code lobby after a finished match (no vote). */
+  rematch: protectedProcedure
+    .input(z.object({ gameId: z.string().cuid() }))
+    .mutation(async ({ ctx, input }) => {
+      try {
+        const lobbyGame = await rematchFromFinished(
+          ctx.prisma,
+          input.gameId,
+          ctx.user.id,
+        );
+
+        await notifyGameRoomUpdate(
+          lobbyGame.id,
+          serializePublicGame(lobbyGame),
+        );
+
+        return serializeLobby(lobbyGame, ctx.user.id);
+      } catch (error) {
+        if (error instanceof GameServiceError) {
+          throw toTRPCError(error);
+        }
+        throw error;
+      }
     }),
 
   get: protectedProcedure
     .input(gameLookupSchema)
     .query(async ({ ctx, input }) => {
       const game = input.gameId
-        ? await loadGame(ctx.prisma, { id: input.gameId })
-        : await loadGame(ctx.prisma, { code: input.code! });
+        ? await loadGameById(ctx.prisma, input.gameId)
+        : await loadGameByCode(ctx.prisma, input.code!, ctx.user.id);
 
       return serializeLobby(game, ctx.user.id);
     }),
@@ -209,7 +328,7 @@ export const gameRouter = createTRPCRouter({
       }),
     )
     .mutation(async ({ ctx, input }) => {
-      const game = await loadGame(ctx.prisma, { id: input.gameId });
+      const game = await loadGameById(ctx.prisma, input.gameId);
       assertWaiting(game);
       assertMember(game, ctx.user.id);
 
@@ -241,7 +360,7 @@ export const gameRouter = createTRPCRouter({
   start: protectedProcedure
     .input(z.object({ gameId: z.string().cuid() }))
     .mutation(async ({ ctx, input }) => {
-      const game = await loadGame(ctx.prisma, { id: input.gameId });
+      const game = await loadGameById(ctx.prisma, input.gameId);
       assertWaiting(game);
 
       if (game.hostId !== ctx.user.id) {

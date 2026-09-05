@@ -48,7 +48,6 @@ export interface PublicGameUpdate {
   players: LobbySnapshot["players"];
   state: LobbySnapshot["state"];
   finishedAt: string | null;
-  rematchConsumedAt: string | null;
 }
 
 function reconcileState(state: GameState): GameState {
@@ -135,7 +134,6 @@ export function serializePublicGame(game: GameWithPlayers): PublicGameUpdate {
     })),
     state: (game.state as LobbySnapshot["state"]) ?? null,
     finishedAt: game.finishedAt?.toISOString() ?? null,
-    rematchConsumedAt: game.rematchConsumedAt?.toISOString() ?? null,
   };
 }
 
@@ -160,9 +158,7 @@ export async function persistGameCheckpoint(
         : {}),
     },
     include: gameWithPlayersInclude,
-  });
-
-  await setRedisGameState(game.id, state);
+  });  await setRedisGameState(game.id, state);
   await setLastPgSaveMs(game.id, nowMs);
 
   if (gameFinished) {

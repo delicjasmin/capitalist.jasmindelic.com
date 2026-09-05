@@ -25,10 +25,6 @@ export function gameGiveUpCooldownKey(gameId: string) {
   return `game:${gameId}:give_up:cooldown`;
 }
 
-export function gameRematchKey(gameId: string) {
-  return `game:${gameId}:rematch`;
-}
-
 export function shouldPgCheckpoint(
   action: GameAction,
   after: GameState,

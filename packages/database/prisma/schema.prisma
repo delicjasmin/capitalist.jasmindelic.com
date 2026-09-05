@@ -84,17 +84,16 @@ enum GameStatus {
 }
 
 model Game {
-  id                 String       @id @default(cuid())
-  code               String       @unique
-  status             GameStatus   @default(WAITING)
-  hostId             String
-  host               User         @relation("HostedGames", fields: [hostId], references: [id])
-  players            GamePlayer[]
-  state              Json?
-  finishedAt         DateTime?
-  rematchConsumedAt  DateTime?
-  createdAt          DateTime     @default(now())
-  updatedAt          DateTime     @updatedAt
+  id         String       @id @default(cuid())
+  code       String
+  status     GameStatus   @default(WAITING)
+  hostId     String
+  host       User         @relation("HostedGames", fields: [hostId], references: [id])
+  players    GamePlayer[]
+  state      Json?
+  finishedAt DateTime?
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
 
   @@map("game")
 }

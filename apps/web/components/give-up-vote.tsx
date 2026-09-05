@@ -1,33 +1,12 @@
 "use client";
 
-import type { GiveUpVotePublic, GiveUpVoteStatus, GameState } from "@repo/types";
+import type { GiveUpVoteStatus, GameState, VotePublic } from "@repo/types";
 import { GIVE_UP_COOLDOWN_SECONDS } from "@repo/types";
 import { Flag, Loader2 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-
-function useCountdown(deadlineMs: number | null) {
-  const [nowMs, setNowMs] = useState(() => Date.now());
-
-  useEffect(() => {
-    if (!deadlineMs) {
-      return;
-    }
-
-    const id = window.setInterval(() => {
-      setNowMs(Date.now());
-    }, 250);
-    return () => window.clearInterval(id);
-  }, [deadlineMs]);
-
-  return deadlineMs ? Math.max(0, deadlineMs - nowMs) : 0;
-}
-
-function formatSeconds(ms: number) {
-  return Math.ceil(ms / 1000);
-}
+import { VoteOverlay } from "./vote-overlay";
 
 interface GiveUpVoteOverlayProps {
-  vote: GiveUpVotePublic;
+  vote: VotePublic;
   sessionUserId: string;
   playerNames: Map<string, string>;
   onVoteYes: () => void;
@@ -43,65 +22,29 @@ export function GiveUpVoteOverlay({
   voting,
   onExpired,
 }: GiveUpVoteOverlayProps) {
-  const remainingMs = useCountdown(vote.expiresAtMs);
   const hasVoted = vote.yesVoterIds.includes(sessionUserId);
-  const initiatorName =
-    playerNames.get(vote.initiatorId) ?? "A player";
-  const expiredRef = useRef(false);
-
-  useEffect(() => {
-    expiredRef.current = false;
-  }, [vote.expiresAtMs, vote.startedAtMs]);
-
-  useEffect(() => {
-    if (remainingMs > 0 || expiredRef.current) {
-      return;
-    }
-    expiredRef.current = true;
-    onExpired();
-  }, [remainingMs, onExpired]);
+  const initiatorName = playerNames.get(vote.initiatorId) ?? "A player";
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-4 z-60 flex justify-center px-4 sm:bottom-6">
-      <div className="pointer-events-auto w-full max-w-md rounded-2xl border border-amber-400/35 bg-emerald-950/95 px-4 py-3 shadow-xl shadow-black/40 backdrop-blur-sm">
-        <div className="flex items-start gap-3">
-          <div className="mt-0.5 rounded-lg border border-amber-400/30 bg-amber-500/15 p-2">
-            <Flag className="h-4 w-4 text-amber-200" />
-          </div>
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-semibold text-amber-50">
-              Give-up vote
-            </p>
-            <p className="mt-0.5 text-xs text-emerald-200/75">
-              {initiatorName} called it. {vote.yesVoterIds.length}/
-              {vote.neededYes} yes — game ends if enough players concede.
-            </p>
-            <div className="mt-3 flex flex-wrap items-center gap-2">
-              <span className="rounded-full border border-emerald-400/25 bg-emerald-900/50 px-2.5 py-1 text-xs font-medium tabular-nums text-emerald-100">
-                {formatSeconds(remainingMs)}s left
-              </span>
-              {hasVoted ? (
-                <span className="text-xs text-emerald-300/80">
-                  You voted yes
-                </span>
-              ) : (
-                <button
-                  type="button"
-                  onClick={onVoteYes}
-                  disabled={voting}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400/40 bg-amber-500/20 px-3 py-1.5 text-xs font-semibold text-amber-50 transition hover:bg-amber-500/30 disabled:opacity-60"
-                >
-                  {voting ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : null}
-                  Yes, give up
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
+    <VoteOverlay
+      title="Give-up vote"
+      description={
+        <>
+          {initiatorName} called it. {vote.yesVoterIds.length}/{vote.neededYes}{" "}
+          yes — game ends if enough players concede.
+        </>
+      }
+      yesLabel="Yes, give up"
+      accent="amber"
+      icon={Flag}
+      zClassName="z-60"
+      expiresAtMs={vote.expiresAtMs}
+      startedAtMs={vote.startedAtMs}
+      hasVoted={hasVoted}
+      voting={voting}
+      onVoteYes={onVoteYes}
+      onExpired={onExpired}
+    />
   );
 }
 

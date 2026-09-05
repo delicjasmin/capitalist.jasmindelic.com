@@ -1,12 +1,7 @@
 "use client";
 
 import type { PublicGameUpdate } from "@repo/game-server";
-import type {
-  GameAction,
-  GiveUpVoteStatus,
-  RematchReadyPayload,
-  RematchVoteStatus,
-} from "@repo/types";
+import type { GameAction, GiveUpVoteStatus } from "@repo/types";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { io, type Socket } from "socket.io-client";
@@ -21,7 +16,6 @@ interface GameJoinResponse {
   error?: string;
   game?: PublicGameUpdate;
   giveUp?: GiveUpVoteStatus;
-  rematch?: RematchVoteStatus;
 }
 
 interface GameActionResponse {
@@ -35,14 +29,6 @@ interface GiveUpResponse {
   error?: string;
   giveUp?: GiveUpVoteStatus;
   game?: PublicGameUpdate;
-}
-
-interface RematchResponse {
-  ok: boolean;
-  error?: string;
-  rematch?: RematchVoteStatus;
-  game?: PublicGameUpdate;
-  ready?: RematchReadyPayload;
 }
 
 const MAX_JOIN_ATTEMPTS = 5;
@@ -64,13 +50,6 @@ export function useGameSocket(
     vote: null,
     cooldownUntilMs: null,
   });
-  const [rematchStatus, setRematchStatus] = useState<RematchVoteStatus>({
-    vote: null,
-    eligible: false,
-  });
-  const onRematchReadyRef = useRef<((payload: RematchReadyPayload) => void) | null>(
-    null,
-  );
 
   const mergeGameUpdate = useCallback(
     (update: PublicGameUpdate) => {
@@ -91,7 +70,6 @@ export function useGameSocket(
           players: update.players,
           state: update.state,
           finishedAt: update.finishedAt,
-          rematchConsumedAt: update.rematchConsumedAt,
         };
       });
     },
@@ -99,7 +77,13 @@ export function useGameSocket(
   );
 
   const mergeGameUpdateRef = useRef(mergeGameUpdate);
-  mergeGameUpdateRef.current = mergeGameUpdate;
+  const joinGameRoomRef = useRef<(socket: Socket, attempt?: number) => void>(
+    () => undefined,
+  );
+
+  useEffect(() => {
+    mergeGameUpdateRef.current = mergeGameUpdate;
+  }, [mergeGameUpdate]);
 
   const joinGameRoom = useCallback(
     (socket: Socket, attempt = 0) => {
@@ -109,9 +93,6 @@ export function useGameSocket(
           mergeGameUpdateRef.current(response.game);
           if (response.giveUp) {
             setGiveUpStatus(response.giveUp);
-          }
-          if (response.rematch) {
-            setRematchStatus(response.rematch);
           }
           return;
         }
@@ -133,15 +114,12 @@ export function useGameSocket(
     [gameGetInput, gameId, queryClient, trpc.game.get],
   );
 
-  const joinGameRoomRef = useRef(joinGameRoom);
-  joinGameRoomRef.current = joinGameRoom;
+  useEffect(() => {
+    joinGameRoomRef.current = joinGameRoom;
+  }, [joinGameRoom]);
 
   useEffect(() => {
     if (!enabled) {
-      setConnected(false);
-      setRoomJoined(false);
-      setGiveUpStatus({ vote: null, cooldownUntilMs: null });
-      setRematchStatus({ vote: null, eligible: false });
       return;
     }
 
@@ -179,21 +157,11 @@ export function useGameSocket(
       setGiveUpStatus(status);
     };
 
-    const handleRematchUpdate = (status: RematchVoteStatus) => {
-      setRematchStatus(status);
-    };
-
-    const handleRematchReady = (payload: RematchReadyPayload) => {
-      onRematchReadyRef.current?.(payload);
-    };
-
     socket.on("connect", handleConnect);
     socket.on("socket:ready", handleReady);
     socket.on("disconnect", handleDisconnect);
     socket.on("game:update", handleGameUpdate);
     socket.on("game:give_up:update", handleGiveUpUpdate);
-    socket.on("game:rematch:update", handleRematchUpdate);
-    socket.on("game:rematch:ready", handleRematchReady);
 
     return () => {
       socket.off("connect", handleConnect);
@@ -201,14 +169,11 @@ export function useGameSocket(
       socket.off("disconnect", handleDisconnect);
       socket.off("game:update", handleGameUpdate);
       socket.off("game:give_up:update", handleGiveUpUpdate);
-      socket.off("game:rematch:update", handleRematchUpdate);
-      socket.off("game:rematch:ready", handleRematchReady);
       socket.disconnect();
       socketRef.current = null;
       setConnected(false);
       setRoomJoined(false);
       setGiveUpStatus({ vote: null, cooldownUntilMs: null });
-      setRematchStatus({ vote: null, eligible: false });
     };
   }, [enabled, gameId, gameGetInput]);
 
@@ -284,45 +249,6 @@ export function useGameSocket(
     [gameId, roomJoined],
   );
 
-  const emitRematch = useCallback(
-    (
-      event:
-        | "game:rematch:start"
-        | "game:rematch:vote"
-        | "game:rematch:expire",
-    ) => {
-      const socket = socketRef.current;
-
-      if (!socket?.connected) {
-        return Promise.reject(new Error("Socket is not connected"));
-      }
-
-      if (!roomJoined) {
-        return Promise.reject(new Error("Live sync is not ready yet"));
-      }
-
-      return new Promise<RematchReadyPayload | null>((resolve, reject) => {
-        socket.emit(event, { gameId }, (response: RematchResponse) => {
-          if (!response.ok) {
-            reject(new Error(response.error ?? "Rematch vote failed"));
-            return;
-          }
-
-          if (response.rematch) {
-            setRematchStatus(response.rematch);
-          }
-
-          if (response.game) {
-            mergeGameUpdateRef.current(response.game);
-          }
-
-          resolve(response.ready ?? null);
-        });
-      });
-    },
-    [gameId, roomJoined],
-  );
-
   const startGiveUpVote = useCallback(
     () => emitGiveUp("game:give_up:start"),
     [emitGiveUp],
@@ -333,42 +259,14 @@ export function useGameSocket(
     [emitGiveUp],
   );
 
-  const startRematchVote = useCallback(
-    () => emitRematch("game:rematch:start"),
-    [emitRematch],
-  );
-
-  const voteRematchYes = useCallback(
-    () => emitRematch("game:rematch:vote"),
-    [emitRematch],
-  );
-
-  const expireRematchVote = useCallback(
-    () => emitRematch("game:rematch:expire"),
-    [emitRematch],
-  );
-
-  const setOnRematchReady = useCallback(
-    (handler: ((payload: RematchReadyPayload) => void) | null) => {
-      onRematchReadyRef.current = handler;
-    },
-    [],
-  );
-
   return {
-    connected,
-    roomJoined,
+    connected: enabled && connected,
+    roomJoined: enabled && roomJoined,
     actionPending,
     emitAction,
     giveUpStatus,
     setGiveUpStatus,
     startGiveUpVote,
     voteGiveUpYes,
-    rematchStatus,
-    setRematchStatus,
-    startRematchVote,
-    voteRematchYes,
-    expireRematchVote,
-    setOnRematchReady,
   };
 }

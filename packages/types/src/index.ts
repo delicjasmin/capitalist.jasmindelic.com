@@ -30,14 +30,9 @@ export type {
 export { CARD_DECKS, COLOR_GROUP_ORDER } from "./game";
 export {
   GIVE_UP_COOLDOWN_SECONDS,
-  GIVE_UP_VOTE_DURATION_MS,
-  type GiveUpVotePublic,
   type GiveUpVoteStatus,
 } from "./give-up";
 export {
-  REMATCH_VOTE_DURATION_MS,
-  REMATCH_WINDOW_MS,
-  type RematchReadyPayload,
-  type RematchVotePublic,
-  type RematchVoteStatus,
+  type RematchLobbyPayload,
 } from "./rematch";
+export { VOTE_DURATION_MS, type VotePublic } from "./vote";

@@ -37,7 +37,6 @@ import {
   GiveUpConfirmDialog,
   GiveUpVoteOverlay,
 } from "./give-up-vote";
-import { isClientRematchEligible, RematchVoteOverlay } from "./rematch-vote";
 import { GoRaceOverlay, type GoRaceFinishResult } from "./go-race-overlay";
 
 interface GameRoomProps {
@@ -157,6 +156,7 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
   } = useNotifications();
   const [joinError, setJoinError] = useState<string | null>(null);
   const joinAttemptedRef = useRef(false);
+  const claimCodeAttemptedRef = useRef(false);
 
   const showError = useCallback(
     (message: string) => {
@@ -202,6 +202,20 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
       },
     }),
   );
+
+  // Free code (no active lobby, visitor not in a finished match) → open a new lobby.
+  useEffect(() => {
+    if (
+      !gameQuery.isError ||
+      claimCodeAttemptedRef.current ||
+      !("code" in gameLookup)
+    ) {
+      return;
+    }
+
+    claimCodeAttemptedRef.current = true;
+    joinGame.mutate({ code: gameLookup.code });
+  }, [gameLookup, gameQuery.isError, joinGame]);
 
   useEffect(() => {
     if (!game || joinAttemptedRef.current) {
@@ -310,11 +324,6 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
     setGiveUpStatus,
     startGiveUpVote,
     voteGiveUpYes,
-    rematchStatus,
-    startRematchVote,
-    voteRematchYes,
-    expireRematchVote,
-    setOnRematchReady,
   } = useGameSocket(
     resolvedGameId ?? "",
     socketEnabled && !!resolvedGameId,
@@ -328,15 +337,17 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
   const [giveUpPending, setGiveUpPending] = useState(false);
   const [giveUpConfirmOpen, setGiveUpConfirmOpen] = useState(false);
   const [giveUpVoting, setGiveUpVoting] = useState(false);
-  const [rematchPending, setRematchPending] = useState(false);
-  const [rematchVoting, setRematchVoting] = useState(false);
 
-  useEffect(() => {
-    setOnRematchReady((payload) => {
-      router.push(gamePathFromCode(payload.code));
-    });
-    return () => setOnRematchReady(null);
-  }, [router, setOnRematchReady]);
+  const setGameQueryData = useCallback(
+    (lobby: NonNullable<typeof game>) => {
+      queryClient.setQueryData(trpc.game.get.queryKey(gameLookup), lobby);
+      queryClient.setQueryData(
+        trpc.game.get.queryKey({ code: lobby.code }),
+        lobby,
+      );
+    },
+    [gameLookup, queryClient, trpc.game.get],
+  );
 
   const handleGiveUpExpired = useCallback(() => {
     setGiveUpStatus((current) => applyLocalGiveUpExpiry(current));
@@ -381,49 +392,22 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
     }
   }, [showError, voteGiveUpYes]);
 
-  const handleStartRematch = useCallback(async () => {
-    setRematchPending(true);
-    try {
-      const ready = await startRematchVote();
-      if (ready) {
-        router.push(gamePathFromCode(ready.code));
-      }
-    } catch (err) {
-      showError(err instanceof Error ? err.message : "Rematch failed");
-    } finally {
-      setRematchPending(false);
-    }
-  }, [router, showError, startRematchVote]);
+  const leaveLobby = useMutation(
+    trpc.game.leave.mutationOptions({
+      onSuccess: () => {
+        router.push("/");
+      },
+      onError: (err) => showError(err.message),
+    }),
+  );
 
-  const handleVoteRematchYes = useCallback(async () => {
-    setRematchVoting(true);
-    try {
-      const ready = await voteRematchYes();
-      if (ready) {
-        router.push(gamePathFromCode(ready.code));
-      }
-    } catch (err) {
-      showError(err instanceof Error ? err.message : "Rematch failed");
-    } finally {
-      setRematchVoting(false);
-    }
-  }, [router, showError, voteRematchYes]);
-
-  const handleRematchExpired = useCallback(() => {
-    void expireRematchVote().catch(() => {
-      // Server will mark consumed on next interaction if this fails.
-    });
-  }, [expireRematchVote]);
-
-  const setGameQueryData = useCallback(
-    (lobby: NonNullable<typeof game>) => {
-      queryClient.setQueryData(trpc.game.get.queryKey(gameLookup), lobby);
-      queryClient.setQueryData(
-        trpc.game.get.queryKey({ code: lobby.code }),
-        lobby,
-      );
-    },
-    [gameLookup, queryClient, trpc.game.get],
+  const rematchGame = useMutation(
+    trpc.game.rematch.mutationOptions({
+      onSuccess: (lobby) => {
+        setGameQueryData(lobby);
+      },
+      onError: (err) => showError(err.message),
+    }),
   );
 
   const setReady = useMutation(
@@ -578,7 +562,7 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
   const showFullscreenControls =
     isSupported && gameStatus === "IN_PROGRESS" && !!gameState;
 
-  if (gameQuery.isLoading) {
+  if (gameQuery.isLoading || (gameQuery.isError && joinGame.isPending)) {
     return (
       <div className="mx-auto max-w-5xl px-6 py-20">
         <div className="h-64 animate-pulse rounded-2xl bg-emerald-900/30" />
@@ -589,7 +573,7 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
   if (!game) {
     return (
       <div className="mx-auto max-w-3xl px-6 py-20 text-center">
-        <p className="text-emerald-100">Game not found.</p>
+        <p className="text-emerald-100">{joinError ?? "Game not found."}</p>
         <Link
           href="/"
           className="mt-4 inline-block text-sm text-emerald-300 underline-offset-4 hover:underline"
@@ -680,12 +664,7 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
   const giveUpOpponentName = state
     ? getGiveUpOpponentName(state, userId, playerNameById)
     : null;
-  const rematchEligible = isClientRematchEligible({
-    isMember: game.isMember,
-    status: game.status,
-    finishedAt: game.finishedAt,
-    rematchConsumedAt: game.rematchConsumedAt,
-  });
+  const rematchEligible = game.isMember && game.status === "FINISHED";
 
   return (
     <div
@@ -718,17 +697,6 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
           onVoteYes={() => void handleVoteGiveUpYes()}
           voting={giveUpVoting}
           onExpired={handleGiveUpExpired}
-        />
-      ) : null}
-
-      {game.status === "FINISHED" && rematchStatus.vote ? (
-        <RematchVoteOverlay
-          vote={rematchStatus.vote}
-          sessionUserId={userId}
-          playerNames={playerNameById}
-          onVoteYes={() => void handleVoteRematchYes()}
-          voting={rematchVoting}
-          onExpired={handleRematchExpired}
         />
       ) : null}
 
@@ -822,6 +790,14 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
                       : "Mark ready"}
                   </button>
                 )}
+                <button
+                  type="button"
+                  onClick={() => leaveLobby.mutate({ gameId: resolvedGameId! })}
+                  disabled={leaveLobby.isPending}
+                  className="rounded-lg border border-emerald-400/20 px-4 py-2 text-sm font-medium text-emerald-200/80 transition hover:bg-emerald-900/60 disabled:opacity-60"
+                >
+                  {leaveLobby.isPending ? "Leaving..." : "Leave lobby"}
+                </button>
               </div>
             ) : !game.isMember ? (
               <div className="mt-4 space-y-3">
@@ -1142,14 +1118,16 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
                   transition={{ delay: 0.8 }}
                   className="mt-8 flex flex-wrap items-center justify-center gap-3"
                 >
-                  {rematchEligible && !rematchStatus.vote ? (
+                  {rematchEligible ? (
                     <button
                       type="button"
-                      onClick={() => void handleStartRematch()}
-                      disabled={rematchPending || !roomJoined}
+                      onClick={() =>
+                        rematchGame.mutate({ gameId: resolvedGameId! })
+                      }
+                      disabled={rematchGame.isPending}
                       className="inline-flex items-center gap-2 rounded-lg border border-sky-400/40 bg-sky-500/20 px-6 py-2.5 text-sm font-semibold text-sky-50 transition hover:bg-sky-500/30 disabled:cursor-not-allowed disabled:opacity-60"
                     >
-                      {rematchPending ? (
+                      {rematchGame.isPending ? (
                         <Loader2 className="h-4 w-4 animate-spin" />
                       ) : null}
                       Rematch

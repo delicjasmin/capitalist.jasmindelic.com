@@ -76,7 +76,7 @@ export function GameLobby() {
           Rejoin game
         </Link>
         <p className="mt-4 text-xs text-emerald-200/60">
-          Finish or leave that game before creating or joining another one.
+          Leave that game before creating or joining another one.
         </p>
       </div>
     );
