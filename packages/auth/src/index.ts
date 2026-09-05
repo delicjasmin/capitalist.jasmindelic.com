@@ -1,1 +1,6 @@
-export { auth, type Session } from "./auth";
+export {
+  auth,
+  getCachedAuthSession,
+  type AuthSession,
+  type Session,
+} from "./auth";

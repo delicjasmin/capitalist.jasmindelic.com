@@ -1,7 +1,8 @@
-import { getRequestSession, prisma } from "./lib/session";
+import { getCachedAuthSession } from "@repo/auth";
+import { prisma } from "@repo/database";
 
 export async function createTRPCContext(opts: { headers: Headers }) {
-  const session = await getRequestSession(opts.headers);
+  const session = await getCachedAuthSession(opts.headers);
 
   return { session, prisma };
 }

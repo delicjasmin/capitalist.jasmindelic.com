@@ -547,9 +547,6 @@ importers:
       '@repo/game-server':
         specifier: workspace:*
         version: link:../game-server
-      '@repo/redis':
-        specifier: workspace:*
-        version: link:../redis
       '@repo/shared':
         specifier: workspace:*
         version: link:../shared

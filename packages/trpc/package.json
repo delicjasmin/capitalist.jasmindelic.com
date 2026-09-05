@@ -14,7 +14,6 @@
     "@repo/database": "workspace:*",
     "@repo/engine": "workspace:*",
     "@repo/game-server": "workspace:*",
-    "@repo/redis": "workspace:*",
     "@repo/shared": "workspace:*",
     "@trpc/server": "^11.4.3",
     "superjson": "^2.2.2",
