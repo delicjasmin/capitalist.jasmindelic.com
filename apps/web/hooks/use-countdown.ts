@@ -10,10 +10,12 @@ export function useCountdown(deadlineMs: number | null) {
       return;
     }
 
-    const id = window.setInterval(() => {
-      setNowMs(Date.now());
-    }, 250);
-    return () => window.clearInterval(id);
+    const timeout = window.setTimeout(() => setNowMs(Date.now()), 0);
+    const id = window.setInterval(() => setNowMs(Date.now()), 250);
+    return () => {
+      window.clearTimeout(timeout);
+      window.clearInterval(id);
+    };
   }, [deadlineMs]);
 
   return deadlineMs ? Math.max(0, deadlineMs - nowMs) : 0;

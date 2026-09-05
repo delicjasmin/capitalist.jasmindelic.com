@@ -1,3 +1,4 @@
+import { HOTEL_SUPPLY, HOUSE_SUPPLY } from "@repo/shared";
 import type { GameState, PlayerState } from "@repo/types";
 import type { HistorySnapshot } from "./game-history";
 
@@ -80,8 +81,8 @@ export function minimalState(
     ownership: {},
     buildings: {},
     mortgaged: {},
-    houseSupply: 32,
-    hotelSupply: 12,
+    houseSupply: HOUSE_SUPPLY,
+    hotelSupply: HOTEL_SUPPLY,
     auditReleaseHolder: { wildcard: null, bailout_fund: null },
     jail: {},
     wildcardDeck: [],

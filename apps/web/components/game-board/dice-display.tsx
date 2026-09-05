@@ -139,98 +139,58 @@ export function DiceDisplay({
   onRoll,
   disabled = false,
 }: DiceDisplayProps) {
+  const currentKey = rollKey(roll);
   const [displayRoll, setDisplayRoll] = useState<[number, number] | null>(roll);
-  const [spinning, setSpinning] = useState(false);
+  const [shownKey, setShownKey] = useState<string | null>(currentKey);
+  const [pendingRoll, setPendingRoll] = useState<[number, number] | null>(null);
 
   const spinStartedAtRef = useRef<number | null>(null);
-  const revealedKeyRef = useRef<string | null>(rollKey(roll));
-  const revealTimerRef = useRef<number | null>(null);
-  const pendingRollRef = useRef<[number, number] | null>(null);
+  const soundPlayedRef = useRef(false);
 
-  const clearRevealTimer = () => {
-    if (revealTimerRef.current !== null) {
-      window.clearTimeout(revealTimerRef.current);
-      revealTimerRef.current = null;
+  const isSpinning = rolling || pendingRoll !== null;
+
+  useEffect(() => {
+    if (!isSpinning) {
+      soundPlayedRef.current = false;
+      spinStartedAtRef.current = null;
+      return;
     }
-  };
 
-  const stopSpin = () => {
-    clearRevealTimer();
-    pendingRollRef.current = null;
-    spinStartedAtRef.current = null;
-    setSpinning(false);
-  };
-
-  useEffect(() => clearRevealTimer, []);
-
-  const startSpin = () => {
     if (spinStartedAtRef.current === null) {
       spinStartedAtRef.current = Date.now();
+    }
+    if (!soundPlayedRef.current) {
+      soundPlayedRef.current = true;
       playDiceRollSound();
     }
-    setSpinning(true);
-  };
+  }, [isSpinning]);
 
-  const revealWhenReady = (next: [number, number]) => {
-    pendingRollRef.current = next;
-    clearRevealTimer();
+  useEffect(() => {
+    if (!pendingRoll) {
+      return;
+    }
 
     const started = spinStartedAtRef.current ?? Date.now();
-    if (spinStartedAtRef.current === null) {
-      spinStartedAtRef.current = started;
-    }
-
     const remaining = Math.max(0, DICE_REVEAL_MS - (Date.now() - started));
-    revealTimerRef.current = window.setTimeout(() => {
-      const finalRoll = pendingRollRef.current;
-      if (!finalRoll) {
-        return;
-      }
-      setDisplayRoll(finalRoll);
-      setSpinning(false);
-      spinStartedAtRef.current = null;
-      revealedKeyRef.current = rollKey(finalRoll);
-      pendingRollRef.current = null;
-      revealTimerRef.current = null;
+    const next = pendingRoll;
+    const timer = window.setTimeout(() => {
+      setDisplayRoll(next);
+      setShownKey(rollKey(next));
+      setPendingRoll(null);
     }, remaining);
-  };
 
-  // Local player clicked roll.
-  useEffect(() => {
-    if (rolling) {
-      startSpin();
-      return;
+    return () => window.clearTimeout(timer);
+  }, [pendingRoll]);
+
+  if (roll && currentKey && currentKey !== shownKey) {
+    const pendingKey = rollKey(pendingRoll);
+    if (pendingKey !== currentKey) {
+      setPendingRoll(roll);
     }
+  } else if (!currentKey && pendingRoll === null && shownKey !== null) {
+    setShownKey(null);
+  }
 
-    // Orphaned spin (e.g. end-turn briefly looked like a roll) — cancel unless
-    // a real result is already queued for reveal.
-    if (pendingRollRef.current === null && spinStartedAtRef.current !== null) {
-      stopSpin();
-    }
-  }, [rolling]);
-
-  // New result from server (local or remote).
-  useEffect(() => {
-    if (!roll) {
-      // End turn clears lastDiceRoll — keep the last faces on screen, but allow
-      // the same numbers to animate again on a later roll.
-      revealedKeyRef.current = null;
-      if (pendingRollRef.current === null) {
-        stopSpin();
-      }
-      return;
-    }
-
-    const key = rollKey(roll);
-    if (!key || key === revealedKeyRef.current) {
-      return;
-    }
-
-    startSpin();
-    revealWhenReady(roll);
-  }, [roll?.[0], roll?.[1], roll]);
-
-  const isSpinning = spinning || rolling;
   const interactive = canRoll && !isSpinning && !disabled;
   const idleFaces: [number, number] = displayRoll ?? [1, 1];
 
@@ -261,7 +221,7 @@ export function DiceDisplay({
         aria-hidden={isSpinning || !displayRoll}
       >
         {!isSpinning && displayRoll
-          ? `=${displayRoll[0] + displayRoll[1]}`
+          ? `= ${displayRoll[0] + displayRoll[1]}`
           : null}
       </div>
     </motion.div>

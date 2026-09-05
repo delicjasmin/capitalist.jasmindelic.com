@@ -1,5 +1,6 @@
 "use client";
 
+import { getActivePlayers } from "@repo/engine";
 import type { GiveUpVoteStatus, GameState, VotePublic } from "@repo/types";
 import { GIVE_UP_COOLDOWN_SECONDS } from "@repo/types";
 import { Flag, Loader2 } from "lucide-react";
@@ -133,7 +134,7 @@ export function canCallGiveUp(
     return false;
   }
 
-  const active = state.players.filter((player) => !player.bankrupt);
+  const active = getActivePlayers(state);
   return active.length >= 2;
 }
 
@@ -142,7 +143,7 @@ export function getGiveUpOpponentName(
   sessionUserId: string,
   playerNames: Map<string, string>,
 ): string | null {
-  const active = state.players.filter((player) => !player.bankrupt);
+  const active = getActivePlayers(state);
   if (active.length !== 2) {
     return null;
   }

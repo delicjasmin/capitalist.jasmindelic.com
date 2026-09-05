@@ -1,7 +1,8 @@
 "use client";
 
-import type { GameState, GiveUpVoteStatus, TurnPhase } from "@repo/types";
+import type { LobbySnapshot } from "@repo/game-server";
 import { gamePathFromCode } from "@repo/shared";
+import type { GameState, GiveUpVoteStatus, TurnPhase } from "@repo/types";
 import {
   ArrowLeft,
   Check,
@@ -12,16 +13,15 @@ import {
   Radio,
 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { formatSeconds, useCountdown } from "@/hooks/use-countdown";
 import { canCallGiveUp } from "./give-up-vote";
 import { TurnEventDisplay } from "./turn-event-display";
 import { SoundMuteToggle } from "./sound-mute-toggle";
 
-type GameStatus = "WAITING" | "IN_PROGRESS" | "FINISHED";
-
 interface GameRoomHeaderProps {
   gameCode: string;
-  status: GameStatus;
+  status: LobbySnapshot["status"];
   state: GameState | null;
   playerNames: Map<string, string>;
   sessionUserId: string;
@@ -87,7 +87,9 @@ export function GameRoomHeader({
   giveUpPending = false,
 }: GameRoomHeaderProps) {
   const [copied, setCopied] = useState<"code" | "link" | null>(null);
-  const [cooldownLabel, setCooldownLabel] = useState<string | null>(null);
+  const cooldownRemainingMs = useCountdown(giveUpStatus.cooldownUntilMs);
+  const cooldownLabel =
+    cooldownRemainingMs > 0 ? `${formatSeconds(cooldownRemainingMs)}s` : null;
 
   async function copyToClipboard(kind: "code" | "link") {
     const text =
@@ -104,35 +106,13 @@ export function GameRoomHeader({
     }
   }
 
-  useEffect(() => {
-    const until = giveUpStatus.cooldownUntilMs;
-    if (!until) {
-      setCooldownLabel(null);
-      return;
-    }
-
-    const tick = () => {
-      const remaining = until - Date.now();
-      if (remaining <= 0) {
-        setCooldownLabel(null);
-        return;
-      }
-      setCooldownLabel(`${Math.ceil(remaining / 1000)}s`);
-    };
-
-    tick();
-    const id = window.setInterval(tick, 500);
-    return () => window.clearInterval(id);
-  }, [giveUpStatus.cooldownUntilMs]);
-
   const buttonClassName =
     "inline-flex items-center gap-2 border font-medium text-emerald-200/80 transition hover:border-emerald-400/40 hover:bg-emerald-950/80 hover:text-emerald-50";
 
   const giveUpDisabled =
     giveUpPending ||
     !!giveUpStatus.vote ||
-    (!!giveUpStatus.cooldownUntilMs &&
-      giveUpStatus.cooldownUntilMs > Date.now()) ||
+    cooldownRemainingMs > 0 ||
     !canCallGiveUp(giveUpStatus, state, sessionUserId);
 
   return (

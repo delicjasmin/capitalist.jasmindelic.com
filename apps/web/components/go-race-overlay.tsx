@@ -1,5 +1,6 @@
 "use client";
 
+import { getActivePlayers } from "@repo/engine";
 import { GO_RACE_DURATION_MS, GO_RACE_MOTION_MS } from "@repo/shared";
 import type {
   GameAction,
@@ -7,7 +8,7 @@ import type {
   GoRaceBet,
   RaceColor,
 } from "@repo/types";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { GoRaceTrack, RaceCarIcon, RACE_CAR_STYLE } from "./go-race-track";
 
 export interface GoRaceFinishResult {
@@ -105,6 +106,8 @@ export function GoRaceOverlay({
   onResultDismissed,
 }: GoRaceOverlayProps) {
   const goRace = state.goRace;
+  const bettingDeadlineMs = goRace?.bettingDeadlineMs;
+  const raceStartedAtMs = goRace?.raceStartedAtMs ?? null;
   const myPlayer = state.players.find(
     (player) => player.playerId === sessionUserId,
   );
@@ -112,13 +115,14 @@ export function GoRaceOverlay({
   const [betAmount, setBetAmount] = useState(10);
   const [selectedColor, setSelectedColor] = useState<RaceColor>("red");
   const [nowMs, setNowMs] = useState(() => Date.now());
-  const [showResult, setShowResult] = useState(false);
+  const [resultDismissed, setResultDismissed] = useState(false);
+  const [seenRaceResult, setSeenRaceResult] = useState(lastRaceResult);
 
-  const dispatchRef = useRef(dispatchAction);
+  const dispatch = useEffectEvent((action: GameAction) =>
+    dispatchAction(action),
+  );
   const advanceSentRef = useRef(false);
   const finishSentRef = useRef(false);
-
-  dispatchRef.current = dispatchAction;
 
   const myBetStatus = goRace?.bets[sessionUserId];
   const hasResponded = myBetStatus !== undefined;
@@ -128,24 +132,34 @@ export function GoRaceOverlay({
   const isActiveRace = isBetting || isRacing;
 
   const clampedBet = Math.min(Math.max(1, betAmount || 1), maxCash);
+  const bettingSecondsLeft = goRace
+    ? Math.max(0, Math.ceil((goRace.bettingDeadlineMs - nowMs) / 1000))
+    : 0;
+  const raceProgress =
+    raceStartedAtMs == null
+      ? 0
+      : Math.min(1, (nowMs - raceStartedAtMs) / GO_RACE_MOTION_MS);
 
   useEffect(() => {
     advanceSentRef.current = false;
     finishSentRef.current = false;
-  }, [goRace?.bettingDeadlineMs, goRace?.raceStartedAtMs]);
+  }, [bettingDeadlineMs, raceStartedAtMs]);
 
   useEffect(() => {
     if (!isBetting) {
       return;
     }
 
-    setNowMs(Date.now());
+    const timeout = window.setTimeout(() => setNowMs(Date.now()), 0);
     const interval = window.setInterval(() => setNowMs(Date.now()), 1000);
-    return () => window.clearInterval(interval);
-  }, [isBetting, goRace?.bettingDeadlineMs]);
+    return () => {
+      window.clearTimeout(timeout);
+      window.clearInterval(interval);
+    };
+  }, [isBetting, bettingDeadlineMs]);
 
   useEffect(() => {
-    if (!isBetting || !goRace) {
+    if (!isBetting || bettingDeadlineMs == null) {
       return;
     }
 
@@ -155,12 +169,12 @@ export function GoRaceOverlay({
       }
 
       advanceSentRef.current = true;
-      void dispatchRef.current({ type: "advance_go_race" }).catch(() => {
+      void dispatch({ type: "advance_go_race" }).catch(() => {
         advanceSentRef.current = false;
       });
     };
 
-    const delay = Math.max(0, goRace.bettingDeadlineMs - Date.now());
+    const delay = Math.max(0, bettingDeadlineMs - Date.now());
 
     if (delay === 0) {
       scheduleAdvance();
@@ -169,17 +183,14 @@ export function GoRaceOverlay({
 
     const timer = window.setTimeout(scheduleAdvance, delay);
     return () => window.clearTimeout(timer);
-  }, [goRace?.bettingDeadlineMs, isBetting]);
+  }, [bettingDeadlineMs, isBetting]);
 
   useEffect(() => {
-    if (!isRacing || !goRace?.raceStartedAtMs) {
+    if (!isRacing || raceStartedAtMs == null) {
       return;
     }
 
-    const raceStartedAtMs = goRace.raceStartedAtMs;
     const finishAt = raceStartedAtMs + GO_RACE_DURATION_MS + 400;
-
-    setNowMs(Date.now());
 
     let cancelled = false;
     let finishTimer = 0;
@@ -190,7 +201,7 @@ export function GoRaceOverlay({
         return;
       }
 
-      void dispatchRef.current({ type: "finish_go_race" }).finally(() => {
+      void dispatch({ type: "finish_go_race" }).finally(() => {
         if (cancelled) {
           return;
         }
@@ -224,47 +235,27 @@ export function GoRaceOverlay({
       window.clearTimeout(retryTimer);
       window.cancelAnimationFrame(frame);
     };
-  }, [goRace?.raceStartedAtMs, isRacing]);
+  }, [raceStartedAtMs, isRacing]);
 
   useEffect(() => {
-    if (goRace?.bettingDeadlineMs) {
-      setShowResult(false);
-    }
-  }, [goRace?.bettingDeadlineMs]);
-
-  useEffect(() => {
-    if (!lastRaceResult) {
-      setShowResult(false);
+    if (!lastRaceResult || goRace) {
       return;
     }
 
-    setShowResult(true);
-
     const timer = window.setTimeout(() => {
-      setShowResult(false);
+      setResultDismissed(true);
       onResultDismissed?.();
     }, 4500);
 
     return () => window.clearTimeout(timer);
-  }, [lastRaceResult, onResultDismissed]);
+  }, [lastRaceResult, goRace, onResultDismissed]);
 
-  const bettingSecondsLeft = useMemo(() => {
-    if (!goRace) {
-      return 0;
-    }
+  if (seenRaceResult !== lastRaceResult) {
+    setSeenRaceResult(lastRaceResult);
+    setResultDismissed(false);
+  }
 
-    return Math.max(0, Math.ceil((goRace.bettingDeadlineMs - nowMs) / 1000));
-  }, [goRace, nowMs]);
-
-  const raceProgress = useMemo(() => {
-    if (!goRace?.raceStartedAtMs) {
-      return 0;
-    }
-
-    return Math.min(1, (nowMs - goRace.raceStartedAtMs) / GO_RACE_MOTION_MS);
-  }, [goRace?.raceStartedAtMs, nowMs]);
-
-  if (showResult && lastRaceResult && !goRace) {
+  if (!resultDismissed && lastRaceResult && !goRace) {
     return (
       <RaceResultPanel
         result={lastRaceResult}
@@ -551,52 +542,50 @@ function RaceResultPanel({
         </div>
 
         <ul className="mt-6 space-y-2 border-t border-emerald-400/10 pt-4">
-          {state.players
-            .filter((player) => !player.bankrupt)
-            .map((player) => {
-              const outcome = getRaceOutcome(
-                result.bets[player.playerId],
-                result.winnerColor,
-              );
-              const name = playerNames.get(player.playerId) ?? "Player";
-              const isMe = player.playerId === sessionUserId;
-              const delta = formatDelta(outcome);
+          {getActivePlayers(state).map((player) => {
+            const outcome = getRaceOutcome(
+              result.bets[player.playerId],
+              result.winnerColor,
+            );
+            const name = playerNames.get(player.playerId) ?? "Player";
+            const isMe = player.playerId === sessionUserId;
+            const delta = formatDelta(outcome);
 
-              return (
-                <li
-                  key={player.playerId}
-                  className={`flex items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-sm ${
-                    isMe ? "bg-emerald-800/50" : "bg-emerald-900/30"
+            return (
+              <li
+                key={player.playerId}
+                className={`flex items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-sm ${
+                  isMe ? "bg-emerald-800/50" : "bg-emerald-900/30"
+                }`}
+              >
+                <div className="flex min-w-0 items-center gap-2">
+                  {outcome.kind === "won" || outcome.kind === "lost" ? (
+                    <RaceCarIcon
+                      color={outcome.color}
+                      className="h-5 w-12 shrink-0"
+                    />
+                  ) : (
+                    <span className="inline-block h-5 w-12 shrink-0" />
+                  )}
+                  <span className="truncate text-emerald-50">
+                    {name}
+                    {isMe ? " (you)" : ""}
+                  </span>
+                </div>
+                <span
+                  className={`shrink-0 tabular-nums font-semibold ${
+                    outcome.kind === "won"
+                      ? "text-amber-200"
+                      : outcome.kind === "lost"
+                        ? "text-rose-300"
+                        : "text-emerald-200/50"
                   }`}
                 >
-                  <div className="flex min-w-0 items-center gap-2">
-                    {outcome.kind === "won" || outcome.kind === "lost" ? (
-                      <RaceCarIcon
-                        color={outcome.color}
-                        className="h-5 w-12 shrink-0"
-                      />
-                    ) : (
-                      <span className="inline-block h-5 w-12 shrink-0" />
-                    )}
-                    <span className="truncate text-emerald-50">
-                      {name}
-                      {isMe ? " (you)" : ""}
-                    </span>
-                  </div>
-                  <span
-                    className={`shrink-0 tabular-nums font-semibold ${
-                      outcome.kind === "won"
-                        ? "text-amber-200"
-                        : outcome.kind === "lost"
-                          ? "text-rose-300"
-                          : "text-emerald-200/50"
-                    }`}
-                  >
-                    {delta}
-                  </span>
-                </li>
-              );
-            })}
+                  {delta}
+                </span>
+              </li>
+            );
+          })}
         </ul>
       </div>
     </div>
@@ -614,31 +603,29 @@ function BetStatusList({
 }) {
   return (
     <ul className="mt-6 space-y-2 border-t border-emerald-400/10 pt-4">
-      {state.players
-        .filter((player) => !player.bankrupt)
-        .map((player) => {
-          const status = bets[player.playerId];
-          const name = playerNames.get(player.playerId) ?? "Player";
+      {getActivePlayers(state).map((player) => {
+        const status = bets[player.playerId];
+        const name = playerNames.get(player.playerId) ?? "Player";
 
-          return (
-            <li
-              key={player.playerId}
-              className="flex items-center justify-between gap-3 rounded-lg bg-emerald-900/30 px-3 py-2 text-sm"
-            >
-              <span className="truncate text-emerald-50">{name}</span>
-              {status === undefined ? (
-                <span className="text-emerald-200/50">Waiting...</span>
-              ) : status === "passed" ? (
-                <span className="text-emerald-200/70">Passed</span>
-              ) : (
-                <span className="flex items-center gap-2 text-emerald-100">
-                  <RaceCarIcon color={status.color} className="h-5 w-12" />
-                  <span className="tabular-nums">${status.amount}</span>
-                </span>
-              )}
-            </li>
-          );
-        })}
+        return (
+          <li
+            key={player.playerId}
+            className="flex items-center justify-between gap-3 rounded-lg bg-emerald-900/30 px-3 py-2 text-sm"
+          >
+            <span className="truncate text-emerald-50">{name}</span>
+            {status === undefined ? (
+              <span className="text-emerald-200/50">Waiting...</span>
+            ) : status === "passed" ? (
+              <span className="text-emerald-200/70">Passed</span>
+            ) : (
+              <span className="flex items-center gap-2 text-emerald-100">
+                <RaceCarIcon color={status.color} className="h-5 w-12" />
+                <span className="tabular-nums">${status.amount}</span>
+              </span>
+            )}
+          </li>
+        );
+      })}
     </ul>
   );
 }

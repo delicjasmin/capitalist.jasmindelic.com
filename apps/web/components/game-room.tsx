@@ -9,6 +9,7 @@ import { useGameSocket } from "@/hooks/use-game-socket";
 import { useGameTabLeader } from "@/hooks/use-game-tab-leader";
 import { usePresentationFreeze } from "@/hooks/use-presentation-freeze";
 import { useTRPC } from "@/trpc/client";
+import { getActivePlayers } from "@repo/engine";
 import {
   gameLookupFromRouteParam,
   gamePathFromCode,
@@ -370,9 +371,7 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
       return;
     }
 
-    const activeCount = gameState.players.filter(
-      (player) => !player.bankrupt,
-    ).length;
+    const activeCount = getActivePlayers(gameState).length;
     if (activeCount === 2) {
       setGiveUpConfirmOpen(true);
       return;

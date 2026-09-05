@@ -35,7 +35,7 @@ export type GameWithPlayers = Prisma.GameGetPayload<{
 export interface LobbySnapshot {
   id: string;
   code: string;
-  status: "WAITING" | "IN_PROGRESS" | "FINISHED";
+  status: GameWithPlayers["status"];
   hostId: string;
   players: Array<{
     id: string;
