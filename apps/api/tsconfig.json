@@ -5,9 +5,8 @@
     "experimentalDecorators": true,
     "moduleResolution": "bundler",
     "outDir": "./dist",
-    "rootDir": "./src",
-    "types": ["node", "jest"]
+    "types": ["node"]
   },
-  "include": ["src"],
+  "include": ["src", "test", "vitest.config.ts"],
   "exclude": ["node_modules", "dist"]
 }
