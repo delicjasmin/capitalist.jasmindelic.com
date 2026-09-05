@@ -12,6 +12,7 @@ export {
   JAIL_FINE,
   mortgageAssumeInterest,
   mortgageValue,
+  railroadRent,
   UNMORTGAGE_INTEREST,
   unmortgageCost,
   type PropertyMeta,
@@ -54,5 +55,4 @@ export {
   getSpaceById,
   isGameCode,
   isPurchasable,
-  railroadRent,
 } from "./utils";

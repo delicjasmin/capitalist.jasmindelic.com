@@ -36,24 +36,23 @@ export function computeRent(
 
   if (space.kind === "property") {
     const meta = getPropertyMeta(spaceId);
-    const level = state.buildings[spaceId] ?? 0;
-
-    if (meta) {
-      const rentIndex = level === 5 ? 5 : level;
-      const rent = meta.rents[rentIndex] ?? meta.rents[0];
-
-      if (
-        level === 0 &&
-        space.group &&
-        ownsStreet(state, ownerId, space.group)
-      ) {
-        return meta.rents[0] * 2;
-      }
-
-      return rent;
+    if (!meta) {
+      throw new Error(`Missing property meta for ${spaceId}`);
     }
 
-    return space.baseRent ?? 0;
+    const level = state.buildings[spaceId] ?? 0;
+    const rentIndex = level === 5 ? 5 : level;
+    const rent = meta.rents[rentIndex] ?? meta.rents[0];
+
+    if (
+      level === 0 &&
+      space.group &&
+      ownsStreet(state, ownerId, space.group)
+    ) {
+      return meta.rents[0] * 2;
+    }
+
+    return rent;
   }
 
   if (space.kind === "railroad") {

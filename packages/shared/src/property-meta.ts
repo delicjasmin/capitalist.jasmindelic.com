@@ -115,3 +115,11 @@ const PROPERTY_META: Record<string, PropertyMeta> = {
 export function getPropertyMeta(spaceId: string): PropertyMeta | undefined {
   return PROPERTY_META[spaceId];
 }
+
+export function railroadRent(ownedCount: number): number {
+  if (ownedCount < 1) {
+    return 0;
+  }
+
+  return 25 * 2 ** (ownedCount - 1);
+}

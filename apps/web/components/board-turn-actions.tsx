@@ -264,10 +264,6 @@ export function BoardTurnActions({
     return () => window.clearTimeout(timer);
   }, [activeEvent, dismissThief, isAnimating, sessionUserId]);
 
-  const buySpaceName =
-    pendingSpaceId &&
-    (BOARD_SPACES.find((s) => s.id === pendingSpaceId)?.name ?? "Property");
-
   const financeActions: PropertyFinanceActions = {
     sessionUserId,
     canManage: canManageAssets(state, sessionUserId),
@@ -544,7 +540,6 @@ export function BoardTurnActions({
       return {
         key: "buy",
         title: "Buy property?",
-        subtitle: buySpaceName ? String(buySpaceName) : undefined,
         tone: "paper",
         interaction: "blocking",
         footer: (

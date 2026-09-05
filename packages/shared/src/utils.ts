@@ -57,11 +57,3 @@ export function isPurchasable(space: SpaceDefinition): boolean {
     space.kind === "utility"
   );
 }
-
-export function railroadRent(ownedCount: number): number {
-  if (ownedCount < 1) {
-    return 0;
-  }
-
-  return 25 * 2 ** (ownedCount - 1);
-}

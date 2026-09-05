@@ -1,4 +1,21 @@
 import type { SpaceDefinition } from "@repo/types";
+import { getPropertyMeta, railroadRent } from "./property-meta";
+
+type BoardSpaceInput = Omit<SpaceDefinition, "baseRent">;
+
+function deriveBaseRent(space: BoardSpaceInput): number | null {
+  if (space.kind === "property") {
+    const meta = getPropertyMeta(space.id);
+    if (!meta) {
+      throw new Error(`Missing property meta for ${space.id}`);
+    }
+    return meta.rents[0];
+  }
+  if (space.kind === "railroad") {
+    return railroadRent(1);
+  }
+  return null;
+}
 
 export const STARTING_CASH = 1500;
 export const GO_SALARY = 200;
@@ -38,14 +55,13 @@ const GO_RACE_FINISH_HOLD_MS = 2_000;
 export const GO_RACE_DURATION_MS = GO_RACE_MOTION_MS + GO_RACE_FINISH_HOLD_MS;
 export const RACE_COLORS = ["red", "blue", "green"] as const;
 
-export const BOARD_SPACES: SpaceDefinition[] = [
+const BOARD_SPACE_INPUTS: BoardSpaceInput[] = [
   {
     id: "payday",
     index: 0,
     name: "PAYDAY",
     kind: "payday",
     price: null,
-    baseRent: null,
     group: null,
     taxAmount: null,
   },
@@ -55,7 +71,6 @@ export const BOARD_SPACES: SpaceDefinition[] = [
     name: "Scrap Yard",
     kind: "property",
     price: 60,
-    baseRent: 2,
     group: "brown",
     taxAmount: null,
   },
@@ -65,7 +80,6 @@ export const BOARD_SPACES: SpaceDefinition[] = [
     name: "Bailout Fund",
     kind: "bailout_fund",
     price: null,
-    baseRent: null,
     group: null,
     taxAmount: null,
   },
@@ -75,7 +89,6 @@ export const BOARD_SPACES: SpaceDefinition[] = [
     name: "Rustbelt Foundry",
     kind: "property",
     price: 60,
-    baseRent: 4,
     group: "brown",
     taxAmount: null,
   },
@@ -85,7 +98,6 @@ export const BOARD_SPACES: SpaceDefinition[] = [
     name: "Income Tax",
     kind: "tax",
     price: null,
-    baseRent: null,
     group: null,
     taxAmount: 200,
   },
@@ -95,7 +107,6 @@ export const BOARD_SPACES: SpaceDefinition[] = [
     name: "Ironclad Freight Co.",
     kind: "railroad",
     price: 200,
-    baseRent: 25,
     group: "railroad",
     taxAmount: null,
   },
@@ -105,7 +116,6 @@ export const BOARD_SPACES: SpaceDefinition[] = [
     name: "Corner Bodega",
     kind: "property",
     price: 100,
-    baseRent: 6,
     group: "light_blue",
     taxAmount: null,
   },
@@ -115,7 +125,6 @@ export const BOARD_SPACES: SpaceDefinition[] = [
     name: "Wildcard",
     kind: "wildcard",
     price: null,
-    baseRent: null,
     group: null,
     taxAmount: null,
   },
@@ -125,7 +134,6 @@ export const BOARD_SPACES: SpaceDefinition[] = [
     name: "Laundromat Row",
     kind: "property",
     price: 100,
-    baseRent: 6,
     group: "light_blue",
     taxAmount: null,
   },
@@ -135,7 +143,6 @@ export const BOARD_SPACES: SpaceDefinition[] = [
     name: "Pawn Shop Plaza",
     kind: "property",
     price: 120,
-    baseRent: 8,
     group: "light_blue",
     taxAmount: null,
   },
@@ -145,7 +152,6 @@ export const BOARD_SPACES: SpaceDefinition[] = [
     name: "The Audit Office",
     kind: "audit_office",
     price: null,
-    baseRent: null,
     group: null,
     taxAmount: null,
   },
@@ -155,7 +161,6 @@ export const BOARD_SPACES: SpaceDefinition[] = [
     name: "Indie Print Shop",
     kind: "property",
     price: 140,
-    baseRent: 10,
     group: "pink",
     taxAmount: null,
   },
@@ -165,7 +170,6 @@ export const BOARD_SPACES: SpaceDefinition[] = [
     name: "Power Grid Utility",
     kind: "utility",
     price: 150,
-    baseRent: null,
     group: "utility",
     taxAmount: null,
   },
@@ -175,7 +179,6 @@ export const BOARD_SPACES: SpaceDefinition[] = [
     name: "Vinyl & Vintage",
     kind: "property",
     price: 140,
-    baseRent: 10,
     group: "pink",
     taxAmount: null,
   },
@@ -185,7 +188,6 @@ export const BOARD_SPACES: SpaceDefinition[] = [
     name: "Open Mic Café",
     kind: "property",
     price: 160,
-    baseRent: 12,
     group: "pink",
     taxAmount: null,
   },
@@ -195,7 +197,6 @@ export const BOARD_SPACES: SpaceDefinition[] = [
     name: "Continental Cargo Lines",
     kind: "railroad",
     price: 200,
-    baseRent: 25,
     group: "railroad",
     taxAmount: null,
   },
@@ -205,7 +206,6 @@ export const BOARD_SPACES: SpaceDefinition[] = [
     name: "Big Box Outlet",
     kind: "property",
     price: 180,
-    baseRent: 14,
     group: "orange",
     taxAmount: null,
   },
@@ -215,7 +215,6 @@ export const BOARD_SPACES: SpaceDefinition[] = [
     name: "Bailout Fund",
     kind: "bailout_fund",
     price: null,
-    baseRent: null,
     group: null,
     taxAmount: null,
   },
@@ -225,7 +224,6 @@ export const BOARD_SPACES: SpaceDefinition[] = [
     name: "Mall of Commerce",
     kind: "property",
     price: 180,
-    baseRent: 14,
     group: "orange",
     taxAmount: null,
   },
@@ -235,7 +233,6 @@ export const BOARD_SPACES: SpaceDefinition[] = [
     name: "Discount Depot",
     kind: "property",
     price: 200,
-    baseRent: 16,
     group: "orange",
     taxAmount: null,
   },
@@ -245,7 +242,6 @@ export const BOARD_SPACES: SpaceDefinition[] = [
     name: "The Vault",
     kind: "vault",
     price: null,
-    baseRent: null,
     group: null,
     taxAmount: null,
   },
@@ -255,7 +251,6 @@ export const BOARD_SPACES: SpaceDefinition[] = [
     name: "Ledger & Co. Accounting",
     kind: "property",
     price: 220,
-    baseRent: 18,
     group: "red",
     taxAmount: null,
   },
@@ -265,7 +260,6 @@ export const BOARD_SPACES: SpaceDefinition[] = [
     name: "Wildcard",
     kind: "wildcard",
     price: null,
-    baseRent: null,
     group: null,
     taxAmount: null,
   },
@@ -275,7 +269,6 @@ export const BOARD_SPACES: SpaceDefinition[] = [
     name: "Sterling Law Group",
     kind: "property",
     price: 220,
-    baseRent: 18,
     group: "red",
     taxAmount: null,
   },
@@ -285,7 +278,6 @@ export const BOARD_SPACES: SpaceDefinition[] = [
     name: "Ironclad Insurance",
     kind: "property",
     price: 240,
-    baseRent: 20,
     group: "red",
     taxAmount: null,
   },
@@ -295,7 +287,6 @@ export const BOARD_SPACES: SpaceDefinition[] = [
     name: "Harborline Shipping",
     kind: "railroad",
     price: 200,
-    baseRent: 25,
     group: "railroad",
     taxAmount: null,
   },
@@ -305,7 +296,6 @@ export const BOARD_SPACES: SpaceDefinition[] = [
     name: "Derrick Oil Co.",
     kind: "property",
     price: 260,
-    baseRent: 22,
     group: "yellow",
     taxAmount: null,
   },
@@ -315,7 +305,6 @@ export const BOARD_SPACES: SpaceDefinition[] = [
     name: "Coalstack Energy",
     kind: "property",
     price: 260,
-    baseRent: 22,
     group: "yellow",
     taxAmount: null,
   },
@@ -325,7 +314,6 @@ export const BOARD_SPACES: SpaceDefinition[] = [
     name: "AquaFlow Water Co.",
     kind: "utility",
     price: 150,
-    baseRent: null,
     group: "utility",
     taxAmount: null,
   },
@@ -335,7 +323,6 @@ export const BOARD_SPACES: SpaceDefinition[] = [
     name: "Solaris Power Plant",
     kind: "property",
     price: 280,
-    baseRent: 24,
     group: "yellow",
     taxAmount: null,
   },
@@ -345,7 +332,6 @@ export const BOARD_SPACES: SpaceDefinition[] = [
     name: "Go to Audit!",
     kind: "go_to_audit",
     price: null,
-    baseRent: null,
     group: null,
     taxAmount: null,
   },
@@ -355,7 +341,6 @@ export const BOARD_SPACES: SpaceDefinition[] = [
     name: "ByteWorks Labs",
     kind: "property",
     price: 300,
-    baseRent: 26,
     group: "green",
     taxAmount: null,
   },
@@ -365,7 +350,6 @@ export const BOARD_SPACES: SpaceDefinition[] = [
     name: "Quantum Dynamics",
     kind: "property",
     price: 300,
-    baseRent: 26,
     group: "green",
     taxAmount: null,
   },
@@ -375,7 +359,6 @@ export const BOARD_SPACES: SpaceDefinition[] = [
     name: "Bailout Fund",
     kind: "bailout_fund",
     price: null,
-    baseRent: null,
     group: null,
     taxAmount: null,
   },
@@ -385,7 +368,6 @@ export const BOARD_SPACES: SpaceDefinition[] = [
     name: "NeuralNet Tower",
     kind: "property",
     price: 320,
-    baseRent: 28,
     group: "green",
     taxAmount: null,
   },
@@ -395,7 +377,6 @@ export const BOARD_SPACES: SpaceDefinition[] = [
     name: "Skyway Express",
     kind: "railroad",
     price: 200,
-    baseRent: 25,
     group: "railroad",
     taxAmount: null,
   },
@@ -405,7 +386,6 @@ export const BOARD_SPACES: SpaceDefinition[] = [
     name: "Wildcard",
     kind: "wildcard",
     price: null,
-    baseRent: null,
     group: null,
     taxAmount: null,
   },
@@ -415,7 +395,6 @@ export const BOARD_SPACES: SpaceDefinition[] = [
     name: "Zenith Tower",
     kind: "property",
     price: 350,
-    baseRent: 35,
     group: "dark_blue",
     taxAmount: null,
   },
@@ -425,7 +404,6 @@ export const BOARD_SPACES: SpaceDefinition[] = [
     name: "Yacht Tax",
     kind: "tax",
     price: null,
-    baseRent: null,
     group: null,
     taxAmount: 100,
   },
@@ -435,8 +413,14 @@ export const BOARD_SPACES: SpaceDefinition[] = [
     name: "The Summit",
     kind: "property",
     price: 400,
-    baseRent: 50,
     group: "dark_blue",
     taxAmount: null,
   },
 ];
+
+export const BOARD_SPACES: SpaceDefinition[] = BOARD_SPACE_INPUTS.map(
+  (space) => ({
+    ...space,
+    baseRent: deriveBaseRent(space),
+  }),
+);
