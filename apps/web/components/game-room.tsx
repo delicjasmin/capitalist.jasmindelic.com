@@ -1,6 +1,7 @@
 "use client";
 
 import { useAnimatedPlayerPositions } from "@/hooks/use-animated-player-positions";
+import { useDiceRolling } from "@/hooks/use-dice-rolling";
 import { useCoinFlights } from "@/hooks/use-coin-flights";
 import { useGameEvents } from "@/hooks/use-game-events";
 import { useGameFullscreen } from "@/hooks/use-game-fullscreen";
@@ -10,10 +11,13 @@ import { useGameTabLeader } from "@/hooks/use-game-tab-leader";
 import { usePresentationFreeze } from "@/hooks/use-presentation-freeze";
 import { useTRPC } from "@/trpc/client";
 import { getActivePlayers } from "@repo/engine";
+import { debtActionHintSpaceIds } from "@/lib/debt-board-hints";
 import {
   gameLookupFromRouteParam,
   gamePathFromCode,
   isGameCode,
+  MAX_PLAYERS,
+  MIN_PLAYERS,
 } from "@repo/shared";
 import type { GameAction, TurnPhase } from "@repo/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -26,19 +30,22 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BoardEndTurnBand, BoardTurnActions } from "./board-turn-actions";
 import { CoinFlightOverlay } from "./coin-flight-overlay";
 import { DevLandingPicker } from "./dev-landing-picker";
-import { getPlayerColor } from "./game-board/board-layout";
 import { GameBoard } from "./game-board/game-board";
 import { PlayerPawn } from "./game-board/player-pawn";
 import { GameSidebar } from "./game-sidebar";
 import { GameNotifications, useNotifications } from "./game-notifications";
 import { GameRoomHeader } from "./game-room-header";
+import { HomeLink } from "./home-link";
 import {
   applyLocalGiveUpExpiry,
   getGiveUpOpponentName,
   GiveUpConfirmDialog,
   GiveUpVoteOverlay,
 } from "./give-up-vote";
-import { GoRaceOverlay, type GoRaceFinishResult } from "./go-race-overlay";
+import {
+  GoRaceOverlay,
+  type GoRaceFinishResult,
+} from "./go-race-overlay";
 
 interface GameRoomProps {
   routeParam: string;
@@ -258,51 +265,13 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
   >(null);
   const [selectionPhase, setSelectionPhase] = useState<string | null>(null);
   const sidebarRef = useRef<HTMLElement | null>(null);
-  const [raceFinish, setRaceFinish] = useState<{
-    seq: number;
-    result: GoRaceFinishResult;
-  } | null>(null);
-  const lastFinishedEventSeqRef = useRef(0);
-  const bettingDeadlineMs =
-    gameState?.phase === "go_race_betting" && gameState.goRace
-      ? gameState.goRace.bettingDeadlineMs
+  const lastRaceResult: GoRaceFinishResult | null =
+    activeEvent?.type === "go_race_finished" && activeEvent.winnerColor
+      ? {
+          winnerColor: activeEvent.winnerColor,
+          bets: activeEvent.raceBets ?? {},
+        }
       : null;
-
-  const lastRaceResult =
-    bettingDeadlineMs != null ? null : (raceFinish?.result ?? null);
-
-  const handleRaceResultDismissed = useCallback(() => {
-    setRaceFinish(null);
-  }, []);
-
-  useEffect(() => {
-    if (bettingDeadlineMs != null) {
-      lastFinishedEventSeqRef.current = 0;
-      const timer = window.setTimeout(() => {
-        setRaceFinish(null);
-      }, 0);
-      return () => window.clearTimeout(timer);
-    }
-  }, [bettingDeadlineMs]);
-
-  useEffect(() => {
-    if (
-      activeEvent?.type === "go_race_finished" &&
-      activeEvent.winnerColor &&
-      activeEvent.seq > lastFinishedEventSeqRef.current
-    ) {
-      lastFinishedEventSeqRef.current = activeEvent.seq;
-      const result = {
-        winnerColor: activeEvent.winnerColor,
-        bets: activeEvent.raceBets ?? {},
-      };
-      const seq = activeEvent.seq;
-      const timer = window.setTimeout(() => {
-        setRaceFinish({ seq, result });
-      }, 0);
-      return () => window.clearTimeout(timer);
-    }
-  }, [activeEvent]);
 
   const { isLeader: isTabLeader, takeOver } = useGameTabLeader(
     resolvedGameId ?? routeParam,
@@ -443,9 +412,8 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
     }),
   );
 
-  const [diceRolling, setDiceRolling] = useState(false);
+  const { diceRolling, beginDiceRoll, finishDiceRoll } = useDiceRolling();
   const [loanOpenGate, setLoanOpenGate] = useState<string | null>(null);
-  const diceRollBaselineRef = useRef<[number, number] | null>(null);
 
   const phase = gameState?.phase;
   const turnPlayerId = gameState
@@ -491,22 +459,27 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
       const isDiceRoll =
         action.type === "roll_dice" || action.type === "debug_roll_dice";
       if (isDiceRoll) {
-        diceRollBaselineRef.current = gameState?.lastDiceRoll
-          ? [...gameState.lastDiceRoll]
-          : null;
-        setDiceRolling(true);
+        beginDiceRoll();
       }
 
       try {
         if (roomJoined) {
           await emitAction(action);
+          if (isDiceRoll) {
+            finishDiceRoll(true);
+          }
         } else {
           performAction.mutate(
             { gameId: resolvedGameId!, action },
             {
+              onSuccess: () => {
+                if (isDiceRoll) {
+                  finishDiceRoll(true);
+                }
+              },
               onError: () => {
                 if (isDiceRoll) {
-                  setDiceRolling(false);
+                  finishDiceRoll(false);
                 }
               },
             },
@@ -514,7 +487,7 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
         }
       } catch (err) {
         if (isDiceRoll) {
-          setDiceRolling(false);
+          finishDiceRoll(false);
         }
         showError(err instanceof Error ? err.message : "Action failed");
       }
@@ -525,29 +498,10 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
       emitAction,
       performAction,
       showError,
-      gameState,
+      beginDiceRoll,
+      finishDiceRoll,
     ],
   );
-
-  // Stop local "rolling" UI once a new dice result arrives or the roll phase ends.
-  useEffect(() => {
-    if (!diceRolling || !gameState) {
-      return;
-    }
-
-    const current = gameState.lastDiceRoll;
-    const baseline = diceRollBaselineRef.current;
-    const rollChanged =
-      !!current &&
-      (!baseline || current[0] !== baseline[0] || current[1] !== baseline[1]);
-
-    if (
-      rollChanged ||
-      (gameState.phase !== "roll" && gameState.phase !== "jail_decision")
-    ) {
-      setDiceRolling(false);
-    }
-  }, [diceRolling, gameState]);
 
   const isActionPending = roomJoined
     ? actionPending
@@ -574,12 +528,7 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
     return (
       <div className="mx-auto max-w-3xl px-6 py-20 text-center">
         <p className="text-emerald-100">{joinError ?? "Game not found."}</p>
-        <Link
-          href="/"
-          className="mt-4 inline-block text-sm text-emerald-300 underline-offset-4 hover:underline"
-        >
-          Back to home
-        </Link>
+        <HomeLink className="mt-4">Back to home</HomeLink>
       </div>
     );
   }
@@ -605,12 +554,7 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
         >
           Play in this tab instead
         </button>
-        <Link
-          href="/"
-          className="mt-4 inline-block text-sm text-emerald-300 underline-offset-4 hover:underline"
-        >
-          Back to home
-        </Link>
+        <HomeLink className="mt-4">Back to home</HomeLink>
       </div>
     );
   }
@@ -624,12 +568,7 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
         <p className="mt-4 text-emerald-100/90">
           This game is already in progress. Only current players can join.
         </p>
-        <Link
-          href="/"
-          className="mt-4 inline-block text-sm text-emerald-300 underline-offset-4 hover:underline"
-        >
-          Back to home
-        </Link>
+        <HomeLink className="mt-4">Back to home</HomeLink>
       </div>
     );
   }
@@ -665,6 +604,9 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
     ? getGiveUpOpponentName(state, userId, playerNameById)
     : null;
   const rematchEligible = game.isMember && game.status === "FINISHED";
+  const debtHintSpaceIds = state
+    ? debtActionHintSpaceIds(state, userId)
+    : new Set<string>();
 
   return (
     <div
@@ -728,100 +670,125 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
 
         {/* Waiting Room */}
         {game.status === "WAITING" ? (
-          <section className="rounded-2xl border border-emerald-400/20 bg-emerald-950/50 p-6">
-            <h2 className="text-lg font-semibold text-white">Waiting room</h2>
-            <ul className="mt-4 space-y-2">
-              {game.players.map((player) => (
-                <li
-                  key={player.id}
-                  className="flex items-center justify-between rounded-lg bg-emerald-900/30 px-3 py-2"
-                >
-                  <div className="flex items-center gap-2">
+          <section className="mx-auto flex w-full max-w-lg flex-1 flex-col justify-center py-2 sm:py-4">
+            <div className="rounded-2xl border border-emerald-400/20 bg-emerald-950/50 p-4 shadow-lg sm:p-8">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+                <div className="min-w-0">
+                  <h2 className="text-xl font-semibold text-white">
+                    Online lobby
+                  </h2>
+                  <p className="mt-1.5 text-sm leading-relaxed text-emerald-100/75">
+                    {MIN_PLAYERS}–{MAX_PLAYERS} players. Share the code above,
+                    then start when everyone is ready.
+                  </p>
+                </div>
+                <p className="w-fit shrink-0 rounded-full border border-emerald-400/20 bg-emerald-900/40 px-2.5 py-1 text-xs font-medium text-emerald-100/80">
+                  {game.players.length}/{MAX_PLAYERS}
+                </p>
+              </div>
+
+              <ul className="mt-6 space-y-2">
+                {game.players.map((player) => (
+                  <li
+                    key={player.id}
+                    className="flex min-w-0 items-center gap-2 rounded-xl border border-emerald-400/10 bg-emerald-900/35 px-2.5 py-2 sm:px-3 sm:py-2.5"
+                  >
+                    <PlayerPawn seat={player.seat} />
                     {player.user.image ? (
                       <Image
                         src={player.user.image}
                         alt=""
                         width={24}
                         height={24}
-                        className="rounded-full"
+                        className="h-6 w-6 shrink-0 rounded-full"
                       />
-                    ) : (
-                      <div className="h-6 w-6 rounded-full bg-emerald-800" />
-                    )}
-                    <span className="text-sm text-emerald-50">
+                    ) : null}
+                    <span className="min-w-0 flex-1 truncate text-sm text-emerald-50">
                       {player.user.name}
-                      {player.userId === game.hostId ? " (host)" : ""}
+                      {player.userId === game.hostId ? " · host" : ""}
                     </span>
-                  </div>
-                  <span className="text-xs text-emerald-200/70">
-                    {player.isReady ? "Ready" : "Not ready"}
-                  </span>
-                </li>
-              ))}
-            </ul>
+                    <span
+                      className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${
+                        player.isReady
+                          ? "border border-emerald-400/30 bg-emerald-500/20 text-emerald-50"
+                          : "border border-emerald-400/15 text-emerald-200/60"
+                      }`}
+                    >
+                      {player.isReady ? "Ready" : "Waiting"}
+                    </span>
+                  </li>
+                ))}
+              </ul>
 
-            {currentLobbyPlayer ? (
-              <div className="mt-4 flex flex-wrap justify-center gap-2">
-                {game.isHost ? (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      startGame.mutate({ gameId: resolvedGameId! })
-                    }
-                    disabled={!canStart || startGame.isPending}
-                    className="rounded-lg bg-white px-4 py-2 text-sm font-semibold text-emerald-950 transition hover:bg-emerald-50 disabled:opacity-60"
-                  >
-                    {startGame.isPending ? "Starting..." : "Start game"}
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setReady.mutate({
-                        gameId: resolvedGameId!,
-                        isReady: !currentLobbyPlayer.isReady,
-                      })
-                    }
-                    disabled={setReady.isPending}
-                    className="rounded-lg border border-emerald-400/30 px-4 py-2 text-sm font-medium text-emerald-100 transition hover:bg-emerald-900/60 disabled:opacity-60"
-                  >
-                    {currentLobbyPlayer.isReady
-                      ? "Mark not ready"
-                      : "Mark ready"}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => leaveLobby.mutate({ gameId: resolvedGameId! })}
-                  disabled={leaveLobby.isPending}
-                  className="rounded-lg border border-emerald-400/20 px-4 py-2 text-sm font-medium text-emerald-200/80 transition hover:bg-emerald-900/60 disabled:opacity-60"
-                >
-                  {leaveLobby.isPending ? "Leaving..." : "Leave lobby"}
-                </button>
-              </div>
-            ) : !game.isMember ? (
-              <div className="mt-4 space-y-3">
-                {joinGame.isPending ? (
-                  <p className="text-sm text-emerald-200/70">Joining game…</p>
-                ) : null}
-                {joinError ? (
-                  <>
-                    <p className="text-sm text-red-300">{joinError}</p>
+              {currentLobbyPlayer ? (
+                <div className="mt-6 space-y-2">
+                  {game.isHost ? (
                     <button
                       type="button"
-                      onClick={() => {
-                        joinAttemptedRef.current = false;
-                        joinGame.mutate({ code: game.code });
-                      }}
-                      disabled={joinGame.isPending}
-                      className="rounded-lg bg-white px-4 py-2 text-sm font-semibold text-emerald-950 transition hover:bg-emerald-50 disabled:opacity-60"
+                      onClick={() =>
+                        startGame.mutate({ gameId: resolvedGameId! })
+                      }
+                      disabled={!canStart || startGame.isPending}
+                      className="flex h-12 w-full items-center justify-center rounded-lg bg-white text-sm font-semibold text-emerald-950 shadow-md transition hover:bg-emerald-50 hover:shadow-lg disabled:opacity-50"
                     >
-                      Try joining again
+                      {startGame.isPending ? "Starting…" : "Start game"}
                     </button>
-                  </>
-                ) : null}
-              </div>
-            ) : null}
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setReady.mutate({
+                          gameId: resolvedGameId!,
+                          isReady: !currentLobbyPlayer.isReady,
+                        })
+                      }
+                      disabled={setReady.isPending}
+                      className="flex h-12 w-full items-center justify-center rounded-lg bg-white text-sm font-semibold text-emerald-950 shadow-md transition hover:bg-emerald-50 hover:shadow-lg disabled:opacity-50"
+                    >
+                      {currentLobbyPlayer.isReady
+                        ? "Mark not ready"
+                        : "Mark ready"}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      leaveLobby.mutate({ gameId: resolvedGameId! })
+                    }
+                    disabled={leaveLobby.isPending}
+                    className="flex h-11 w-full items-center justify-center rounded-lg border border-emerald-400/25 bg-emerald-900/30 text-sm font-medium text-emerald-100/85 transition hover:bg-emerald-900/60 disabled:opacity-50"
+                  >
+                    {leaveLobby.isPending ? "Leaving…" : "Leave lobby"}
+                  </button>
+                  <p className="pt-1 text-center text-xs text-emerald-200/55">
+                    Everyone in the lobby has to be ready before the host can
+                    start.
+                  </p>
+                </div>
+              ) : !game.isMember ? (
+                <div className="mt-6 space-y-3 text-center">
+                  {joinGame.isPending ? (
+                    <p className="text-sm text-emerald-200/70">Joining game…</p>
+                  ) : null}
+                  {joinError ? (
+                    <>
+                      <p className="text-sm text-red-300">{joinError}</p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          joinAttemptedRef.current = false;
+                          joinGame.mutate({ code: game.code });
+                        }}
+                        disabled={joinGame.isPending}
+                        className="flex h-12 w-full items-center justify-center rounded-lg bg-white text-sm font-semibold text-emerald-950 shadow-md transition hover:bg-emerald-50 disabled:opacity-50"
+                      >
+                        Try joining again
+                      </button>
+                    </>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
           </section>
         ) : null}
 
@@ -923,6 +890,7 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
                       current === spaceId ? null : spaceId,
                     )
                   }
+                  actionHintSpaceIds={debtHintSpaceIds}
                   bandOverlay={
                     isMyTurn &&
                     !isAnimating &&
@@ -968,7 +936,6 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
                   isActionPending={isActionPending}
                   dispatchAction={dispatchAction}
                   lastRaceResult={lastRaceResult}
-                  onResultDismissed={handleRaceResultDismissed}
                 />
               ) : null}
             </section>
@@ -1074,7 +1041,8 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
                       const name =
                         playerNameById.get(player.playerId) ?? "Unknown";
                       const isGameWinner = player.playerId === state.winnerId;
-                      const color = getPlayerColor(player.seat);
+                      const seat =
+                        playerSeatById.get(player.playerId) ?? player.seat;
 
                       return (
                         <motion.li
@@ -1098,7 +1066,7 @@ export function GameRoom({ routeParam, userId }: GameRoomProps) {
                           >
                             #{rank + 1}
                           </span>
-                          <PlayerPawn color={color} size="md" label={name} />
+                          <PlayerPawn seat={seat} label={name} />
                           <span className="flex-1 text-sm font-medium text-white">
                             {name}
                             {isGameWinner ? " 🏆" : ""}

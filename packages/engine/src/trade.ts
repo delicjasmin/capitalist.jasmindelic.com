@@ -35,6 +35,39 @@ function transferAuditReleaseBetweenPlayers(
   return next;
 }
 
+function tradeSideHasValue(
+  cash: number,
+  properties: string[],
+  auditRelease: AuditReleaseFlags,
+): boolean {
+  return (
+    cash > 0 ||
+    properties.length > 0 ||
+    auditRelease.wildcard ||
+    auditRelease.bailout_fund
+  );
+}
+
+function assertTwoSidedTrade(offer: {
+  fromCash: number;
+  toCash: number;
+  fromProperties: string[];
+  toProperties: string[];
+  fromAuditRelease: AuditReleaseFlags;
+  toAuditRelease: AuditReleaseFlags;
+}): void {
+  if (
+    !tradeSideHasValue(
+      offer.fromCash,
+      offer.fromProperties,
+      offer.fromAuditRelease,
+    ) ||
+    !tradeSideHasValue(offer.toCash, offer.toProperties, offer.toAuditRelease)
+  ) {
+    throw new Error("Both players must offer something");
+  }
+}
+
 function validateTradeAssets(
   state: GameState,
   playerId: string,
@@ -135,6 +168,8 @@ export function proposeTrade(
   if (toError) {
     throw new Error(toError);
   }
+
+  assertTwoSidedTrade(offer);
 
   const recipientAssumeCost = computeMortgageAssumeCost(
     state,
@@ -273,6 +308,8 @@ export function acceptTrade(state: GameState, actorId: string): GameState {
     throw new Error(toError);
   }
 
+  assertTwoSidedTrade(trade);
+
   const recipientInterest = computeMortgageAssumeCost(
     state,
     trade.fromProperties,
@@ -386,6 +423,25 @@ export function rejectTrade(state: GameState, actorId: string): GameState {
 
   const next = cloneState(state);
   next.pendingTrade = null;
+
+  if (actorId === trade.toPlayerId) {
+    next.tradeDraft = {
+      fromPlayerId: trade.fromPlayerId,
+      toPlayerId: trade.toPlayerId,
+      isCounter: false,
+      prefilled: {
+        toPlayerId: trade.toPlayerId,
+        fromCash: trade.fromCash,
+        toCash: trade.toCash,
+        fromProperties: [...trade.fromProperties],
+        toProperties: [...trade.toProperties],
+        fromAuditRelease: { ...trade.fromAuditRelease },
+        toAuditRelease: { ...trade.toAuditRelease },
+      },
+    };
+    return next;
+  }
+
   next.tradeDraft = null;
   return next;
 }

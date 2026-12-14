@@ -228,7 +228,8 @@ describe("applyAction", () => {
         {
           debtorId: "p2",
           creditorId: "p1",
-          amount: 50,
+          // Above brown group sell refund ($50) so debt remains after one sale.
+          amount: 100,
           reason: "card",
         },
       ],
@@ -249,7 +250,9 @@ describe("applyAction", () => {
     }
 
     expect(sell.state.buildings["scrap-yard"] ?? 0).toBe(0);
-    expect(sell.state.players[1]?.cash).toBeGreaterThan(10);
+    expect(sell.state.players[1]?.cash).toBe(60);
+    expect(sell.state.pendingDebtQueue).toHaveLength(1);
+    expect(sell.state.phase).toBe("debt_decision");
     expect(sell.state.players[1]?.bankrupt).toBe(false);
   });
 
@@ -288,8 +291,95 @@ describe("applyAction", () => {
     }
 
     expect(mortgage.state.mortgaged["scrap-yard"]).toBe(true);
+    // $10 + $30 mortgage still short of $50 — debt remains unpaid.
     expect(mortgage.state.players[1]?.cash).toBe(10 + 30);
+    expect(mortgage.state.pendingDebtQueue).toHaveLength(1);
+    expect(mortgage.state.phase).toBe("debt_decision");
     expect(mortgage.state.players[1]?.bankrupt).toBe(false);
+  });
+
+  it("auto-settles debt when a mortgage raises enough cash", () => {
+    let state = createInitialState(["p1", "p2"]);
+    const p1Cash = state.players[0]!.cash;
+    state = {
+      ...state,
+      currentTurnIndex: 0,
+      phase: "debt_decision",
+      ownership: {
+        "scrap-yard": "p2",
+        "rustbelt-foundry": "p2",
+      },
+      pendingDebtQueue: [
+        {
+          debtorId: "p2",
+          creditorId: "p1",
+          amount: 40,
+          reason: "card",
+        },
+      ],
+      players: players(state).map((player, index) =>
+        index === 1 ? { ...player, cash: 10 } : player,
+      ),
+    };
+
+    const mortgage = applyAction(
+      state,
+      { type: "mortgage_property", spaceId: "scrap-yard" },
+      "p2",
+    );
+    expect(mortgage.ok).toBe(true);
+    if (!mortgage.ok) return;
+
+    // $10 + $30 mortgage covers $40 — debt is paid from proceeds, not kept.
+    expect(mortgage.state.mortgaged["scrap-yard"]).toBe(true);
+    expect(mortgage.state.pendingDebtQueue).toEqual([]);
+    expect(mortgage.state.players[1]?.cash).toBe(0);
+    expect(mortgage.state.players[0]?.cash).toBe(p1Cash + 40);
+    expect(mortgage.state.phase).not.toBe("debt_decision");
+  });
+
+  it("auto-settles debt when selling a house raises enough cash", () => {
+    let state = createInitialState(["p1", "p2"]);
+    const p1Cash = state.players[0]!.cash;
+    state = {
+      ...state,
+      currentTurnIndex: 0,
+      phase: "debt_decision",
+      ownership: {
+        "scrap-yard": "p2",
+        "rustbelt-foundry": "p2",
+      },
+      buildings: {
+        "scrap-yard": 1,
+        "rustbelt-foundry": 1,
+      },
+      pendingDebtQueue: [
+        {
+          debtorId: "p2",
+          creditorId: "p1",
+          amount: 30,
+          reason: "card",
+        },
+      ],
+      players: players(state).map((player, index) =>
+        index === 1 ? { ...player, cash: 5 } : player,
+      ),
+    };
+
+    const sell = applyAction(
+      state,
+      { type: "sell_house", spaceId: "scrap-yard" },
+      "p2",
+    );
+    expect(sell.ok).toBe(true);
+    if (!sell.ok) return;
+
+    // Brown group sell refund is $50; $5 + $50 covers $30 debt → $25 left.
+    expect(sell.state.buildings["scrap-yard"] ?? 0).toBe(0);
+    expect(sell.state.pendingDebtQueue).toEqual([]);
+    expect(sell.state.players[1]?.cash).toBe(25);
+    expect(sell.state.players[0]?.cash).toBe(p1Cash + 30);
+    expect(sell.state.phase).not.toBe("debt_decision");
   });
 
   it("opens salary negotiation when landing on audit by dice", () => {
@@ -1200,7 +1290,7 @@ describe("applyAction", () => {
         type: "propose_trade",
         toPlayerId: "p2",
         offerCash: 0,
-        requestCash: 0,
+        requestCash: 10,
         offerProperties: ["scrap-yard"],
         requestProperties: [],
         offerAuditRelease: { wildcard: false, bailout_fund: false },
@@ -1218,7 +1308,7 @@ describe("applyAction", () => {
     expect(accept.state.ownership["scrap-yard"]).toBe("p2");
     expect(accept.state.mortgaged["scrap-yard"]).toBe(true);
     expect(accept.state.vaultPot).toBe(0);
-    expect(accept.state.players[1]?.cash).toBe(STARTING_CASH - 3);
+    expect(accept.state.players[1]?.cash).toBe(STARTING_CASH - 13);
   });
 
   it("sets tradeDraft when drafting a trade and clears it on cancel or propose", () => {
@@ -1257,7 +1347,7 @@ describe("applyAction", () => {
         type: "propose_trade",
         toPlayerId: "p2",
         offerCash: 50,
-        requestCash: 0,
+        requestCash: 10,
         offerProperties: [],
         requestProperties: [],
         offerAuditRelease: { wildcard: false, bailout_fund: false },
@@ -1285,7 +1375,7 @@ describe("applyAction", () => {
         type: "propose_trade",
         toPlayerId: "p2",
         offerCash: 50,
-        requestCash: 0,
+        requestCash: 10,
         offerProperties: ["scrap-yard"],
         requestProperties: [],
         offerAuditRelease: { wildcard: false, bailout_fund: false },
@@ -1364,7 +1454,7 @@ describe("applyAction", () => {
         type: "propose_trade",
         toPlayerId: "p2",
         offerCash: 0,
-        requestCash: 0,
+        requestCash: 10,
         offerProperties: [],
         requestProperties: [],
         offerAuditRelease: { wildcard: true, bailout_fund: false },
@@ -1381,6 +1471,66 @@ describe("applyAction", () => {
 
     expect(accept.state.auditReleaseHolder.wildcard).toBe("p2");
     expect(accept.state.auditReleaseHolder.bailout_fund).toBeNull();
+  });
+
+  it("rejects one-sided trades", () => {
+    let state = createInitialState(["p1", "p2"]);
+    state = { ...state, phase: "turn_end" };
+
+    const gift = applyAction(
+      state,
+      {
+        type: "propose_trade",
+        toPlayerId: "p2",
+        offerCash: 250,
+        requestCash: 0,
+        offerProperties: [],
+        requestProperties: [],
+        offerAuditRelease: { wildcard: false, bailout_fund: false },
+        requestAuditRelease: { wildcard: false, bailout_fund: false },
+      },
+      "p1",
+    );
+    expect(gift.ok).toBe(false);
+    if (gift.ok) return;
+    expect(gift.reason).toMatch(/Both players must offer something/);
+  });
+
+  it("reopens the proposer's trade draft when the recipient rejects", () => {
+    let state = createInitialState(["p1", "p2"]);
+    state = { ...state, phase: "turn_end" };
+
+    const propose = applyAction(
+      state,
+      {
+        type: "propose_trade",
+        toPlayerId: "p2",
+        offerCash: 50,
+        requestCash: 10,
+        offerProperties: [],
+        requestProperties: [],
+        offerAuditRelease: { wildcard: false, bailout_fund: false },
+        requestAuditRelease: { wildcard: false, bailout_fund: false },
+      },
+      "p1",
+    );
+    expect(propose.ok).toBe(true);
+    if (!propose.ok) return;
+
+    const reject = applyAction(propose.state, { type: "reject_trade" }, "p2");
+    expect(reject.ok).toBe(true);
+    if (!reject.ok) return;
+    expect(reject.state.pendingTrade).toBeNull();
+    expect(reject.state.tradeDraft).toMatchObject({
+      fromPlayerId: "p1",
+      toPlayerId: "p2",
+      isCounter: false,
+      prefilled: {
+        toPlayerId: "p2",
+        fromCash: 50,
+        toCash: 10,
+      },
+    });
   });
 
   it("returns a used jail card to the bottom of the deck", () => {

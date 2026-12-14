@@ -1,5 +1,6 @@
 import { GameRoom } from "@/components/game-room";
 import { GoogleSignIn } from "@/components/google-sign-in";
+import { HomeLink } from "@/components/home-link";
 import { auth } from "@repo/auth";
 import { headers } from "next/headers";
 
@@ -20,6 +21,7 @@ export default async function GamePage({
         <GameRoom routeParam={id} userId={session.user.id} />
       ) : (
         <div className="relative z-10 mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center px-6 py-20 text-center">
+          <HomeLink className="mb-6" />
           <h1 className="font-display text-3xl font-bold text-white">
             Join game
           </h1>

@@ -1,7 +1,7 @@
 "use client";
 
 import { canManageAssets, canRaiseCashForDebt } from "@repo/engine/debt";
-import { BOARD_BY_ID, taxBribeAmount } from "@repo/shared";
+import { auctionMinBid, BOARD_BY_ID, taxBribeAmount } from "@repo/shared";
 import type { GameAction, GameEvent, GameState } from "@repo/types";
 import { canResolvePendingCard } from "@/lib/turn-event";
 import Image from "next/image";
@@ -114,14 +114,13 @@ export function BoardTurnActions({
   const bidAmount =
     auction && bidDraft?.key === auctionBidKey
       ? bidDraft.amount
-      : (auction?.highBid ?? 0) + 1;
+      : auctionMinBid(auction?.highBid ?? 0);
   const setBidAmount = (amount: number) => {
     if (!auctionBidKey) {
       return;
     }
     setBidDraft({ key: auctionBidKey, amount });
   };
-  const [dismissThief, setDismissThief] = useState<number | null>(null);
   const myPlayer = state.players.find((p) => p.playerId === sessionUserId);
   const inJail = sessionUserId in state.jail;
   const holdsWildcardRelease =
@@ -206,8 +205,7 @@ export function BoardTurnActions({
   const taxAmount = taxBribe?.taxAmount ?? 0;
   const bribeAmount = taxBribeAmount(taxAmount);
   const taxSpaceName =
-    taxBribe &&
-    (BOARD_BY_ID[taxBribe.spaceId]?.name ?? "Tax");
+    taxBribe && (BOARD_BY_ID[taxBribe.spaceId]?.name ?? "Tax");
 
   const isAuctionTurn =
     state.phase === "auction" && auction?.activeBidderId === sessionUserId;
@@ -246,24 +244,6 @@ export function BoardTurnActions({
     return () => window.removeEventListener("keydown", onKey);
   }, [selectedSpaceId, onClearSelectedSpace]);
 
-  useEffect(() => {
-    if (
-      isAnimating ||
-      activeEvent?.type !== "vault_robbery" ||
-      !activeEvent.playerId ||
-      activeEvent.playerId === sessionUserId ||
-      activeEvent.seq === dismissThief
-    ) {
-      return;
-    }
-
-    const timer = window.setTimeout(() => {
-      setDismissThief(activeEvent.seq);
-    }, 1800);
-
-    return () => window.clearTimeout(timer);
-  }, [activeEvent, dismissThief, isAnimating, sessionUserId]);
-
   const financeActions: PropertyFinanceActions = {
     sessionUserId,
     canManage: canManageAssets(state, sessionUserId),
@@ -283,9 +263,7 @@ export function BoardTurnActions({
     },
   };
 
-  const inspectSpace = selectedSpaceId
-    ? BOARD_BY_ID[selectedSpaceId]
-    : null;
+  const inspectSpace = selectedSpaceId ? BOARD_BY_ID[selectedSpaceId] : null;
 
   const raiseHint = (() => {
     if (!isDebtTurn || !myPlayer || !pendingDebt) {
@@ -301,8 +279,7 @@ export function BoardTurnActions({
   })();
 
   const debtSubtitle = pendingDebt?.spaceId
-    ? (BOARD_BY_ID[pendingDebt.spaceId]?.name ??
-      "Property")
+    ? (BOARD_BY_ID[pendingDebt.spaceId]?.name ?? "Property")
     : pendingDebt?.reason === "tax"
       ? state.taxBribe?.caught
         ? "Bribe failed — full tax due"
@@ -338,8 +315,7 @@ export function BoardTurnActions({
     if (
       !isAnimating &&
       activeEvent?.type === "vault_robbery" &&
-      !!activeEvent.playerId &&
-      activeEvent.seq !== dismissThief
+      !!activeEvent.playerId
     ) {
       return {
         key: "vault_robbery",
@@ -347,19 +323,6 @@ export function BoardTurnActions({
         tone: "amber",
         interaction: "blocking",
         className: "min-h-[12rem] justify-between overflow-hidden",
-        footer:
-          activeEvent?.playerId && activeEvent.playerId === sessionUserId ? (
-            <>
-              <BoardActionButton
-                label="Continue"
-                onClick={() => {
-                  if (activeEvent?.seq != null) {
-                    setDismissThief(activeEvent.seq);
-                  }
-                }}
-              />
-            </>
-          ) : null,
         body: (
           <div className="flex min-h-24 items-center gap-4">
             <div className="min-w-0 flex-1">
@@ -387,11 +350,7 @@ export function BoardTurnActions({
       };
     }
 
-    if (
-      !isAnimating &&
-      activeEvent?.type === "tax_bribe" &&
-      activeEvent.caught === false
-    ) {
+    if (activeEvent?.type === "tax_bribe" && activeEvent.caught === false) {
       return {
         key: "bribe_accepted",
         title: "Bribe accepted",
@@ -549,9 +508,7 @@ export function BoardTurnActions({
               disabled={
                 actionsLocked ||
                 (myPlayer &&
-                  myPlayer.cash <
-                    (BOARD_BY_ID[pendingSpaceId]?.price ??
-                      0))
+                  myPlayer.cash < (BOARD_BY_ID[pendingSpaceId]?.price ?? 0))
               }
               onClick={() => void dispatchAction({ type: "buy_property" })}
             />
@@ -597,7 +554,8 @@ export function BoardTurnActions({
               Bid $
               <input
                 type="number"
-                min={auction.highBid + 1}
+                min={auctionMinBid(auction.highBid)}
+                step={5}
                 value={bidAmount}
                 onChange={(event) => setBidAmount(Number(event.target.value))}
                 className="border-ink/20 w-24 rounded border bg-white px-2 py-1"
@@ -739,7 +697,7 @@ export function BoardTurnActions({
           </p>
         ),
         body: (
-          <div className="space-y-2">
+          <div className="space-y-3">
             {pendingDebt.spaceId ? (
               <PropertyDetailCard
                 spaceId={pendingDebt.spaceId}
@@ -748,7 +706,7 @@ export function BoardTurnActions({
                 compact
               />
             ) : null}
-            <p className="text-xs text-amber-900/80">
+            <p className="text-sm font-semibold text-amber-950">
               {pendingDebt.debtorId === sessionUserId
                 ? "You owe "
                 : `${playerNames.get(pendingDebt.debtorId) ?? "player"} owes `}
@@ -756,8 +714,21 @@ export function BoardTurnActions({
               {pendingDebt.creditorId
                 ? ` to ${playerNames.get(pendingDebt.creditorId) ?? "another player"}`
                 : " to the bank"}
-              .{raiseHint ? ` ${raiseHint}` : null}
+              .
             </p>
+            {isDebtTurn && needsToRaiseCash ? (
+              <div className="rounded-lg border border-amber-600/40 bg-amber-100/80 px-3 py-2 text-left">
+                <p className="text-xs font-bold tracking-wide text-amber-950 uppercase">
+                  Raise cash on the board
+                </p>
+                <p className="mt-1 text-sm leading-snug text-amber-950/90">
+                  Tap your highlighted properties to mortgage them or sell
+                  buildings, then pay when you have enough.
+                </p>
+              </div>
+            ) : raiseHint ? (
+              <p className="text-xs text-amber-900/80">{raiseHint}</p>
+            ) : null}
           </div>
         ),
       };

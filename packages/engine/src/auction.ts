@@ -1,3 +1,4 @@
+import { auctionMinBid } from "@repo/shared";
 import type { AuctionState, GameState } from "@repo/types";
 import { cloneState } from "./state";
 import { finalizeTurnPhase } from "./debt";
@@ -195,12 +196,9 @@ export function auctionBid(
     throw new Error("Not your turn to bid");
   }
 
-  if (amount <= auction.highBid) {
-    throw new Error("Bid must exceed the current high bid");
-  }
-
-  if (auction.highBid === 0 && amount < 1) {
-    throw new Error("Opening bid must be at least $1");
+  const minBid = auctionMinBid(auction.highBid);
+  if (amount < minBid) {
+    throw new Error(`Bid must be at least $${minBid}`);
   }
 
   const bidder = state.players.find((player) => player.playerId === actorId);

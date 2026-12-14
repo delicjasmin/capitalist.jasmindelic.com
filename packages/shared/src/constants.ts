@@ -23,6 +23,11 @@ export const LOAN_CEILING = 500;
 export const LOAN_LTV = 1;
 const LOAN_INTEREST_RATE = 0.1;
 
+export const AUCTION_MIN_INCREMENT = 5;
+export function auctionMinBid(highBid: number): number {
+  return highBid + AUCTION_MIN_INCREMENT;
+}
+
 export function taxBribeAmount(taxAmount: number): number {
   return Math.floor(taxAmount * TAX_BRIBE_RATE);
 }

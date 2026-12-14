@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@repo/auth": "workspace:*",
+    "@repo/bot-ai": "workspace:*",
     "@repo/game-server": "workspace:*",
     "@repo/engine": "workspace:*",
     "@repo/shared": "workspace:*",

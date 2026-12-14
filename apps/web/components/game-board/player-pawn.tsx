@@ -1,122 +1,149 @@
+import { getPlayerColor } from "./board-layout";
+
 interface PlayerPawnProps {
-  color: string;
+  seat: number;
   label?: string;
-  size?: "sm" | "md" | "lg";
-  className?: string;
-  /** Emphasize the local player's token. */
-  isLocal?: boolean;
+  size?: keyof typeof SIZES;
   /** Emphasize whose turn it is. */
   isTurn?: boolean;
 }
 
 const SIZES = {
-  sm: { width: 14, height: 20 },
-  md: { width: 20, height: 29 },
-  lg: { width: 24, height: 35 },
+  xs: "size-4",
+  sm: "size-6",
+  md: "size-8",
+  tile: "size-full",
 } as const;
 
-/**
- * Classic board-game pawn: wide base, tapered body, round head.
- */
+const FIGURES = [
+  {
+    name: "Rocket",
+    outline: "M4 17 10 11 14 11Q20 3 29 3Q29 12 21 18L21 22 15 28 14 22 10 18Z",
+    detail: (
+      <>
+        <path
+          d="M11 21Q5 20 3 29Q12 27 11 21Z"
+          fill="#ffbf24"
+          stroke="#211e30"
+          strokeWidth="1.8"
+        />
+        <path d="M15 20Q23 17 28 7Q26 16 17 22Z" fill="#9f1239" />
+        <circle
+          cx="21"
+          cy="11"
+          r="3.5"
+          fill="#d7f6ff"
+          stroke="#211e30"
+          strokeWidth="2"
+        />
+        <path d="m12 16 4-4" stroke="white" strokeWidth="2" />
+      </>
+    ),
+  },
+  {
+    name: "Diamond",
+    outline: "M3 12 9 5H23L29 12 16 28Z",
+    detail: (
+      <>
+        <path d="M4 12 9 6H22L12 12Z" fill="#b9f4ff" />
+        <path d="M11 12H21L16 26Z" fill="#60dcff" />
+        <path d="M21 12H28L16 27Z" fill="#0765be" />
+        <path
+          d="M4 12H28M16 27 10 12 16 5 22 12 16 27"
+          fill="none"
+          stroke="#172554"
+          strokeWidth="1.5"
+        />
+      </>
+    ),
+  },
+  {
+    name: "Crown",
+    outline: "M3 8 11 14 16 4 21 14 29 8 26 26H6Z",
+    detail: (
+      <>
+        <path d="M5 12 8 20H25L27 12 21 17 16 8 11 17Z" fill="#ffe578" />
+        <path d="M6 21H26" stroke="#211e30" strokeWidth="2" />
+        <path d="m16 13 2.5 3-2.5 3-2.5-3Z" fill="#9a3412" />
+      </>
+    ),
+  },
+  {
+    name: "Lightning bolt",
+    outline: "M15 3H26L19 13H28L9 29 13 18H4Z",
+    detail: (
+      <>
+        <path d="M16 5H22L9 16Z" fill="#e9d5ff" />
+        <path d="M13 23 19 15H24Z" fill="#5725b9" />
+      </>
+    ),
+  },
+  {
+    name: "Money bag",
+    outline: "M12 10 8 4Q12 2 16 4T24 4L20 10C32 20 30 29 16 29S0 20 12 10Z",
+    detail: (
+      <>
+        <path d="M7 23Q16 30 26 20Q25 28 15 28Q8 28 7 23Z" fill="#046348" />
+        <path d="M11 10H21" stroke="#211e30" strokeWidth="3" />
+        <path
+          d="M19 16C12 13 11 19 16 19.5S20 26 13 23M16 14V25"
+          fill="none"
+          stroke="white"
+          strokeWidth="2.2"
+        />
+      </>
+    ),
+  },
+  {
+    name: "Star",
+    outline: "M16 3 20 11 29 12 22.5 19 24 28 16 23.5 8 28 9.5 19 3 12 12 11Z",
+    detail: (
+      <>
+        <path d="M16 6 16 16 6 13 13 12Z" fill="#ffdd99" />
+        <path d="M16 16 22 26 16 22 10 26Z" fill="#d65310" />
+        <path d="M16 16 26 13 21 18Z" fill="#fff2c3" />
+      </>
+    ),
+  },
+] as const;
+
 export function PlayerPawn({
-  color,
+  seat,
   label,
-  size = "sm",
-  className = "",
-  isLocal = false,
+  size = "md",
   isTurn = false,
 }: PlayerPawnProps) {
-  const { width, height } = SIZES[size];
-  const stroke = isLocal ? "#FFFCF3" : "#1c1a24";
-  const strokeWidth = isLocal ? 1.6 : 1.1;
+  const figure = FIGURES[seat % FIGURES.length] ?? FIGURES[0];
+  const title = label ? `${label} · ${figure.name}` : figure.name;
 
   return (
     <span
-      className={`inline-flex shrink-0 items-center justify-center ${
-        isTurn ? "animate-pulse" : ""
-      } ${className}`}
-      title={label}
-      aria-label={label ? `Player ${label}` : "Player pawn"}
-      style={
-        isTurn
-          ? {
-              filter:
-                "drop-shadow(0 0 4px rgba(245,183,0,0.85)) drop-shadow(0 2px 3px rgba(28,26,36,0.5))",
-            }
-          : {
-              filter: "drop-shadow(0 2px 3px rgba(28,26,36,0.55))",
-            }
-      }
+      className={`relative inline-flex shrink-0 ${SIZES[size]} ${
+        isTurn ? "drop-shadow-[0_0_3px_#ffba00]" : "drop-shadow-sm"
+      }`}
+      title={title}
+      role="img"
+      aria-label={title}
     >
-      <svg viewBox="0 0 24 32" width={width} height={height} aria-hidden>
-        <ellipse cx="12" cy="30" rx="9" ry="2.2" fill="rgba(28,26,36,0.25)" />
-
-        <ellipse
-          cx="12"
-          cy="26.5"
-          rx="9.5"
-          ry="3.2"
-          fill={color}
-          stroke={stroke}
-          strokeWidth={strokeWidth}
-        />
-        <ellipse
-          cx="12"
-          cy="25.5"
-          rx="7"
-          ry="2"
-          fill={color}
-          stroke="#1c1a24"
-          strokeWidth="0.8"
-        />
-
+      <svg
+        viewBox="0 0 32 32"
+        className="size-full"
+        strokeLinejoin="round"
+        strokeLinecap="round"
+        aria-hidden
+      >
         <path
-          d="M7.5 25 C7.5 20 9 15 12 12 C15 15 16.5 20 16.5 25 Z"
-          fill={color}
-          stroke={stroke}
-          strokeWidth={strokeWidth}
-          strokeLinejoin="round"
+          d={figure.outline}
+          stroke={isTurn ? "#ffe67c" : "#fffcf3"}
+          strokeWidth={4.5}
         />
-
-        <rect
-          x="10.5"
-          y="10.5"
-          width="3"
-          height="3.5"
-          rx="0.5"
-          fill={color}
-          stroke="#1c1a24"
-          strokeWidth="0.6"
+        <path
+          d={figure.outline}
+          fill={getPlayerColor(seat)}
+          stroke="#211e30"
+          strokeWidth="2.4"
         />
-
-        <circle
-          cx="12"
-          cy="7"
-          r="5"
-          fill={color}
-          stroke={stroke}
-          strokeWidth={strokeWidth}
-        />
-
-        {isLocal ? (
-          <circle
-            cx="12"
-            cy="7"
-            r="6.2"
-            fill="none"
-            stroke="#FFFCF3"
-            strokeWidth="1.2"
-            opacity="0.95"
-          />
-        ) : null}
-
-        <ellipse
-          cx="10.2"
-          cy="5.5"
-          rx="1.8"
-          ry="1.2"
-          fill="rgba(255,255,255,0.45)"
-        />
+        {figure.detail}
       </svg>
     </span>
   );

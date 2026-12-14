@@ -29,10 +29,24 @@ import { getSpace, BOARD_BY_ID } from "@repo/shared";
 import type { GameEvent, GameEventType, GameState } from "@repo/types";
 import { useEffect, useRef, useState } from "react";
 
-const TRANSIENT_EVENT_MS: Partial<Record<GameEventType, number>> = {
-  go_race_finished: 3500,
-  tax_bribe: 2800,
-};
+const TRANSIENT_EVENT_MS = 2000;
+const TRANSIENT_EVENT_TYPES = new Set<GameEventType>([
+  "go_race_finished",
+  "vault_robbery",
+  "tax_bribe",
+]);
+
+/** True while a timed overlay should pause bots / hold the board. */
+export function isHoldingGameEvent(event: GameEvent | null | undefined): boolean {
+  if (!event || !TRANSIENT_EVENT_TYPES.has(event.type)) {
+    return false;
+  }
+  // Failed bribes have no board card — only the success overlay holds.
+  if (event.type === "tax_bribe" && event.caught !== false) {
+    return false;
+  }
+  return true;
+}
 
 /** Landing-triggered events — hold until the pawn finishes walking. */
 const DEFERRED_EVENT_TYPES = new Set<GameEventType>([
@@ -104,6 +118,7 @@ export function useGameEvents(
 ) {
   const syncedRef = useRef(false);
   const seenEventSeqRef = useRef<number | null>(null);
+  const pendingPublishRef = useRef(false);
   const deferredEventRef = useRef<GameEvent | null>(null);
   const [activeEvent, setActiveEvent] = useState<GameEvent | null>(null);
 
@@ -238,23 +253,25 @@ export function useGameEvents(
   }, [state, sessionUserId]);
 
   useEffect(() => {
-    if (
-      !lastEvent ||
-      seenEventSeqRef.current === null ||
-      eventSeq <= seenEventSeqRef.current
-    ) {
+    if (!lastEvent || seenEventSeqRef.current === null) {
       return;
     }
 
-    seenEventSeqRef.current = eventSeq;
-
-    if (DEFERRED_EVENT_TYPES.has(lastEvent.type) && isAnimating) {
-      deferredEventRef.current = lastEvent;
+    if (eventSeq > seenEventSeqRef.current) {
+      seenEventSeqRef.current = eventSeq;
+      if (DEFERRED_EVENT_TYPES.has(lastEvent.type) && isAnimating) {
+        pendingPublishRef.current = false;
+        deferredEventRef.current = lastEvent;
+        return;
+      }
+      pendingPublishRef.current = true;
+    } else if (!pendingPublishRef.current) {
       return;
     }
 
     const event = lastEvent;
     const timer = window.setTimeout(() => {
+      pendingPublishRef.current = false;
       setActiveEvent(event);
     }, 0);
     return () => window.clearTimeout(timer);
@@ -267,8 +284,11 @@ export function useGameEvents(
     }
 
     const event = deferredEventRef.current;
-    deferredEventRef.current = null;
     const timer = window.setTimeout(() => {
+      if (deferredEventRef.current?.seq === event.seq) {
+        deferredEventRef.current = null;
+      }
+      pendingPublishRef.current = false;
       setActiveEvent(event);
     }, 0);
     return () => window.clearTimeout(timer);
@@ -413,6 +433,9 @@ export function useGameEvents(
     }
 
     // Jail entry
+    const rolledIntoJail =
+      state.lastActionType === "roll_dice" ||
+      state.lastActionType === "debug_roll_dice";
     for (const player of state.players) {
       const isJailed = player.playerId in state.jail;
       const wasJailed = prev.jailed[player.playerId] ?? false;
@@ -422,6 +445,7 @@ export function useGameEvents(
           player.position,
           diceSum,
           true,
+          rolledIntoJail,
         );
         schedule(() => playJailSound(), delay, timers);
       }
@@ -539,6 +563,10 @@ export function useGameEvents(
             const newlyJailed =
               !(prev.jailed[player.playerId] ?? false) &&
               player.playerId in state.jail;
+            const rolledIntoJail =
+              newlyJailed &&
+              (state.lastActionType === "roll_dice" ||
+                state.lastActionType === "debug_roll_dice");
             landingSettleMs = Math.max(
               landingSettleMs,
               estimateMoveAnimationMs(
@@ -546,6 +574,7 @@ export function useGameEvents(
                 player.position,
                 diceSum,
                 newlyJailed,
+                rolledIntoJail,
               ),
             );
           }
@@ -702,8 +731,7 @@ export function useGameEvents(
       return;
     }
 
-    const ms = TRANSIENT_EVENT_MS[activeEvent.type];
-    if (!ms) {
+    if (!TRANSIENT_EVENT_TYPES.has(activeEvent.type)) {
       return;
     }
 
@@ -712,7 +740,7 @@ export function useGameEvents(
       setActiveEvent((current) =>
         current?.seq === dismissedSeq ? null : current,
       );
-    }, ms);
+    }, TRANSIENT_EVENT_MS);
 
     return () => window.clearTimeout(timer);
   }, [activeEvent]);

@@ -69,6 +69,8 @@ export function planPlayerMove(
   to: number,
   newlyJailed: boolean,
   diceSum: number | null,
+  /** True when this jail happened on the dice roll itself (third doubles). */
+  rolledIntoJail = false,
 ): MovePlan {
   if (from === to) {
     return {
@@ -133,13 +135,32 @@ export function planPlayerMove(
     };
   }
 
-  // Direct send to jail (card / triples) — teleport.
+  // Third consecutive doubles: the token never leaves its square. Show the
+  // dice, pause, then snap to jail. Card and tax jail keep the hold below.
+  if (
+    rolledIntoJail &&
+    newlyJailed &&
+    to === AUDIT_OFFICE_INDEX &&
+    rollSum !== null &&
+    (from + rollSum) % BOARD_SIZE !== GO_TO_AUDIT_INDEX
+  ) {
+    return {
+      walkPath: [from],
+      startDelay: DICE_REVEAL_MS,
+      stepMs: PAWN_STEP_MS,
+      cardHoldMs: CARD_HOLD_MS,
+      playCardDraw: false,
+      afterHold: { type: "snap", to: AUDIT_OFFICE_INDEX },
+    };
+  }
+
+  // Card / tax send to jail — hold on the current tile, then snap.
   if (newlyJailed && to === AUDIT_OFFICE_INDEX) {
     return {
-      walkPath: [],
+      walkPath: [from],
       startDelay: 0,
       stepMs: PAWN_STEP_MS,
-      cardHoldMs: 0,
+      cardHoldMs: CARD_HOLD_MS,
       playCardDraw: false,
       afterHold: { type: "snap", to },
     };
@@ -199,11 +220,14 @@ export function estimateMoveAnimationMs(
   to: number,
   diceSum: number | null,
   newlyJailed: boolean,
+  rolledIntoJail = false,
 ): number {
   if (from === undefined) {
     return newlyJailed ? PAWN_STEP_MS : 0;
   }
-  return movePlanDurationMs(planPlayerMove(from, to, newlyJailed, diceSum));
+  return movePlanDurationMs(
+    planPlayerMove(from, to, newlyJailed, diceSum, rolledIntoJail),
+  );
 }
 
 export interface AnimatedPlayerPositionsResult {
@@ -286,7 +310,17 @@ export function useAnimatedPlayerPositions(
         [playerId]: isJailed,
       };
 
-      const plan = planPlayerMove(from, to, newlyJailed, diceSum);
+      const rolledIntoJail =
+        newlyJailed &&
+        (state.lastActionType === "roll_dice" ||
+          state.lastActionType === "debug_roll_dice");
+      const plan = planPlayerMove(
+        from,
+        to,
+        newlyJailed,
+        diceSum,
+        rolledIntoJail,
+      );
       const currentWalk = (nextWalks ?? activeWalks)[playerId];
       const generation = (currentWalk?.generation ?? 0) + 1;
 

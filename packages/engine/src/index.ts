@@ -6,4 +6,9 @@ export {
   getActivePlayers,
   isGameFinished,
 } from "./game-end";
+export {
+  getPendingPurchasePrice,
+  getRequiredActorIds,
+  listLegalActions,
+} from "./legal-actions";
 export { computeMortgageAssumeCost } from "./trade";

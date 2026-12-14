@@ -7,6 +7,7 @@ import { TurnEventDisplay } from "../turn-event-display";
 import { BoardTile } from "./board-tile";
 import { getPlayerColor, getSpaceGridPosition } from "./board-layout";
 import { DiceDisplay } from "./dice-display";
+import { PlayerPawn } from "./player-pawn";
 
 interface GameBoardProps {
   state: GameState;
@@ -26,6 +27,8 @@ interface GameBoardProps {
   rollDisabled?: boolean;
   selectedSpaceId?: string | null;
   onSelectSpace?: (spaceId: string) => void;
+  /** Spaces to pulse (e.g. mortgageable deeds while in debt). */
+  actionHintSpaceIds?: ReadonlySet<string>;
   /**
    * Overlay that covers only the turn-number + dice block
    * (between wordmark and vault), without changing board spacing.
@@ -35,7 +38,7 @@ interface GameBoardProps {
 
 function CapitalistWordmark() {
   return (
-    <div className="flex flex-col items-center gap-2">
+    <div className="flex flex-col items-center gap-2 [@container(height<29rem)]:hidden">
       <div
         className="border-ink bg-gold flex h-8 w-8 items-center justify-center rounded-full border-2 sm:h-11 sm:w-11"
         style={{ boxShadow: "2px 2px 0 rgba(28,26,36,0.9)" }}
@@ -75,6 +78,7 @@ export function GameBoard({
   rollDisabled = false,
   selectedSpaceId = null,
   onSelectSpace,
+  actionHintSpaceIds,
   bandOverlay,
 }: GameBoardProps) {
   const ownerColors = new Map<string, string>();
@@ -112,10 +116,8 @@ export function GameBoard({
             })
             .map((player) => ({
               playerId: player.playerId,
-              seat: player.seat,
+              seat: playerSeats.get(player.playerId) ?? player.seat,
               name: playerNames.get(player.playerId) ?? "Player",
-              color: getPlayerColor(player.seat),
-              isLocal: player.playerId === sessionUserId,
               isTurn: player.playerId === currentTurnPlayerId,
             }));
 
@@ -141,6 +143,7 @@ export function GameBoard({
                   )}
                   pending={pendingSpaceId === space.id}
                   selected={selectedSpaceId === space.id}
+                  actionHint={actionHintSpaceIds?.has(space.id) ?? false}
                   onSelect={
                     onSelectSpace ? () => onSelectSpace(space.id) : undefined
                   }
@@ -150,8 +153,9 @@ export function GameBoard({
           );
         })}
 
-        <div className="bg-dot-grid border-ink bg-paper-dim relative col-start-2 col-end-11 row-start-2 row-end-11 flex flex-col items-center justify-center gap-3 rounded-sm border p-3 text-center sm:gap-4 sm:p-4">
-          <div className="hidden w-full justify-center sm:flex">
+        {/* Fit the legend to the board's actual height, including in fullscreen. */}
+        <div className="bg-dot-grid border-ink bg-paper-dim @container-size relative col-start-2 col-end-11 row-start-2 row-end-11 flex flex-col items-center justify-center gap-2 rounded-sm border p-2 text-center sm:gap-3 sm:p-3">
+          <div className="hidden w-full justify-center sm:[@container(height>=23rem)]:flex">
             <TurnEventDisplay
               state={state}
               playerNames={playerNames}
@@ -178,7 +182,7 @@ export function GameBoard({
                 {currentTurnName ? ` · ${currentTurnName}` : ""}
               </p>
 
-              <div className="border-ink shadow-hard-sm w-full rounded-xl border-2 bg-white px-4 py-3 sm:px-5 sm:py-3.5">
+              <div className="border-ink shadow-hard-sm w-full rounded-xl border-2 bg-white px-4 py-3 sm:px-5 sm:py-3.5 [@container(height<13rem)]:py-0.5">
                 <p
                   className="text-ink-soft mb-2 font-semibold tracking-widest uppercase"
                   style={{ fontSize: "clamp(0.3rem, 0.75vw, 0.45rem)" }}
@@ -202,7 +206,7 @@ export function GameBoard({
             ) : null}
           </div>
 
-          <div className="border-ink bg-violet/15 shadow-hard-sm w-full max-w-40 rounded-xl border-2 px-3 py-2">
+          <div className="border-ink bg-violet/15 shadow-hard-sm w-full max-w-40 items-center justify-center gap-2 rounded-xl border-2 px-3 py-2 [@container(height<13rem)]:flex [@container(height<13rem)]:py-0">
             <p
               className="text-violet font-semibold tracking-widest uppercase"
               style={{ fontSize: "clamp(0.28rem, 0.7vw, 0.42rem)" }}
@@ -217,16 +221,17 @@ export function GameBoard({
             </p>
           </div>
 
-          <div className="flex flex-wrap justify-center gap-1.5">
+          <div className="flex w-full flex-wrap justify-center gap-1.5 [@container(height<15.5rem)]:hidden sm:[@container(height<19rem)]:hidden">
             {state.players.map((player) => {
               const name = playerNames.get(player.playerId) ?? "?";
-              const color = getPlayerColor(player.seat);
+              const seat = playerSeats.get(player.playerId) ?? player.seat;
+              const color = getPlayerColor(seat);
               const isCurrent = player.playerId === currentTurnPlayerId;
 
               return (
                 <div
                   key={player.playerId}
-                  className={`flex items-center gap-1 rounded-full border-2 px-2 py-0.5 transition-all ${
+                  className={`flex max-w-[calc(33.333%-4px)] items-center gap-1 rounded-full border-2 px-1 py-0.5 transition-all sm:px-2 ${
                     player.bankrupt ? "line-through opacity-30" : ""
                   }`}
                   style={{
@@ -235,21 +240,12 @@ export function GameBoard({
                     boxShadow: isCurrent ? `2px 2px 0 ${color}` : "none",
                   }}
                 >
-                  <span
-                    className="ring-ink/30 h-2 w-2 rounded-full ring-1"
-                    style={{ backgroundColor: color }}
-                  />
+                  <PlayerPawn seat={seat} size="xs" />
                   <span
                     className="text-ink max-w-20 truncate"
                     style={{ fontSize: "clamp(0.38rem, 0.9vw, 0.6rem)" }}
                   >
                     {name}
-                  </span>
-                  <span
-                    className="text-ink-soft font-semibold"
-                    style={{ fontSize: "clamp(0.35rem, 0.85vw, 0.55rem)" }}
-                  >
-                    ${player.cash}
                   </span>
                 </div>
               );

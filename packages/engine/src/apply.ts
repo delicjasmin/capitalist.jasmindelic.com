@@ -649,6 +649,28 @@ function handleBorrowLoan(
   actorId: string,
   amount: number,
 ): ActionResult {
+  if (state.phase === "debt_decision") {
+    const actorError = assertDebtOrTurnActor(state, actorId);
+    if (actorError) {
+      return actorError;
+    }
+
+    if (!canBorrowLoan(state, actorId, amount)) {
+      return failure("Cannot borrow that amount");
+    }
+
+    try {
+      return success(
+        maybeBankruptAfterDebtAssetChange(
+          borrowLoan(state, actorId, amount),
+          actorId,
+        ),
+      );
+    } catch (error) {
+      return failure(error instanceof Error ? error.message : "Borrow failed");
+    }
+  }
+
   if (state.phase !== "turn_end" && state.phase !== "roll") {
     return failure("Borrow only during your turn");
   }
@@ -801,6 +823,7 @@ function applyActionBody(
     "sell_house",
     "mortgage_property",
     "unmortgage_property",
+    "borrow_loan",
   ]);
 
   const assetActions = new Set([

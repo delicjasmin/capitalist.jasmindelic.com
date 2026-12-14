@@ -163,8 +163,16 @@ export function resolveUnpayableDebtState(state: GameState): GameState {
     (entry) => entry.playerId === debt.debtorId,
   );
 
-  if (!player || player.bankrupt || player.cash >= debt.amount) {
+  if (!player || player.bankrupt) {
     return state;
+  }
+
+  if (player.cash >= debt.amount) {
+    let next = settleDebtPayment(state, debt, debt.amount);
+    if (debt.reason === "jail") {
+      next = releaseFromJail(next, debt.debtorId);
+    }
+    return resumeAfterDebt(next);
   }
 
   if (canRaiseCashForDebt(state, debt.debtorId)) {
@@ -190,8 +198,18 @@ export function maybeBankruptAfterDebtAssetChange(
 
   const player = state.players.find((entry) => entry.playerId === actorId);
 
-  if (!player || player.bankrupt || player.cash >= debt.amount) {
+  if (!player || player.bankrupt) {
     return state;
+  }
+
+  // Raising cash via sell/mortgage should settle immediately once covered —
+  // same as processDebtQueueHead — so proceeds are not left in the balance.
+  if (player.cash >= debt.amount) {
+    let next = settleDebtPayment(state, debt, debt.amount);
+    if (debt.reason === "jail") {
+      next = releaseFromJail(next, actorId);
+    }
+    return resumeAfterDebt(next);
   }
 
   if (canRaiseCashForDebt(state, actorId)) {

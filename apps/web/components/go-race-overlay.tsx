@@ -23,7 +23,6 @@ interface GoRaceOverlayProps {
   isActionPending: boolean;
   dispatchAction: (action: GameAction) => Promise<void>;
   lastRaceResult?: GoRaceFinishResult | null;
-  onResultDismissed?: () => void;
 }
 
 const RACE_ORDER: RaceColor[] = ["red", "blue", "green"];
@@ -103,7 +102,6 @@ export function GoRaceOverlay({
   isActionPending,
   dispatchAction,
   lastRaceResult,
-  onResultDismissed,
 }: GoRaceOverlayProps) {
   const goRace = state.goRace;
   const bettingDeadlineMs = goRace?.bettingDeadlineMs;
@@ -115,8 +113,6 @@ export function GoRaceOverlay({
   const [betAmount, setBetAmount] = useState(10);
   const [selectedColor, setSelectedColor] = useState<RaceColor>("red");
   const [nowMs, setNowMs] = useState(() => Date.now());
-  const [resultDismissed, setResultDismissed] = useState(false);
-  const [seenRaceResult, setSeenRaceResult] = useState(lastRaceResult);
 
   const dispatch = useEffectEvent((action: GameAction) =>
     dispatchAction(action),
@@ -237,25 +233,7 @@ export function GoRaceOverlay({
     };
   }, [raceStartedAtMs, isRacing]);
 
-  useEffect(() => {
-    if (!lastRaceResult || goRace) {
-      return;
-    }
-
-    const timer = window.setTimeout(() => {
-      setResultDismissed(true);
-      onResultDismissed?.();
-    }, 4500);
-
-    return () => window.clearTimeout(timer);
-  }, [lastRaceResult, goRace, onResultDismissed]);
-
-  if (seenRaceResult !== lastRaceResult) {
-    setSeenRaceResult(lastRaceResult);
-    setResultDismissed(false);
-  }
-
-  if (!resultDismissed && lastRaceResult && !goRace) {
+  if (lastRaceResult && !goRace) {
     return (
       <RaceResultPanel
         result={lastRaceResult}

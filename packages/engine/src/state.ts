@@ -95,7 +95,22 @@ export function cloneState(state: GameState): GameState {
           toAuditRelease: { ...state.pendingTrade.toAuditRelease },
         }
       : null,
-    tradeDraft: state.tradeDraft ? { ...state.tradeDraft } : null,
+    tradeDraft: state.tradeDraft
+      ? {
+          ...state.tradeDraft,
+          prefilled: state.tradeDraft.prefilled
+            ? {
+                ...state.tradeDraft.prefilled,
+                fromProperties: [...state.tradeDraft.prefilled.fromProperties],
+                toProperties: [...state.tradeDraft.prefilled.toProperties],
+                fromAuditRelease: {
+                  ...state.tradeDraft.prefilled.fromAuditRelease,
+                },
+                toAuditRelease: { ...state.tradeDraft.prefilled.toAuditRelease },
+              }
+            : undefined,
+        }
+      : null,
     auction: state.auction
       ? {
           ...state.auction,

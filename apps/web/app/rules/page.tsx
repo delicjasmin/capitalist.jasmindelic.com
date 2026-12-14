@@ -1,3 +1,4 @@
+import { HomeLink } from "@/components/home-link";
 import Link from "next/link";
 
 export const metadata = {
@@ -9,12 +10,7 @@ export default function RulesPage() {
   return (
     <div className="min-h-dvh bg-emerald-900 text-emerald-50">
       <div className="mx-auto max-w-2xl px-6 py-12">
-        <Link
-          href="/"
-          className="text-sm font-medium text-emerald-300/80 hover:text-white"
-        >
-          ← Home
-        </Link>
+        <HomeLink />
 
         <h1 className="font-display mt-6 text-4xl font-bold text-white">
           How to play

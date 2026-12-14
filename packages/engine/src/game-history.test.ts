@@ -512,6 +512,11 @@ describe("historyEntriesFromDiff", () => {
       players: [...twoPlayers],
       ownership: { "scrap-yard": "a" },
       pendingTrade: null,
+      tradeDraft: {
+        fromPlayerId: "a",
+        toPlayerId: "b",
+        isCounter: false,
+      },
       lastActionType: "reject_trade",
       phase: "turn_end",
     });
@@ -520,6 +525,9 @@ describe("historyEntriesFromDiff", () => {
     expect(
       entries.some((e) => e.text === "Alice and Bob's trade was rejected"),
     ).toBe(true);
+    expect(
+      entries.some((e) => e.text.includes("counter-offer")),
+    ).toBe(false);
     expect(
       entries.some((e) => e.text === "Alice and Bob completed a trade"),
     ).toBe(false);

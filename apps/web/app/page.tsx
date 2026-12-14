@@ -1,5 +1,4 @@
-import { GameLobby } from "../components/game-lobby";
-import { GoogleSignIn } from "../components/google-sign-in";
+import { HomePlayPanel } from "../components/home-play-panel";
 import Link from "next/link";
 
 export default function Home() {
@@ -33,10 +32,7 @@ export default function Home() {
           ))}
         </div>
 
-        <div className="mt-14 flex w-full flex-col items-center">
-          <GoogleSignIn />
-          <GameLobby />
-        </div>
+        <HomePlayPanel />
       </main>
 
       <footer className="relative z-10 shrink-0 px-6 pb-6 pt-4 text-center text-xs text-emerald-300/50">

@@ -1,3 +1,4 @@
+import { HomeLink } from "@/components/home-link";
 import type { Metadata } from "next";
 import Link from "next/link";
 
@@ -10,11 +11,7 @@ export default function AttributionsPage() {
   return (
     <div className="min-h-screen bg-emerald-950 text-emerald-50">
       <div className="mx-auto max-w-2xl px-6 py-16">
-        <p className="text-sm text-emerald-300/70">
-          <Link href="/" className="hover:text-emerald-200">
-            ← Home
-          </Link>
-        </p>
+        <HomeLink />
         <h1 className="font-display mt-6 text-3xl font-bold text-white">
           Attributions
         </h1>

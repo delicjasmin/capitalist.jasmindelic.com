@@ -50,7 +50,10 @@ export function GiveUpVoteOverlay({
 }
 
 interface GiveUpConfirmDialogProps {
-  opponentName: string;
+  opponentName?: string;
+  title?: string;
+  description?: string;
+  confirmLabel?: string;
   onConfirm: () => void;
   onCancel: () => void;
   pending: boolean;
@@ -58,6 +61,9 @@ interface GiveUpConfirmDialogProps {
 
 export function GiveUpConfirmDialog({
   opponentName,
+  title = "Give up?",
+  description,
+  confirmLabel = "End game",
   onConfirm,
   onCancel,
   pending,
@@ -65,11 +71,17 @@ export function GiveUpConfirmDialog({
   return (
     <div className="fixed inset-0 z-70 flex items-center justify-center bg-black/60 px-4 backdrop-blur-[2px]">
       <div className="w-full max-w-sm rounded-2xl border border-emerald-400/25 bg-emerald-950 p-5 shadow-2xl">
-        <h2 className="text-lg font-semibold text-white">Give up?</h2>
+        <h2 className="text-lg font-semibold text-white">{title}</h2>
         <p className="mt-2 text-sm text-emerald-200/80">
-          With only two players left, this ends the game immediately.{" "}
-          <span className="font-medium text-emerald-100">{opponentName}</span>{" "}
-          will win.
+          {description ?? (
+            <>
+              With only two players left, this ends the game immediately.{" "}
+              <span className="font-medium text-emerald-100">
+                {opponentName}
+              </span>{" "}
+              will win.
+            </>
+          )}
         </p>
         <div className="mt-5 flex justify-end gap-2">
           <button
@@ -87,7 +99,7 @@ export function GiveUpConfirmDialog({
             className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400/40 bg-amber-500/25 px-3 py-1.5 text-sm font-semibold text-amber-50 transition hover:bg-amber-500/35 disabled:opacity-60"
           >
             {pending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
-            End game
+            {confirmLabel}
           </button>
         </div>
       </div>

@@ -21,6 +21,8 @@ export {
 } from "./property-meta";
 export {
   AUDIT_OFFICE_INDEX,
+  AUCTION_MIN_INCREMENT,
+  auctionMinBid,
   BOARD_SIZE,
   BOARD_SPACES,
   BOARD_BY_ID,

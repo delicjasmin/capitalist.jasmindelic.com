@@ -54,7 +54,7 @@ export function GoogleSignIn({ callbackURL = "/" }: GoogleSignInProps) {
             callbackURL,
           })
         }
-        className="mx-auto flex h-12 items-center gap-3 justify-self-center rounded-lg bg-white px-6 text-sm font-semibold text-emerald-950 shadow-md transition hover:bg-emerald-50 hover:shadow-lg"
+        className="mx-auto flex h-12 items-center gap-3 justify-self-center rounded-lg bg-white px-6 text-sm font-semibold text-emerald-950 shadow-md transition hover:cursor-pointer hover:bg-emerald-50 hover:shadow-lg"
       >
         <GoogleIcon />
         Continue with Google

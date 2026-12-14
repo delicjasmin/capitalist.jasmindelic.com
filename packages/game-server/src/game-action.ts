@@ -1,6 +1,6 @@
 import type { GameAction, GameState } from "@repo/types";
 import { resolveStaleGoRace } from "@repo/engine/go-race";
-import { getSalaryOffer } from "@repo/shared";
+import { AUCTION_MIN_INCREMENT, getSalaryOffer } from "@repo/shared";
 import { z } from "zod";
 
 const spaceIdSchema = z.string().min(1);

@@ -27,8 +27,6 @@ interface Occupant {
   playerId: string;
   seat: number;
   name: string;
-  color: string;
-  isLocal?: boolean;
   isTurn?: boolean;
 }
 
@@ -42,6 +40,8 @@ interface BoardTileProps {
   highlighted: boolean;
   pending: boolean;
   selected?: boolean;
+  /** Pulse ring for actionable tiles (e.g. mortgage during debt). */
+  actionHint?: boolean;
   onSelect?: () => void;
 }
 
@@ -336,13 +336,13 @@ function formatTileName(name: string): string {
 function pawnPlacementClass(orientation: TileOrientation): string {
   switch (orientation) {
     case "bottom":
-      return "justify-start items-center pt-[12%]";
+      return "justify-center items-end";
     case "top":
-      return "justify-end items-center pb-[12%]";
+      return "justify-center items-start";
     case "left":
-      return "justify-end items-center pr-[12%]";
+      return "justify-end items-center";
     case "right":
-      return "justify-start items-center pl-[12%]";
+      return "justify-start items-center";
     default:
       return "justify-center items-center";
   }
@@ -355,27 +355,35 @@ function PawnStack({
   occupants: Occupant[];
   orientation?: TileOrientation;
 }) {
+  // Size the pieces against the tile itself: a board can be wider than it is tall.
+  const columns = occupants.length > 4 ? 3 : Math.min(occupants.length, 2);
+  const rows = Math.ceil(occupants.length / columns);
+  const stackWidth = `min(${36 * columns}px, 98cqw, ${(98 * columns) / rows}cqh)`;
+
   return (
     <div
-      className={`pointer-events-none absolute inset-0 z-20 flex ${pawnPlacementClass(orientation)}`}
+      className={`@container-size pointer-events-none absolute inset-0 z-20 flex ${
+        rows > 1
+          ? "bg-paper/80 items-center justify-center"
+          : pawnPlacementClass(orientation)
+      }`}
     >
-      <div className="flex flex-wrap items-end justify-center gap-px">
-        {occupants.map((occupant, index) => (
+      <div
+        className="flex flex-wrap justify-center"
+        style={{ width: stackWidth }}
+      >
+        {occupants.map((occupant) => (
           <motion.div
             key={occupant.playerId}
             layoutId={`pawn-${occupant.playerId}`}
             transition={{ type: "tween", duration: 0.22, ease: "easeInOut" }}
-            style={{
-              marginLeft: index > 0 ? -3 : 0,
-              marginBottom: index % 2 === 1 ? 2 : 0,
-              zIndex: index + 1,
-            }}
+            className="flex aspect-square"
+            style={{ width: `${100 / columns}%` }}
           >
             <PlayerPawn
-              color={occupant.color}
+              seat={occupant.seat}
               label={occupant.name}
-              size="md"
-              isLocal={occupant.isLocal}
+              size="tile"
               isTurn={occupant.isTurn}
             />
           </motion.div>
@@ -650,17 +658,23 @@ export function BoardTile({
   highlighted,
   pending,
   selected = false,
+  actionHint = false,
   onSelect,
 }: BoardTileProps) {
   const isCorner = orientation === "corner";
+  const title = occupants.length
+    ? `${space.name} · ${occupants.map((player) => player.name).join(", ")}`
+    : space.name;
 
   const ringClasses = selected
     ? "ring-4 ring-sky-400 ring-offset-1 ring-offset-paper"
-    : highlighted
-      ? "ring-4 ring-gold ring-offset-1 ring-offset-paper"
-      : pending
-        ? "ring-4 ring-violet ring-offset-1 ring-offset-paper animate-pulse"
-        : "";
+    : actionHint
+      ? "ring-4 ring-amber-500 ring-offset-1 ring-offset-paper animate-pulse"
+      : highlighted
+        ? "ring-4 ring-gold ring-offset-1 ring-offset-paper"
+        : pending
+          ? "ring-4 ring-violet ring-offset-1 ring-offset-paper animate-pulse"
+          : "";
 
   if (isCorner) {
     const cornerContent = () => {
@@ -697,8 +711,8 @@ export function BoardTile({
           type="button"
           onClick={onSelect}
           className={`group/tile border-ink relative h-full min-h-0 w-full min-w-0 overflow-hidden border transition ${ringClasses}`}
-          title={space.name}
-          aria-label={`View ${space.name}`}
+          title={title}
+          aria-label={`View ${title}`}
         >
           {cornerInner}
         </button>
@@ -708,7 +722,7 @@ export function BoardTile({
     return (
       <div
         className={`border-ink relative h-full min-h-0 w-full min-w-0 overflow-hidden border transition ${ringClasses}`}
-        title={space.name}
+        title={title}
       >
         {cornerInner}
       </div>
@@ -748,8 +762,8 @@ export function BoardTile({
         onClick={onSelect}
         className={`group/tile border-ink relative h-full min-h-0 w-full min-w-0 overflow-hidden border text-left transition ${mortgaged ? "opacity-60 grayscale-25" : ""} ${ringClasses}`}
         style={{ backgroundColor: "#FFFCF3" }}
-        title={space.name}
-        aria-label={`View ${space.name}`}
+        title={title}
+        aria-label={`View ${title}`}
       >
         {body}
       </button>
@@ -760,7 +774,7 @@ export function BoardTile({
     <div
       className={`border-ink relative h-full min-h-0 w-full min-w-0 overflow-hidden border transition ${mortgaged ? "opacity-60 grayscale-25" : ""} ${ringClasses}`}
       style={{ backgroundColor: "#FFFCF3" }}
-      title={space.name}
+      title={title}
     >
       {body}
     </div>

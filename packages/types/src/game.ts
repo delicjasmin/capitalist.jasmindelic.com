@@ -144,6 +144,8 @@ export interface TradeDraft {
   fromPlayerId: string;
   toPlayerId: string;
   isCounter: boolean;
+  /** Rejected offer restored so the proposer can tweak and resend. */
+  prefilled?: Omit<TradeOffer, "fromPlayerId">;
 }
 
 export interface ResolvedCard {

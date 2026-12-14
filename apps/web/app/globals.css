@@ -114,3 +114,18 @@ body {
   backface-visibility: hidden;
   animation: die-tumble 0.4s linear infinite;
 }
+
+@keyframes fade-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.fade-rise {
+  animation: fade-rise 280ms ease-out;
+}

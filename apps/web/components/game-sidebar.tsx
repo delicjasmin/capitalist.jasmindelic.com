@@ -171,6 +171,7 @@ export function GameSidebar({
                 sessionUserId={sessionUserId}
                 name={name}
                 color={color}
+                seat={seat}
                 cash={player.cash}
                 bankrupt={player.bankrupt}
                 isCurrent={player.playerId === currentTurnPlayerId}
@@ -197,6 +198,7 @@ function PlayerCollapsible({
   sessionUserId,
   name,
   color,
+  seat,
   cash,
   bankrupt,
   isCurrent,
@@ -210,6 +212,7 @@ function PlayerCollapsible({
   sessionUserId: string;
   name: string;
   color: string;
+  seat: number;
   cash: number;
   bankrupt: boolean;
   isCurrent: boolean;
@@ -260,10 +263,10 @@ function PlayerCollapsible({
             }`}
           />
           <span
-            className="relative flex h-6 w-5 shrink-0 items-end justify-center overflow-hidden"
+            className="relative flex size-6 shrink-0 items-center justify-center"
             title={inJail ? `${name} · In audit` : undefined}
           >
-            <PlayerPawn color={color} label={name} size="sm" />
+            <PlayerPawn seat={seat} label={name} size="sm" />
             {inJail ? <JailBars /> : null}
           </span>
           <span

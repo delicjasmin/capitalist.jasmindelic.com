@@ -547,7 +547,10 @@ export function historyEntriesFromDiff(
   if (tradeJustCleared && prev.pendingTradeFrom && prev.pendingTradeTo) {
     const fromName = nameOf(prev.pendingTradeFrom, playerNames);
     const toName = nameOf(prev.pendingTradeTo, playerNames);
-    if (next.lastActionType === "counter_offer" || next.tradeDraft) {
+    if (
+      next.lastActionType === "counter_offer" ||
+      next.tradeDraft?.isCounter
+    ) {
       push(
         `${nameOf(next.tradeDraft?.fromPlayerId ?? prev.pendingTradeTo, playerNames)} is composing a counter-offer`,
       );

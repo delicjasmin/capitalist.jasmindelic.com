@@ -112,6 +112,10 @@ export function useTradeOfferOverlay({
   playerNames,
 }: UseTradeOfferOverlayArgs): OverlayEntry | null {
   const [form, setForm] = useState<TradeFormState>(EMPTY_TRADE_FORM);
+  const [settledTrade, setSettledTrade] = useState<{
+    trade: TradeOffer;
+    outcome: "accepted" | "declined";
+  } | null>(null);
   const prevPendingTrade = useRef(state.pendingTrade);
   const prevTradeDraft = useRef(state.tradeDraft);
 
@@ -155,15 +159,57 @@ export function useTradeOfferOverlay({
     prevPendingTrade.current = state.pendingTrade;
     prevTradeDraft.current = state.tradeDraft;
 
+    if (state.pendingTrade) {
+      setSettledTrade(null);
+    } else if (hadPending) {
+      const action = state.lastActionType;
+      const viewerIsProposer = hadPending.fromPlayerId === sessionUserId;
+      if (
+        !(action === "reject_trade" && viewerIsProposer) &&
+        (action === "accept_trade" || action === "reject_trade")
+      ) {
+        setSettledTrade({
+          trade: hadPending,
+          outcome: action === "accept_trade" ? "accepted" : "declined",
+        });
+      }
+    }
+
     if (hadPending && !state.pendingTrade && !state.tradeDraft) {
       resetTradeForm();
+      return;
+    }
+
+    const prefilled = state.tradeDraft?.prefilled;
+    if (
+      hadPending &&
+      !state.pendingTrade &&
+      prefilled &&
+      state.tradeDraft?.fromPlayerId === sessionUserId
+    ) {
+      seedFormFromPending({
+        fromPlayerId: state.tradeDraft.fromPlayerId,
+        ...prefilled,
+      });
       return;
     }
 
     if (hadDraft && !state.tradeDraft) {
       resetTradeForm();
     }
-  }, [state.pendingTrade, state.tradeDraft]);
+  }, [state.pendingTrade, state.tradeDraft, state.lastActionType, sessionUserId]);
+
+  useEffect(() => {
+    if (!settledTrade) {
+      return;
+    }
+    if (state.phase !== "turn_end") {
+      setSettledTrade(null);
+      return;
+    }
+    const timer = window.setTimeout(() => setSettledTrade(null), 1800);
+    return () => window.clearTimeout(timer);
+  }, [settledTrade, state.phase]);
 
   const myProperties = sortSpacesByGroup(
     getPlayerProperties(state, sessionUserId).filter(
@@ -257,6 +303,80 @@ export function useTradeOfferOverlay({
         ),
       )
     : [];
+
+  if (!pendingTrade && settledTrade) {
+    const trade = settledTrade.trade;
+    const fromName = playerNames.get(trade.fromPlayerId) ?? "Player";
+    const toName = playerNames.get(trade.toPlayerId) ?? "Player";
+    const viewerInTrade =
+      trade.fromPlayerId === sessionUserId ||
+      trade.toPlayerId === sessionUserId;
+    const viewerGives =
+      trade.fromPlayerId === sessionUserId
+        ? {
+            cash: trade.fromCash,
+            properties: trade.fromProperties,
+            auditRelease: trade.fromAuditRelease,
+          }
+        : {
+            cash: trade.toCash,
+            properties: trade.toProperties,
+            auditRelease: trade.toAuditRelease,
+          };
+    const viewerReceives =
+      trade.fromPlayerId === sessionUserId
+        ? {
+            cash: trade.toCash,
+            properties: trade.toProperties,
+            auditRelease: trade.toAuditRelease,
+          }
+        : {
+            cash: trade.fromCash,
+            properties: trade.fromProperties,
+            auditRelease: trade.fromAuditRelease,
+          };
+
+    return {
+      key: "trade-settled",
+      title:
+        settledTrade.outcome === "accepted"
+          ? "Trade accepted"
+          : "Trade declined",
+      subtitle: `${fromName} and ${toName}`,
+      tone: "paper",
+      interaction: "passThrough",
+      body: (
+        <div className="space-y-2.5">
+          <TradePanel
+            title={viewerInTrade ? "You give" : `${fromName} gives`}
+            cash={viewerInTrade ? viewerGives.cash : trade.fromCash}
+            properties={
+              viewerInTrade ? viewerGives.properties : trade.fromProperties
+            }
+            auditRelease={
+              viewerInTrade ? viewerGives.auditRelease : trade.fromAuditRelease
+            }
+            mortgaged={state.mortgaged}
+            variant="give"
+          />
+          <TradePanel
+            title={viewerInTrade ? "You receive" : `${fromName} receives`}
+            cash={viewerInTrade ? viewerReceives.cash : trade.toCash}
+            properties={
+              viewerInTrade ? viewerReceives.properties : trade.toProperties
+            }
+            auditRelease={
+              viewerInTrade
+                ? viewerReceives.auditRelease
+                : trade.toAuditRelease
+            }
+            mortgaged={state.mortgaged}
+            variant="receive"
+          />
+        </div>
+      ),
+    };
+  }
 
   if (pendingTrade) {
     if (!open) {
@@ -430,13 +550,25 @@ export function useTradeOfferOverlay({
     state,
     selectedRequestProperties,
   );
+  const offerHasValue =
+    offerCash > 0 ||
+    selectedOfferProperties.length > 0 ||
+    validOfferAuditRelease.wildcard ||
+    validOfferAuditRelease.bailout_fund;
+  const requestHasValue =
+    requestCash > 0 ||
+    selectedRequestProperties.length > 0 ||
+    validRequestAuditRelease.wildcard ||
+    validRequestAuditRelease.bailout_fund;
   const composeBlockReason = !targetPlayerId
     ? null
-    : requestCash + partnerCash < partnerMortgageCost
-      ? `${partnerName} cannot cover $${partnerMortgageCost} to assume mortgaged properties.`
-      : myCash + requestCash < myMortgageCost
-        ? `You need $${myMortgageCost} (cash on hand plus cash you receive) to assume mortgaged properties.`
-        : null;
+    : !offerHasValue || !requestHasValue
+      ? "Both players must offer something."
+      : requestCash + partnerCash < partnerMortgageCost
+        ? `${partnerName} cannot cover $${partnerMortgageCost} to assume mortgaged properties.`
+        : myCash + requestCash < myMortgageCost
+          ? `You need $${myMortgageCost} (cash on hand plus cash you receive) to assume mortgaged properties.`
+          : null;
 
   return {
     key: "trade-compose",
